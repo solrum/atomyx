@@ -146,9 +146,11 @@ RUN FLAGS
                            or atomyx.config.yml starting at the current
                            directory and walking up.
   --env <name>             Select a named environment from the project
-                           config. Required when the config declares more
-                           than one environment; not needed when it
-                           declares exactly one.
+                           config. Not needed when the config declares
+                           exactly one environment, which is applied
+                           automatically. When the config declares zero
+                           or several environments, omitting --env runs
+                           with CLI flags alone.
   --var <KEY=VALUE>        Inject a variable, available to the script as
                            \${KEY}. Repeatable. Overrides the same key
                            from --var-file, from the selected config

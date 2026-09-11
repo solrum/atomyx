@@ -21,13 +21,17 @@ export interface LoadConfigOptions {
  * One config environment resolved to concrete values a run can use
  * directly: the app id it targets, its variables, and the device
  * and proxy defaults it declares.
+ *
+ * `platform` always comes from the selected app's own `platform`
+ * field, never from the environment. An environment has no platform
+ * override.
  */
 export interface ResolvedEnvironment {
   readonly name: string;
   readonly appId: string;
   readonly vars: Readonly<Record<string, string>>;
-  readonly platform?: "android" | "ios";
-  readonly deviceMatch?: string;
+  readonly platform: "android" | "ios";
+  readonly deviceId?: string;
   readonly proxy?: string;
 }
 
@@ -40,10 +44,19 @@ export interface ResolvedEnvironment {
 export interface ConfigApi {
   load(opts: LoadConfigOptions): Promise<LoadedConfig | null>;
   /**
-   * Pick one environment out of a loaded config. When `name` is
-   * omitted, a config with exactly one environment resolves to it;
-   * a config with zero or several environments throws, because the
-   * caller must disambiguate.
+   * Pick one environment out of a loaded config, or out of the
+   * absence of one (`config` is null when no config file was found).
+   *
+   * When `name` is given, that environment is selected. It throws
+   * when: `name` contains `=`, which signals the old `KEY=VALUE`
+   * variable-injection syntax that `--var` now owns; no config was
+   * found at all; or the named environment is not declared in the
+   * config that was found.
+   *
+   * When `name` is omitted, a config with exactly one environment
+   * resolves to it. No config, or a config with zero or several
+   * environments, returns undefined instead of throwing, so a run
+   * that never asked for an environment falls back to CLI flags.
    */
-  selectEnvironment(config: LoadedConfig, name?: string): ResolvedEnvironment;
+  selectEnvironment(config: LoadedConfig | null, name?: string): ResolvedEnvironment | undefined;
 }

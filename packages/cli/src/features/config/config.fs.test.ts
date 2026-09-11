@@ -197,8 +197,9 @@ describe("createFsConfig — selectEnvironment", () => {
       ),
       "prod",
     );
-    assert.equal(result.name, "prod");
-    assert.equal(result.appId, "com.example.alt");
+    assert.ok(result);
+    assert.equal(result!.name, "prod");
+    assert.equal(result!.appId, "com.example.alt");
   });
 
   it("throws naming available environments when the requested one is absent", () => {
@@ -212,26 +213,70 @@ describe("createFsConfig — selectEnvironment", () => {
     );
   });
 
+  it("throws telling the caller --var replaces --env's old injection syntax", () => {
+    assert.throws(
+      () =>
+        config.selectEnvironment(
+          loaded(JSON.stringify({ staging: { app: "main" } })),
+          "FOO=bar",
+        ),
+      /--var/,
+    );
+  });
+
+  it("throws when --env is given but no config was found", () => {
+    assert.throws(
+      () => config.selectEnvironment(null, "staging"),
+      /no atomyx\.config/,
+    );
+  });
+
+  it("applies no environment when no config was found and --env is omitted", () => {
+    const result = config.selectEnvironment(null);
+    assert.equal(result, undefined);
+  });
+
   it("returns the only environment when name is omitted and exactly one exists", () => {
     const result = config.selectEnvironment(
       loaded(JSON.stringify({ staging: { app: "main" } })),
     );
-    assert.equal(result.name, "staging");
-    assert.equal(result.appId, "com.example.app");
+    assert.ok(result);
+    assert.equal(result!.name, "staging");
+    assert.equal(result!.appId, "com.example.app");
   });
 
-  it("throws telling the caller to pick one when several environments exist and name is omitted", () => {
-    assert.throws(
-      () =>
-        config.selectEnvironment(
-          loaded(
-            JSON.stringify({
-              staging: { app: "main" },
-              prod: { app: "alt" },
-            }),
-          ),
-        ),
-      /--env/,
+  it("resolves platform from the selected app, not from a device field", () => {
+    const result = config.selectEnvironment(
+      loaded(JSON.stringify({ prod: { app: "alt" } })),
     );
+    assert.ok(result);
+    assert.equal(result!.platform, "ios");
+    assert.equal(result!.deviceId, undefined);
+  });
+
+  it("exposes the environment's device as an exact device id", () => {
+    const result = config.selectEnvironment(
+      loaded(JSON.stringify({ staging: { app: "main", device: "emulator-5554" } })),
+    );
+    assert.ok(result);
+    assert.equal(result!.deviceId, "emulator-5554");
+    assert.equal(result!.platform, "android");
+  });
+
+  it("applies no environment when zero environments exist and name is omitted", () => {
+    const result = config.selectEnvironment(loaded(JSON.stringify({})));
+    assert.equal(result, undefined);
+  });
+
+  it("applies no environment when several environments exist and name is omitted", () => {
+    const result = config.selectEnvironment(
+      loaded(
+        JSON.stringify({
+          staging: { app: "main" },
+          prod: { app: "alt" },
+        }),
+      ),
+    );
+    assert.equal(result, undefined);
   });
 });

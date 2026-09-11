@@ -39,7 +39,7 @@ export async function runScript(
 
   const platformFlag =
     (flags["--platform"] as string) ?? resolvedEnvironment?.platform ?? "android";
-  const deviceId = (flags["--device"] as string | undefined) ?? resolvedEnvironment?.deviceMatch;
+  const deviceId = (flags["--device"] as string | undefined) ?? resolvedEnvironment?.deviceId;
   const proxyFlag = (flags["--proxy"] as string | undefined) ?? resolvedEnvironment?.proxy;
   const jsonOutput = !!flags["--json"];
 
@@ -191,9 +191,12 @@ function parseCaptureFlag(
 
 /**
  * Loads the project config, when one exists, and resolves it down to
- * the environment the run should use. Returns undefined when no
- * config file is found, in which case device, proxy, and variables
- * come from flags alone.
+ * the environment the run should use.
+ *
+ * Returns undefined when no environment applies, in which case
+ * device, platform, proxy, and variables come from CLI flags alone.
+ * Throws when `--env` cannot be honored: see `ConfigApi.selectEnvironment`
+ * for the exact rules.
  */
 async function loadResolvedEnvironment(
   config: ConfigApi,
@@ -203,8 +206,6 @@ async function loadResolvedEnvironment(
   const envNameFlag = flags["--env"] as string | undefined;
 
   const loaded = await config.load({ cwd: process.cwd(), configPath: configPathFlag });
-  if (!loaded) return undefined;
-
   return config.selectEnvironment(loaded, envNameFlag);
 }
 
