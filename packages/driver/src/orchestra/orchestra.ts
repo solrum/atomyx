@@ -15,7 +15,7 @@ import type { TreeNode } from "../tree/tree-node.js";
 import type { TreeCursor } from "../tree/tree-cursor.js";
 import { rootNodeOf } from "../tree/tree-cursor.js";
 import { AttrKeys, getAttr } from "../tree/tree-node.js";
-import { parseBounds, boundsCenter } from "../tree/bounds.js";
+import { parseBounds, boundsCenter, type Bounds } from "../tree/bounds.js";
 import type { Selector } from "../selectors/selector.js";
 import { compileSelector } from "../selectors/priority-broadening.js";
 import { Finder, type WaitOptions } from "../finder/finder.js";
@@ -365,6 +365,31 @@ export class Orchestra {
   }
 
   /**
+   * Resolve a selector to its element's bounds, running the same
+   * scroll-into-view, obscurement, and priority-broadening pipeline
+   * `resolvePoint` uses. Lets a caller compute a target other than
+   * the element's center, such as a corner, an edge midpoint, or a
+   * point offset outside the rect, without duplicating the
+   * resolution pipeline.
+   *
+   * Throws on failure (element not found, obscured, scroll
+   * unreachable), matching `resolvePoint`.
+   */
+  async resolveBounds(
+    selector: Selector,
+    opts?: CallOptions,
+  ): Promise<Bounds> {
+    const prepared = await this.prepareSelectorForAction(selector, opts);
+    if (!prepared.ok) {
+      const reason = !prepared.result.ok
+        ? prepared.result.reason
+        : "selector resolution failed without a reason";
+      throw new Error(reason);
+    }
+    return prepared.bounds;
+  }
+
+  /**
    * Directional swipe centered on the screen. Convenience over
    * `swipeAt` — resolves screen dimensions from the driver and
    * computes endpoints. Swipe distance is 60% of the screen in
@@ -550,7 +575,13 @@ export class Orchestra {
     selector: Selector,
     opts?: CallOptions & { scrollToFind?: boolean },
   ): Promise<
-    | { ok: true; point: Point; cursor: TreeCursor; resolvedBy: string | undefined }
+    | {
+        ok: true;
+        point: Point;
+        bounds: Bounds;
+        cursor: TreeCursor;
+        resolvedBy: string | undefined;
+      }
     | { ok: false; result: ActionResult }
   > {
     const filter = compileSelector(selector);
@@ -648,7 +679,7 @@ export class Orchestra {
       bounds,
     });
 
-    return { ok: true, point, cursor, resolvedBy };
+    return { ok: true, point, bounds, cursor, resolvedBy };
   }
 
   private guessResolvedBy(selector: Selector, node: TreeNode): string | undefined {

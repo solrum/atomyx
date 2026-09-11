@@ -177,6 +177,65 @@ describe("pointer command — pattern classification (happy paths)", () => {
     assert.deepEqual(calls[0]!.args, [{ x: 110, y: 150 }]);
   });
 
+  it("resolves a bare-selector move target to element center", async () => {
+    const { runner, driver } = buildRunner();
+    const result = await runner.run(
+      script([
+        {
+          command: "pointer",
+          actions: [
+            { type: "down", target: { point: { x: 10, y: 20 } } },
+            { type: "move", target: { selector: { text: "Item A" } } },
+            { type: "up" },
+          ],
+        },
+      ]),
+    );
+    assert.equal(result.ok, true);
+    const calls = gestureCalls(driver);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.method, "swipe");
+    // Item A bounds=20,100,200,200 → center (110, 150)
+    assert.deepEqual(calls[0]!.args, [
+      { x: 10, y: 20 },
+      { x: 110, y: 150 },
+      50,
+    ]);
+  });
+
+  it("resolves a selector move target with anchor and offset to a relative point", async () => {
+    const { runner, driver } = buildRunner();
+    const result = await runner.run(
+      script([
+        {
+          command: "pointer",
+          actions: [
+            { type: "down", target: { point: { x: 10, y: 20 } } },
+            {
+              type: "move",
+              target: {
+                selector: { text: "Item A" },
+                anchor: "bottomRight",
+                offset: { dx: 5, dy: -3 },
+              },
+            },
+            { type: "up" },
+          ],
+        },
+      ]),
+    );
+    assert.equal(result.ok, true);
+    const calls = gestureCalls(driver);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.method, "swipe");
+    // Item A bounds=20,100,200,200 → bottomRight (200,200) + offset (5,-3) = (205,197)
+    assert.deepEqual(calls[0]!.args, [
+      { x: 10, y: 20 },
+      { x: 205, y: 197 },
+      50,
+    ]);
+  });
+
   it("longpress+drag with selector targets — end-to-end", async () => {
     const { runner, driver } = buildRunner();
     const result = await runner.run(
@@ -561,6 +620,33 @@ describe("pointer command — validator errors", () => {
     assert.equal(result.ok, false);
     const lastDetail = result.steps[result.steps.length - 1]?.detail ?? "";
     assert.match(lastDetail,/POINTER_NESTED_DOWN/);
+  });
+
+  it("POINTER_INVALID_ANCHOR when a pointer step carries an anchor outside the schema (bypassing normal validation)", async () => {
+    const { runner } = buildRunner();
+    const result = await runner.run(
+      script([
+        {
+          command: "pointer",
+          actions: [
+            { type: "down", target: { point: { x: 10, y: 20 } } },
+            {
+              type: "move",
+              target: { selector: { text: "Item A" }, anchor: "middle" },
+            },
+            { type: "up" },
+          ],
+        },
+      ]),
+    );
+    assert.equal(result.ok, false);
+    const lastDetail = result.steps[result.steps.length - 1]?.detail ?? "";
+    assert.match(lastDetail, /POINTER_INVALID_ANCHOR/);
+    assert.match(lastDetail, /unknown anchor "middle"/);
+    assert.match(
+      lastDetail,
+      /Valid anchors: center, topLeft, topRight, bottomLeft, bottomRight, top, bottom, left, right\./,
+    );
   });
 
   it("POINTER_INVALID_WAIT for out-of-range wait", async () => {

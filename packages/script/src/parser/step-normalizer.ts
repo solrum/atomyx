@@ -1,13 +1,26 @@
 import type {
   PointerAction,
+  PointerAnchor,
   PointerGroup,
   PointerTarget,
   ScriptStep,
 } from "@atomyx/shared/script";
+import { PointerAnchorSchema } from "@atomyx/shared/script";
 import {
   expandSelectorShorthand,
   ScriptParseError,
 } from "./selector-compiler.js";
+
+/**
+ * The 9 anchor names the pointer schema accepts, read off
+ * `PointerAnchorSchema` so this list and the schema enum can never
+ * drift apart.
+ */
+const VALID_POINTER_ANCHORS = PointerAnchorSchema.options;
+const VALID_POINTER_ANCHOR_SET = new Set<string>(VALID_POINTER_ANCHORS);
+
+/** Offset accepts only these two fields; anything else is rejected. */
+const VALID_OFFSET_KEYS = ["dx", "dy"] as const;
 
 /**
  * Normalizer entry for a YAML shorthand key. Each entry maps
@@ -422,8 +435,93 @@ function normalizePointerTarget(
     return { point: { x: obj.x, y: obj.y } };
   }
 
+  // An explicit `selector:` key is how the shorthand carries
+  // `anchor` and `offset` alongside the selector. Requiring the
+  // wrapper keeps this form unambiguous against the plain selector
+  // object below, whose keys (`id`, `text`, `role`, ...) never
+  // include `selector`.
+  if ("selector" in obj) {
+    return normalizePointerSelectorTarget(obj, index, action);
+  }
+  if ("anchor" in obj || "offset" in obj) {
+    throw new ScriptParseError(
+      `pointer.actions[${index}].${action}: \`anchor\`/\`offset\` require an explicit ` +
+        `\`selector:\` key, for example { selector: { id: "x" }, anchor: bottomRight, offset: { dx: 24, dy: -12 } }`,
+    );
+  }
+
   // Selector object — delegate to the shared expander.
   return { selector: expandSelectorShorthand(obj) };
+}
+
+function normalizePointerSelectorTarget(
+  obj: Record<string, unknown>,
+  index: number,
+  action: "down" | "move",
+): PointerTarget {
+  const target: {
+    selector: ReturnType<typeof expandSelectorShorthand>;
+    anchor?: PointerAnchor;
+    offset?: { dx?: number; dy?: number };
+  } = { selector: expandSelectorShorthand(obj.selector) };
+
+  if (obj.anchor !== undefined) {
+    if (typeof obj.anchor !== "string") {
+      throw new ScriptParseError(
+        `pointer.actions[${index}].${action}.anchor: expected a string, got ${typeof obj.anchor}`,
+      );
+    }
+    if (!VALID_POINTER_ANCHOR_SET.has(obj.anchor)) {
+      throw new ScriptParseError(
+        `pointer.actions[${index}].${action}.anchor: unknown anchor "${obj.anchor}". ` +
+          `Valid anchors: ${VALID_POINTER_ANCHORS.join(", ")}.`,
+      );
+    }
+    target.anchor = obj.anchor as PointerAnchor;
+  }
+  if (obj.offset !== undefined) {
+    target.offset = normalizePointerOffset(obj.offset, index, action);
+  }
+  return target;
+}
+
+function normalizePointerOffset(
+  raw: unknown,
+  index: number,
+  action: "down" | "move",
+): { dx?: number; dy?: number } {
+  if (typeof raw !== "object" || raw === null) {
+    throw new ScriptParseError(
+      `pointer.actions[${index}].${action}.offset: expected an object with dx/dy, got ${typeof raw}`,
+    );
+  }
+  const obj = raw as Record<string, unknown>;
+
+  // Reject any key other than dx/dy up front instead of silently
+  // ignoring it — `offset: { x: 5, y: 10 }` is a plausible mistake
+  // (the coordinate target form uses x/y) that must not normalize
+  // to an empty, no-op offset.
+  for (const key of Object.keys(obj)) {
+    if (!VALID_OFFSET_KEYS.includes(key as (typeof VALID_OFFSET_KEYS)[number])) {
+      throw new ScriptParseError(
+        `pointer.actions[${index}].${action}.offset.${key}: unknown offset field. ` +
+          `Accepted fields: ${VALID_OFFSET_KEYS.join(", ")}.`,
+      );
+    }
+  }
+
+  const offset: { dx?: number; dy?: number } = {};
+  for (const key of VALID_OFFSET_KEYS) {
+    const value = obj[key];
+    if (value === undefined) continue;
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new ScriptParseError(
+        `pointer.actions[${index}].${action}.offset.${key}: expected a finite number, got ${typeof value}`,
+      );
+    }
+    offset[key] = value;
+  }
+  return offset;
 }
 
 /**

@@ -1,11 +1,14 @@
 import { defineCommand } from "@atomyx/driver/script";
 import type { Gesture, Point } from "@atomyx/driver/driver";
+import { boundsAnchor, type Anchor } from "@atomyx/driver/tree";
 import type {
   PointerAction,
+  PointerAnchor,
   PointerGroup,
   PointerStep,
   PointerTarget,
 } from "@atomyx/shared/script";
+import { PointerAnchorSchema } from "@atomyx/shared/script";
 import { compileScriptSelector } from "../parser/selector-compiler.js";
 
 /**
@@ -62,7 +65,8 @@ export type PointerErrorCode =
   | "POINTER_MULTI_NOT_SUPPORTED"
   | "POINTER_PRESSURE_NOT_SUPPORTED"
   | "POINTER_PATTERN_NOT_EXPRESSIBLE"
-  | "POINTER_SELECTOR_RESOLUTION_FAILED";
+  | "POINTER_SELECTOR_RESOLUTION_FAILED"
+  | "POINTER_INVALID_ANCHOR";
 
 type Pattern =
   | { readonly kind: "tap"; readonly downPoint: Point }
@@ -457,13 +461,61 @@ async function resolveTarget(
   }
   try {
     const selector = compileScriptSelector(target.selector);
-    return await ctx.orchestra.resolvePoint(selector);
+
+    // A bare selector target, with no anchor and no offset, resolves
+    // to the element's center. This stays on the plain resolve path
+    // so the common case avoids an extra bounds fetch.
+    if (target.anchor === undefined && target.offset === undefined) {
+      return await ctx.orchestra.resolvePoint(selector);
+    }
+
+    const bounds = await ctx.orchestra.resolveBounds(selector);
+    const anchorPoint = boundsAnchor(bounds, toDriverAnchor(target.anchor ?? "center"));
+    return {
+      x: anchorPoint.x + (target.offset?.dx ?? 0),
+      y: anchorPoint.y + (target.offset?.dy ?? 0),
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     throw new PointerError(
       "POINTER_SELECTOR_RESOLUTION_FAILED",
       message,
     );
+  }
+}
+
+/**
+ * Translate the schema's `PointerAnchor` to the driver layer's
+ * `Anchor`. The driver must not import the shared zod schema, so
+ * the two unions are declared independently. This switch keeps
+ * them in lockstep at compile time: the default branch assigns
+ * `anchor` to `never`, so adding a member to one union without the
+ * other fails the build.
+ *
+ * The default branch also guards a pointer step built
+ * programmatically and never passed through schema validation,
+ * where an out-of-union anchor value reaches this function at
+ * runtime despite the compile-time exhaustiveness check.
+ */
+function toDriverAnchor(anchor: PointerAnchor): Anchor {
+  switch (anchor) {
+    case "center":
+    case "topLeft":
+    case "topRight":
+    case "bottomLeft":
+    case "bottomRight":
+    case "top":
+    case "bottom":
+    case "left":
+    case "right":
+      return anchor;
+    default: {
+      const exhaustiveCheck: never = anchor;
+      throw new PointerError(
+        "POINTER_INVALID_ANCHOR",
+        `unknown anchor "${String(exhaustiveCheck)}". Valid anchors: ${PointerAnchorSchema.options.join(", ")}.`,
+      );
+    }
   }
 }
 

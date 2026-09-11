@@ -5,6 +5,7 @@ import {
   ScriptSelectorSchema,
   ScriptStepSchema,
   PreconditionSchema,
+  PointerTargetSchema,
   SCRIPT_DEFAULTS,
 } from "./script-schema.js";
 
@@ -203,6 +204,33 @@ describe("ScriptStepSchema — command-level constraints", () => {
       });
       assert.equal(result.success, false, `pressure ${pressure} should be rejected`);
     }
+  });
+
+  it("accepts a bare selector target with no anchor or offset", () => {
+    const result = PointerTargetSchema.safeParse({ selector: { text: "x" } });
+    assert.equal(result.success, true);
+  });
+
+  it("accepts a selector target with anchor and offset", () => {
+    const result = PointerTargetSchema.safeParse({
+      selector: { text: "x" },
+      anchor: "bottomRight",
+      offset: { dx: 12, dy: -8 },
+    });
+    assert.equal(result.success, true);
+  });
+
+  it("accepts a point target unchanged", () => {
+    const result = PointerTargetSchema.safeParse({ point: { x: 10, y: 20 } });
+    assert.equal(result.success, true);
+  });
+
+  it("rejects a selector target with a stray field", () => {
+    const result = PointerTargetSchema.safeParse({
+      selector: { text: "x" },
+      bogus: true,
+    });
+    assert.equal(result.success, false);
   });
 });
 

@@ -34,6 +34,63 @@ export function boundsCenter(b: Bounds): { x: number; y: number } {
   };
 }
 
+/**
+ * The 9 standard rect anchors, used to target a point on an
+ * element's rect other than its centre (e.g. a corner adjacent to
+ * off-tree content reachable only by a relative offset).
+ */
+export type Anchor =
+  | "center"
+  | "topLeft"
+  | "topRight"
+  | "bottomLeft"
+  | "bottomRight"
+  | "top"
+  | "bottom"
+  | "left"
+  | "right";
+
+/**
+ * Resolve one of the 9 standard anchors to a point on `bounds`.
+ *
+ * The default branch assigns `anchor` to `never`, so adding a
+ * member to the `Anchor` union without a matching case fails the
+ * build. It also throws at runtime for a caller that builds an
+ * anchor value outside the type system (for example a pointer step
+ * assembled programmatically and never passed through schema
+ * validation), rather than returning `undefined` and letting the
+ * caller fail on a property access with no indication of the cause.
+ */
+export function boundsAnchor(bounds: Bounds, anchor: Anchor): { x: number; y: number } {
+  switch (anchor) {
+    case "center":
+      return boundsCenter(bounds);
+    case "topLeft":
+      return { x: bounds.left, y: bounds.top };
+    case "topRight":
+      return { x: bounds.right, y: bounds.top };
+    case "bottomLeft":
+      return { x: bounds.left, y: bounds.bottom };
+    case "bottomRight":
+      return { x: bounds.right, y: bounds.bottom };
+    case "top":
+      return { x: (bounds.left + bounds.right) / 2, y: bounds.top };
+    case "bottom":
+      return { x: (bounds.left + bounds.right) / 2, y: bounds.bottom };
+    case "left":
+      return { x: bounds.left, y: (bounds.top + bounds.bottom) / 2 };
+    case "right":
+      return { x: bounds.right, y: (bounds.top + bounds.bottom) / 2 };
+    default: {
+      const exhaustiveCheck: never = anchor;
+      throw new Error(
+        `Unknown anchor "${String(exhaustiveCheck)}". Valid anchors: ` +
+          "center, topLeft, topRight, bottomLeft, bottomRight, top, bottom, left, right.",
+      );
+    }
+  }
+}
+
 export function boundsContain(b: Bounds, x: number, y: number): boolean {
   return x >= b.left && x < b.right && y >= b.top && y < b.bottom;
 }

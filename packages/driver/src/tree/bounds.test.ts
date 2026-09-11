@@ -6,6 +6,8 @@ import {
   boundsCenter,
   boundsContain,
   boundsIntersect,
+  boundsAnchor,
+  type Anchor,
 } from "./bounds.js";
 
 describe("Bounds", () => {
@@ -50,5 +52,33 @@ describe("Bounds", () => {
     assert.equal(boundsIntersect(a, { left: 5, top: 5, right: 15, bottom: 15 }), true);
     assert.equal(boundsIntersect(a, { left: 10, top: 0, right: 20, bottom: 10 }), false);
     assert.equal(boundsIntersect(a, { left: 20, top: 20, right: 30, bottom: 30 }), false);
+  });
+
+  it("boundsAnchor resolves all 9 standard anchors", () => {
+    const b = { left: 0, top: 0, right: 100, bottom: 50 };
+    const expected: Record<Anchor, { x: number; y: number }> = {
+      center: { x: 50, y: 25 },
+      topLeft: { x: 0, y: 0 },
+      topRight: { x: 100, y: 0 },
+      bottomLeft: { x: 0, y: 50 },
+      bottomRight: { x: 100, y: 50 },
+      top: { x: 50, y: 0 },
+      bottom: { x: 50, y: 50 },
+      left: { x: 0, y: 25 },
+      right: { x: 100, y: 25 },
+    };
+    for (const [anchor, point] of Object.entries(expected) as Array<
+      [Anchor, { x: number; y: number }]
+    >) {
+      assert.deepEqual(boundsAnchor(b, anchor), point, `anchor "${anchor}"`);
+    }
+  });
+
+  it("boundsAnchor throws on an anchor value outside the Anchor union", () => {
+    const b = { left: 0, top: 0, right: 100, bottom: 50 };
+    assert.throws(
+      () => boundsAnchor(b, "middle" as Anchor),
+      /Unknown anchor "middle"/,
+    );
   });
 });

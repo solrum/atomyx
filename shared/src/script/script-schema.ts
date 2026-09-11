@@ -709,15 +709,64 @@ const PressureSchema = z
       "that set this — iOS 3D Touch, Android API 26+ stroke pressure.",
   );
 
+export const PointerAnchorSchema = z
+  .enum([
+    "center",
+    "topLeft",
+    "topRight",
+    "bottomLeft",
+    "bottomRight",
+    "top",
+    "bottom",
+    "left",
+    "right",
+  ])
+  .describe(
+    "Which point on the matched element's rect the target resolves " +
+      "to, before `offset` is applied. Defaults to `center` when " +
+      "omitted.",
+  );
+
 export const PointerTargetSchema = z
   .union([
     z
       .object({
         selector: ScriptSelectorSchema,
+        anchor: PointerAnchorSchema.optional(),
+        offset: z
+          .object({
+            dx: z
+              .number()
+              .finite()
+              .optional()
+              .describe(
+                "Horizontal offset in points from the anchor, " +
+                  "positive rightward. Defaults to 0.",
+              ),
+            dy: z
+              .number()
+              .finite()
+              .optional()
+              .describe(
+                "Vertical offset in points from the anchor, " +
+                  "positive downward, negative upward. Defaults to 0.",
+              ),
+          })
+          .strict()
+          .optional()
+          .describe(
+            "Point offset applied after resolving `anchor`, for a " +
+              "target that sits next to the matched element rather " +
+              "than on it — for example a flick-menu action cell " +
+              "that has no entry of its own in the accessibility " +
+              "tree.",
+          ),
       })
       .strict()
       .describe(
-        "Resolve to the centre of the matched element at dispatch time.",
+        "Resolve to a point on the matched element's rect: `anchor` " +
+          "selects the point (default the centre), and `offset` " +
+          "nudges it further by a fixed number of points.",
       ),
     z
       .object({
@@ -1061,6 +1110,7 @@ export const ScriptDefinitionSchema = z
 /* -------------------------------------------------------------- */
 
 export type ScriptSelector = z.infer<typeof ScriptSelectorSchema>;
+export type PointerAnchor = z.infer<typeof PointerAnchorSchema>;
 export type PointerTarget = z.infer<typeof PointerTargetSchema>;
 export type PointerAction = z.infer<typeof PointerActionSchema>;
 export type PointerGroup = z.infer<typeof PointerGroupSchema>;
