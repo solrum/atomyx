@@ -62,11 +62,11 @@ export function parseScript(
 
   // Precedence for `${var}` resolution, highest first: `externalEnv`
   // (the CLI's --env, then --env-file, then whatever the caller already
-  // merged in — e.g. a scenario's env, or a parent script's variables
-  // flowing into `requires` / `runFlow` / a `do:`-file) beats the
-  // script's own inline `env:` block. This lets a script stay runnable
-  // standalone with its own defaults while every outer caller can pin
-  // a value without editing the script.
+  // merged in, for example a scenario's env, or a parent script's
+  // variables flowing into `requires`, `runFlow`, or a `do:`-file) beats
+  // the script's own inline `env:` block. This lets a script stay
+  // runnable standalone with its own defaults while every outer caller
+  // can pin a value without editing the script.
   const scriptEnv = coerceStringRecord(config.env);
   const mergedEnv: Record<string, string> = {
     ...scriptEnv,
