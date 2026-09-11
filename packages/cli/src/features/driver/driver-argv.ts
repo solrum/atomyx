@@ -35,6 +35,8 @@ const COMMAND_FLAGS: Record<string, Record<string, FlagKind>> = {
     "--var-file": "value",
     "--config": "value",
     "--env": "value",
+    "--preconditions": "value",
+    "--skip-preconditions": "boolean",
   },
 };
 
@@ -158,6 +160,14 @@ RUN FLAGS
                            script's own env.
   --var-file <path>        JSON file of flat key-value string variables,
                            merged in before --var is applied.
+  --preconditions <skip|force>
+                           Override every precondition's own policy for
+                           this run. "skip" does nothing for every
+                           precondition, and "force" runs every
+                           precondition's setup unconditionally. Takes
+                           precedence over the scenario's and the
+                           project config's preconditions field.
+  --skip-preconditions     Shorthand for --preconditions skip.
   --json                   Output results as JSON.
 
 MCP STDIO SERVER

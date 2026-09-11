@@ -6,8 +6,71 @@ import { MockDriver } from "@atomyx/driver/testing";
 import {
   autoInstallIfMissing,
   launchModeToNoReset,
+  resolveCliPreconditionsFlag,
+  resolvePreconditionsOverride,
   validateClearDataRequiresArtifact,
 } from "./driver-run-script.js";
+
+describe("resolveCliPreconditionsFlag", () => {
+  it("returns undefined when neither flag is set", () => {
+    assert.equal(resolveCliPreconditionsFlag({}), undefined);
+  });
+
+  it("returns the --preconditions value", () => {
+    assert.equal(resolveCliPreconditionsFlag({ "--preconditions": "skip" }), "skip");
+    assert.equal(resolveCliPreconditionsFlag({ "--preconditions": "force" }), "force");
+  });
+
+  it("returns 'skip' for --skip-preconditions", () => {
+    assert.equal(resolveCliPreconditionsFlag({ "--skip-preconditions": true }), "skip");
+  });
+
+  it("accepts --skip-preconditions alongside --preconditions skip", () => {
+    assert.equal(
+      resolveCliPreconditionsFlag({
+        "--skip-preconditions": true,
+        "--preconditions": "skip",
+      }),
+      "skip",
+    );
+  });
+
+  it("throws for an invalid --preconditions value", () => {
+    assert.throws(
+      () => resolveCliPreconditionsFlag({ "--preconditions": "always" }),
+      /expects "skip" or "force"/,
+    );
+  });
+
+  it("throws when --skip-preconditions conflicts with --preconditions force", () => {
+    assert.throws(
+      () =>
+        resolveCliPreconditionsFlag({
+          "--skip-preconditions": true,
+          "--preconditions": "force",
+        }),
+      /conflicts/,
+    );
+  });
+});
+
+describe("resolvePreconditionsOverride", () => {
+  it("returns undefined when no source sets a value", () => {
+    assert.equal(resolvePreconditionsOverride(undefined, undefined, undefined), undefined);
+  });
+
+  it("the CLI flag wins over the scenario field and the config field", () => {
+    assert.equal(resolvePreconditionsOverride("force", "skip", "skip"), "force");
+  });
+
+  it("the scenario field wins over the config field when the CLI flag is unset", () => {
+    assert.equal(resolvePreconditionsOverride(undefined, "force", "skip"), "force");
+  });
+
+  it("falls back to the config field when neither CLI nor scenario set a value", () => {
+    assert.equal(resolvePreconditionsOverride(undefined, undefined, "force"), "force");
+  });
+});
 
 describe("launchModeToNoReset", () => {
   it("maps 'fresh' to noReset: false", () => {

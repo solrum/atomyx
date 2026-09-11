@@ -42,6 +42,14 @@ export async function runScript(
 
   const launchNoReset = launchModeToNoReset(loadedConfig?.config.launch?.mode);
 
+  let cliPreconditionsFlag: "skip" | "force" | undefined;
+  try {
+    cliPreconditionsFlag = resolveCliPreconditionsFlag(flags);
+  } catch (err) {
+    process.stderr.write(`error: ${(err as Error).message}\n`);
+    process.exit(2);
+  }
+
   const platformFlag =
     (flags["--platform"] as string) ?? resolvedEnvironment?.platform ?? "android";
   const deviceId = (flags["--device"] as string | undefined) ?? resolvedEnvironment?.deviceId;
@@ -96,6 +104,11 @@ export async function runScript(
     let exitCode: number;
     if (isScenario) {
       const scenario = parseScenario(yamlContent);
+      const preconditionsOverride = resolvePreconditionsOverride(
+        cliPreconditionsFlag,
+        scenario.preconditions,
+        loadedConfig?.config.preconditions,
+      );
       const cwd = dirname(absPath);
       const runner = new ScenarioRunner({
         orchestra,
@@ -107,6 +120,7 @@ export async function runScript(
         launchNoReset,
         clearDataOnFresh,
         appArtifact,
+        preconditionsOverride,
       });
       const result = await runner.run(scenario);
       if (jsonOutput) {
@@ -117,6 +131,11 @@ export async function runScript(
       exitCode = result.ok ? 0 : 1;
     } else {
       const script = parseScript(yamlContent, externalEnv);
+      const preconditionsOverride = resolvePreconditionsOverride(
+        cliPreconditionsFlag,
+        undefined,
+        loadedConfig?.config.preconditions,
+      );
       const runner = new ScriptRunner({
         orchestra,
         clock,
@@ -125,6 +144,7 @@ export async function runScript(
         launchNoReset,
         clearDataOnFresh,
         appArtifact,
+        preconditionsOverride,
       });
       const result = await runner.run(script);
       if (jsonOutput) {
@@ -250,6 +270,46 @@ export function launchModeToNoReset(mode: "fresh" | "attach" | undefined): boole
   if (mode === "fresh") return false;
   if (mode === "attach") return true;
   return undefined;
+}
+
+/**
+ * Combines `--preconditions <skip|force>` and its `--skip-preconditions`
+ * shorthand into a single CLI-level value. Throws when `--preconditions`
+ * carries a value other than "skip" or "force", or when the shorthand
+ * is combined with a `--preconditions` value that isn't "skip". The
+ * caller reports the error the same way it reports every other
+ * flag-validation error, writing to stderr and exiting with code 2.
+ */
+export function resolveCliPreconditionsFlag(
+  flags: Readonly<Record<string, string | boolean | string[]>>,
+): "skip" | "force" | undefined {
+  const shorthand = !!flags["--skip-preconditions"];
+  const valueFlag = flags["--preconditions"];
+
+  if (valueFlag !== undefined && valueFlag !== "skip" && valueFlag !== "force") {
+    throw new Error(`--preconditions expects "skip" or "force", got "${String(valueFlag)}".`);
+  }
+  if (shorthand && valueFlag !== undefined && valueFlag !== "skip") {
+    throw new Error(`--skip-preconditions conflicts with --preconditions "${String(valueFlag)}".`);
+  }
+  if (shorthand) return "skip";
+  if (valueFlag === "skip" || valueFlag === "force") return valueFlag;
+  return undefined;
+}
+
+/**
+ * Resolves the run-level precondition override from every source
+ * that can set one, highest precedence first: the CLI flag, the
+ * scenario's own `preconditions` field, then the project config's
+ * `preconditions` field. `undefined` when none of the three sets a
+ * value, which leaves every precondition's own `policy` in effect.
+ */
+export function resolvePreconditionsOverride(
+  cli: "skip" | "force" | undefined,
+  scenario: "skip" | "force" | undefined,
+  config: "skip" | "force" | undefined,
+): "skip" | "force" | undefined {
+  return cli ?? scenario ?? config;
 }
 
 /**

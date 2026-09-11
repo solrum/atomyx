@@ -169,3 +169,26 @@ describe("parseArgv — config flags", () => {
     assert.deepEqual(result.flags["--var"], ["FOO=bar"]);
   });
 });
+
+describe("parseArgv for preconditions flags", () => {
+  it("run --preconditions parses a value", () => {
+    const result = parseArgv(["run", "--file", "x.yml", "--preconditions", "skip"]);
+    assert.equal(result.flags["--preconditions"], "skip");
+  });
+
+  it("run --preconditions=value parses the equals form", () => {
+    const result = parseArgv(["run", "--file", "x.yml", "--preconditions=force"]);
+    assert.equal(result.flags["--preconditions"], "force");
+  });
+
+  it("run --skip-preconditions sets a boolean flag", () => {
+    const result = parseArgv(["run", "--file", "x.yml", "--skip-preconditions"]);
+    assert.equal(result.flags["--skip-preconditions"], true);
+  });
+
+  it("run accepts neither preconditions flag (both undefined)", () => {
+    const result = parseArgv(["run", "--file", "x.yml"]);
+    assert.equal(result.flags["--preconditions"], undefined);
+    assert.equal(result.flags["--skip-preconditions"], undefined);
+  });
+});
