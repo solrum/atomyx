@@ -54,6 +54,16 @@ env:
     assert.equal(step.text, "override");
   });
 
+  it("resolves ${var} in the appId config field, not just steps", () => {
+    const yaml = `
+appId: com.example.\${envName}
+---
+- launchApp
+`;
+    const script = parseScript(yaml, { envName: "staging" });
+    assert.equal(script.appId, "com.example.staging");
+  });
+
   it("handles tap with extended selector", () => {
     const yaml = `
 appId: com.test

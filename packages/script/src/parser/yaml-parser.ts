@@ -60,6 +60,13 @@ export function parseScript(
 
   const { config, rawSteps, stepLines } = splitDocs(docs, yamlContent);
 
+  // Precedence for `${var}` resolution, highest first: `externalEnv`
+  // (the CLI's --env, then --env-file, then whatever the caller already
+  // merged in — e.g. a scenario's env, or a parent script's variables
+  // flowing into `requires` / `runFlow` / a `do:`-file) beats the
+  // script's own inline `env:` block. This lets a script stay runnable
+  // standalone with its own defaults while every outer caller can pin
+  // a value without editing the script.
   const scriptEnv = coerceStringRecord(config.env);
   const mergedEnv: Record<string, string> = {
     ...scriptEnv,
@@ -67,6 +74,13 @@ export function parseScript(
   };
 
   const resolved = resolveVariables(rawSteps, mergedEnv);
+  // `appId` lives in `config`, not in `rawSteps`, so it needs its own
+  // resolution pass — callers inject the app id via --env-file the
+  // same way they inject step variables (e.g. `appId: ${appId}`).
+  const resolvedAppId = resolveVariables(
+    config.appId ?? config.app ?? "",
+    mergedEnv,
+  );
 
   const steps: ScriptStep[] = [];
   for (let i = 0; i < resolved.length; i++) {
@@ -79,7 +93,7 @@ export function parseScript(
 
   const candidate = {
     format: config.format ?? SCRIPT_DEFAULTS.format,
-    appId: config.appId ?? config.app ?? "",
+    appId: resolvedAppId,
     name: config.name ?? SCRIPT_DEFAULTS.name,
     description: config.description,
     precondition: config.precondition,
