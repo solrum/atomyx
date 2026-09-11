@@ -110,6 +110,50 @@ Variables can also come from:
 - `extract` command (runtime, from API responses)
 - Parent script (when used as sub-flow)
 
+The `read` command binds typed variables (string or boolean) into this
+same set, and `assert` reads them by bare name in expressions. The
+`${name}` form above stays textual interpolation, applied once when
+the script is parsed.
+
+---
+
+## Expression Syntax
+
+The expression language used by `assert` evaluates a boolean
+expression against the script's runtime variables.
+
+Values are string, number, or boolean. A variable keeps the type its
+producer gave it. The `read` command binds an element's real type, so
+the `value` field and other attribute fields are strings, and state
+fields are booleans.
+
+Variables are referenced by bare name and resolved when the step
+runs. This differs from `${name}`, which is textual interpolation
+applied once when the script is parsed.
+
+Operators:
+- Arithmetic: `+`, `-`, `*`, `/`, `%` on numbers
+- Comparison: `<`, `<=`, `>`, `>=` on numbers
+- Equality: `==`, `!=` between any two values
+- Logical: `and`, `or`, `not` on booleans
+
+Typing is strict, with no implicit coercion. Arithmetic requires
+numbers, logical operators require booleans, and a type mismatch is a
+clear error. Equality between two values of different types is
+simply false rather than an error. There is no truthiness: a number
+or a string is never treated as a boolean.
+
+Casts are the only way to change a type: `number(x)`, `string(x)`,
+`bool(x)`. `number` accepts a numeric string, `string` accepts any
+value, and `bool` accepts the strings `"true"` or `"false"`. A cast
+that cannot apply is a clear error, for example converting a boolean
+to a number.
+
+Precedence, loosest to tightest binding: `or`, then `and`, then
+`not`, then equality (`==`, `!=`), then comparison (`<`, `<=`, `>`,
+`>=`), then addition and subtraction, then multiplication, division,
+and modulo. Use parentheses to group.
+
 ---
 
 ## Commands
@@ -224,6 +268,61 @@ Assert an element is NOT visible.
     text: "Loading"
     timeout: 5000
 ```
+
+### read
+
+Read one field of an element into a variable, keeping the field's real type.
+
+```yaml
+# Default field (value)
+- read:
+    selector: { id: "Z01-01-02/2" }
+    as: qtyBefore
+    # field defaults to value
+
+# Explicit field
+- read:
+    selector: { id: "row_1" }
+    field: label
+    as: rowLabel
+
+# Boolean state field
+- read:
+    selector: { id: "terms_checkbox" }
+    field: checked
+    as: agreed
+    # binds a real boolean, not the string "true"
+```
+
+Attribute fields (`id`, `text`, `label`, `hint`, `value`, `role`,
+`class`, `package`, `bounds`) bind as strings. State fields
+(`clickable`, `enabled`, `focused`, `selected`, `checked`, `visible`)
+bind as booleans. `field` defaults to `value`. The command waits for
+the element the same way `assertVisible` does. An absent attribute or
+an unreported state field fails the step. A present empty string
+binds an empty string.
+
+### assert
+
+Assert a boolean expression over variables read earlier.
+
+```yaml
+- read:
+    selector: { id: "qty_field" }
+    as: qtyBefore
+- tap: "Plus 5"
+- read:
+    selector: { id: "qty_field" }
+    as: qtyAfter
+- assert:
+    expr: "number(qtyAfter) == number(qtyBefore) + 5"
+    # asserts a runtime relation without hardcoding an absolute value
+```
+
+The expression references variables by their bare name, not the
+`${...}` form. It must evaluate to a boolean, and a false result
+fails the step. See the Expression Syntax section for the full
+operator and casting rules.
 
 ### screenshot
 
