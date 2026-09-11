@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseScript } from "./yaml-parser.js";
+import { parseScript, validateStep } from "./yaml-parser.js";
 import { ScriptParseError } from "./selector-compiler.js";
 
 describe("parseScript", () => {
@@ -165,6 +165,53 @@ appId: com.test
     };
     assert.equal(step.pattern, "POST /api/transfer");
     assert.equal(step.as, "resp");
+  });
+
+  it("handles read command with an explicit field", () => {
+    const yaml = `
+appId: com.test
+---
+- read:
+    selector: { id: "quantity_field" }
+    field: checked
+    as: accepted
+`;
+    const script = parseScript(yaml);
+    const step = script.steps[0] as {
+      command: "read";
+      selector: { id?: string };
+      field: string;
+      as: string;
+    };
+    assert.equal(step.selector.id, "quantity_field");
+    assert.equal(step.field, "checked");
+    assert.equal(step.as, "accepted");
+  });
+
+  it("handles read command with field omitted (command defaults it to value)", () => {
+    const yaml = `
+appId: com.test
+---
+- read:
+    selector: { id: "quantity_field" }
+    as: qty
+`;
+    const script = parseScript(yaml);
+    const step = script.steps[0] as { command: "read"; field?: string };
+    assert.equal(step.field, undefined);
+  });
+
+  it("rejects an unknown read field name at the schema level", () => {
+    assert.throws(
+      () =>
+        validateStep({
+          command: "read",
+          selector: { id: "quantity_field" },
+          field: "bogus",
+          as: "x",
+        }),
+      ScriptParseError,
+    );
   });
 
   it("throws on empty script", () => {

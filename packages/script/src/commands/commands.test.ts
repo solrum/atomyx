@@ -43,10 +43,24 @@ const seedVariableCommand = defineCommand({
   },
 });
 
+// Reads a variable straight back out of ctx.variables so tests can
+// assert on its real JS type, not just its stringified interpolation
+// form. No production command needs this because `read` is the one
+// command that writes non-string values, and its own detail message
+// does not echo the value.
+const readVariableCommand = defineCommand({
+  command: "readVariable",
+  async execute(args: { name: string }, ctx) {
+    const value = ctx.variables.get(args.name);
+    return { ok: true, detail: `type=${typeof value} value=${JSON.stringify(value)}` };
+  },
+});
+
 const COMMANDS_WITH_SEED: readonly AnyCommandDefinition[] = [
   ...DEFAULT_COMMANDS,
   seedCaptureCommand as AnyCommandDefinition,
   seedVariableCommand as AnyCommandDefinition,
+  readVariableCommand as AnyCommandDefinition,
 ];
 
 // ---------------------------------------------------------------------------
@@ -570,6 +584,98 @@ describe("extract", () => {
     ]));
     assert.equal(result.ok, true);
     assert.match(result.steps[1]!.detail!, /200/);
+  });
+});
+
+// ===================================================================
+// read (typed field read into a variable)
+// ===================================================================
+
+function readTestTree() {
+  return node({
+    id: "root",
+    bounds: "0,0,430,932",
+    role: "container",
+    children: [
+      node({ id: "qty_field", value: "42", role: "text-field", bounds: "50,100,380,150", clickable: true }),
+      node({ id: "qty_label", text: "42", role: "text", bounds: "50,400,380,450" }),
+      node({ id: "terms_checkbox", role: "checkbox", checked: true, bounds: "50,200,380,250", clickable: true }),
+    ],
+  });
+}
+
+describe("read", () => {
+  it("binds a string attribute (default field: value) as a real string", async () => {
+    const { runner } = buildRunner(readTestTree());
+    const result = await runner.run(script([
+      { command: "read", selector: { id: "qty_field" }, as: "qty" },
+      { command: "readVariable", name: "qty" },
+    ]));
+    assert.equal(result.ok, true);
+    assert.match(result.steps[0]!.detail!, /Read value into "qty"/);
+    assert.match(result.steps[1]!.detail!, /type=string value="42"/);
+  });
+
+  it("binds a boolean state field as a real boolean, not the string \"true\"", async () => {
+    const { runner } = buildRunner(readTestTree());
+    const result = await runner.run(script([
+      { command: "read", selector: { id: "terms_checkbox" }, field: "checked", as: "accepted" },
+      { command: "readVariable", name: "accepted" },
+    ]));
+    assert.equal(result.ok, true);
+    assert.match(result.steps[1]!.detail!, /type=boolean value=true/);
+  });
+
+  it("fails with a clear message when the attribute is absent from the element", async () => {
+    const { runner } = buildRunner(readTestTree());
+    const result = await runner.run(script([
+      { command: "read", selector: { id: "qty_field" }, field: "hint", as: "x" },
+    ]));
+    assert.equal(result.ok, false);
+    assert.match(result.steps[0]!.detail!, /has no "hint" field/);
+  });
+
+  it("fails with a clear message when the driver does not report the state field", async () => {
+    const { runner } = buildRunner(readTestTree());
+    const result = await runner.run(script([
+      { command: "read", selector: { id: "qty_field" }, field: "visible", as: "x" },
+    ]));
+    assert.equal(result.ok, false);
+    assert.match(result.steps[0]!.detail!, /does not report the "visible" field/);
+  });
+
+  it("binds a present but empty string attribute as an empty string, not the absent-field failure", async () => {
+    // The default tree's "email" node carries text: "", a present
+    // field whose value happens to be empty. This must bind as an
+    // empty string, not trip the "Element has no" absent-field path.
+    const { runner } = buildRunner();
+    const result = await runner.run(script([
+      { command: "read", selector: { id: "email" }, field: "text", as: "emailText" },
+      { command: "readVariable", name: "emailText" },
+    ]));
+    assert.equal(result.ok, true);
+    assert.match(result.steps[0]!.detail!, /Read text into "emailText"/);
+    assert.match(result.steps[1]!.detail!, /type=string value=""/);
+  });
+
+  it("a read value interpolates into a later flow step as its string form", async () => {
+    // ${...} resolves when a YAML document is parsed, so the value
+    // must cross into a freshly-parsed sub-flow (the same boundary
+    // `runFlow` uses) to prove the interpolation, not into a step
+    // object built directly in this test.
+    const { runner } = buildRunner(readTestTree());
+    const tmpDir = mkdtempSync(join(tmpdir(), "atomyx-test-read-"));
+    const subFlowFile = join(tmpDir, "sub-flow.yml");
+    try {
+      writeFileSync(subFlowFile, '- assertVisible: "${qty}"\n', "utf-8");
+      const result = await runner.run(script([
+        { command: "read", selector: { id: "qty_field" }, as: "qty" },
+        { command: "runFlow", file: subFlowFile },
+      ]));
+      assert.equal(result.ok, true);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 

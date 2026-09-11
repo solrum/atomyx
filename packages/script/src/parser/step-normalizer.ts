@@ -154,6 +154,24 @@ const NORMALIZERS: Record<string, StepNormalizer> = {
     };
   },
 
+  read: (value): ScriptStep => {
+    if (typeof value !== "object" || value === null) {
+      throw new ScriptParseError(
+        "read: expected an object with `selector` and `as`",
+      );
+    }
+    const obj = value as Record<string, unknown>;
+    const step: Record<string, unknown> = {
+      command: "read",
+      selector: expandSelectorShorthand(obj.selector),
+      as: String(obj.as ?? ""),
+    };
+    if (obj.field !== undefined) {
+      step.field = obj.field;
+    }
+    return step as ScriptStep;
+  },
+
   handle: (value): ScriptStep => {
     const arr = value as Array<Record<string, unknown>>;
     const branches: Array<{

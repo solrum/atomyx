@@ -13,6 +13,7 @@ import { sleepCommand } from "./sleep.command.js";
 import { captureCommand } from "./capture.command.js";
 import { assertApiCommand } from "./assert-api.command.js";
 import { extractCommand } from "./extract.command.js";
+import { readCommand } from "./read.command.js";
 import { handleCommand } from "./handle.command.js";
 import { branchCommand } from "./branch.command.js";
 import { runFlowCommand } from "./run-flow.command.js";
@@ -42,6 +43,7 @@ export const DEFAULT_COMMANDS: readonly AnyCommandDefinition[] = [
   captureCommand as AnyCommandDefinition,
   assertApiCommand as AnyCommandDefinition,
   extractCommand as AnyCommandDefinition,
+  readCommand as AnyCommandDefinition,
   handleCommand as AnyCommandDefinition,
   branchCommand as AnyCommandDefinition,
   runFlowCommand as AnyCommandDefinition,
@@ -63,6 +65,7 @@ export {
   captureCommand,
   assertApiCommand,
   extractCommand,
+  readCommand,
   handleCommand,
   branchCommand,
   runFlowCommand,

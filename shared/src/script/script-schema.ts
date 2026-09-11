@@ -409,6 +409,83 @@ const ExtractSchema = z
       "```",
   );
 
+/**
+ * Attribute-bag fields `read` can fetch. Each name is spelled
+ * identically to its `AttrKeys` counterpart in `@atomyx/driver`, so
+ * the field name doubles as the key into `TreeNode.attributes`. The
+ * `shared` package cannot import `AttrKeys` directly because `driver`
+ * depends on `shared`, not the other way around, so the two lists
+ * are kept in sync by convention rather than by import.
+ */
+export const ReadAttributeFields = [
+  "id",
+  "text",
+  "label",
+  "hint",
+  "value",
+  "role",
+  "class",
+  "package",
+  "bounds",
+] as const;
+
+/**
+ * Boolean state fields `read` can fetch. Each name matches a
+ * top-level `TreeNode` field (`clickable`, `enabled`, and so on).
+ */
+export const ReadStateFields = [
+  "clickable",
+  "enabled",
+  "focused",
+  "selected",
+  "checked",
+  "visible",
+] as const;
+
+type ReadFieldName =
+  | (typeof ReadAttributeFields)[number]
+  | (typeof ReadStateFields)[number];
+
+const ReadFieldValues = [...ReadAttributeFields, ...ReadStateFields] as [
+  ReadFieldName,
+  ...ReadFieldName[],
+];
+
+const ReadFieldSchema = z.enum(ReadFieldValues);
+
+const ReadSchema = z
+  .object({
+    command: z.literal("read"),
+    selector: ScriptSelectorSchema,
+    field: ReadFieldSchema.optional().describe(
+        "Which field to read from the resolved element. Attribute " +
+          "fields (id, text, label, hint, value, role, class, " +
+          "package, bounds) yield a string. State fields (clickable, " +
+          "enabled, focused, selected, checked, visible) yield a " +
+          "boolean. Defaults to 'value'.",
+      ),
+    as: CaptureVarSchema.describe(
+      "Variable name to bind the read value to, keeping its real " +
+        "type — a string for an attribute field, a boolean for a " +
+        "state field. Referenceable later via `${name}`.",
+    ),
+  })
+  .strict()
+  .describe(
+    "Resolve an element and read one field into a runtime variable, " +
+      "keeping its real type instead of turning it into a string.\n\n" +
+      "```yaml\n" +
+      "- read:\n" +
+      "    selector: { id: \"quantity_field\" }\n" +
+      "    field: value\n" +
+      "    as: quantity\n" +
+      "- read:\n" +
+      "    selector: { id: \"terms_checkbox\" }\n" +
+      "    field: checked\n" +
+      "    as: accepted\n" +
+      "```",
+  );
+
 const HandleConditionSchema = z
   .object({
     visible: z
@@ -946,6 +1023,7 @@ export const ScriptStepSchema: z.ZodType<ScriptStep> = z.lazy(() =>
       CaptureSchema,
       AssertApiSchema,
       ExtractSchema,
+      ReadSchema,
       HandleSchema,
       BranchSchema,
       RunFlowSchema,
@@ -1129,6 +1207,7 @@ export type SleepStep = z.infer<typeof SleepSchema>;
 export type CaptureStep = z.infer<typeof CaptureSchema>;
 export type AssertApiStep = z.infer<typeof AssertApiSchema>;
 export type ExtractStep = z.infer<typeof ExtractSchema>;
+export type ReadStep = z.infer<typeof ReadSchema>;
 export type RunFlowStep = z.infer<typeof RunFlowSchema>;
 
 export type HandleCondition = z.infer<typeof HandleConditionSchema>;
@@ -1194,6 +1273,7 @@ export type ScriptStep =
   | CaptureStep
   | AssertApiStep
   | ExtractStep
+  | ReadStep
   | HandleStep
   | BranchStep
   | RunFlowStep
