@@ -1,5 +1,7 @@
 import type {
+  CallOptions,
   Capabilities,
+  ClearAppDataOptions,
   DeviceInfo,
   Driver,
   ForegroundInfo,
@@ -218,6 +220,22 @@ export class IosSimDriver implements Driver, StreamingTouchCapable {
 
   async listApps(): Promise<readonly InstalledApp[]> {
     return this.delegate.listApps();
+  }
+
+  async installApp(source: string, opts?: CallOptions): Promise<void> {
+    return this.delegate.installApp(source, opts);
+  }
+
+  async uninstallApp(appId: string, opts?: CallOptions): Promise<void> {
+    return this.delegate.uninstallApp(appId, opts);
+  }
+
+  async clearAppData(appId: string, opts?: ClearAppDataOptions): Promise<void> {
+    return this.delegate.clearAppData(appId, opts);
+  }
+
+  async isAppInstalled(appId: string, opts?: CallOptions): Promise<boolean> {
+    return this.delegate.isAppInstalled(appId, opts);
   }
 
   // ── Media + device info (delegated) ───────────────────────────
