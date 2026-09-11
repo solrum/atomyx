@@ -58,6 +58,8 @@ export const extractCommand = defineCommand<ExtractStep>({
           detail: `Path "${path}" resolved to undefined in captured "${fromKey}"`,
         };
       }
+      // API extraction may yield non-primitive JSON (an object or an
+      // array), so the extracted value is rendered to a string here.
       ctx.variables.set(name, String(value));
       extracted.push(`${name}=${JSON.stringify(value)}`);
     }

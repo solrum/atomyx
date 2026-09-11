@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineCommand } from "@atomyx/driver/script";
 import type { BranchStep, ScriptStep } from "@atomyx/shared/script";
+import { environmentFromVariables } from "../parser/variable-resolver.js";
 import { parseScript } from "../parser/yaml-parser.js";
 
 function resolveDoBlock(
@@ -64,7 +65,7 @@ export const branchCommand = defineCommand<BranchStep>({
       };
     }
 
-    const parentEnv = Object.fromEntries(ctx.variables);
+    const parentEnv = environmentFromVariables(ctx.variables);
 
     for (const c of args.on) {
       let matched = true;

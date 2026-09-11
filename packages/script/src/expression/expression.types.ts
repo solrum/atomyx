@@ -1,9 +1,14 @@
+import type { ScriptValue } from "@atomyx/shared/script";
+
 /**
  * A value the expression engine can hold. A value keeps whichever of
  * these three types it started as, because the engine never guesses
- * a caller's intent by converting between them on its own.
+ * a caller's intent by converting between them on its own. Aliases
+ * the script engine's variable value type, so a variable's type
+ * carries unchanged from script authoring through expression
+ * evaluation.
  */
-export type ExprValue = string | number | boolean;
+export type ExprValue = ScriptValue;
 
 export type BinaryOperator =
   | "or"

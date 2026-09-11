@@ -4,6 +4,7 @@ import type {
   CapturedRequest,
   ScriptArtifacts,
   Precondition,
+  ScriptValue,
 } from "@atomyx/shared/script";
 import type {
   CommandContext,
@@ -20,6 +21,7 @@ import { resolve } from "node:path";
 import { DEFAULT_COMMANDS } from "../commands/index.js";
 import { summarizeStep, type StepToken } from "./step-summary.js";
 import { parseScript } from "../parser/yaml-parser.js";
+import { environmentFromVariables } from "../parser/variable-resolver.js";
 import {
   runPreconditions as processPreconditions,
   type PreconditionsOverride,
@@ -168,7 +170,7 @@ export class ScriptRunner {
 
   async run(script: ScriptDefinition): Promise<ScriptResult> {
     const startedAt = this.deps.clock.now();
-    const variables = new Map(Object.entries(script.env));
+    const variables = new Map<string, ScriptValue>(Object.entries(script.env));
     const captures = new Map<string, CapturedRequest>();
     const artifacts = createArtifacts();
     const stepResults: StepResult[] = [];
@@ -312,7 +314,7 @@ export class ScriptRunner {
         this.callStack.add(absPath);
         try {
           const yaml = readFileSync(absPath, "utf-8");
-          const parentEnv = Object.fromEntries(variables);
+          const parentEnv = environmentFromVariables(variables);
           const reqScript = parseScript(yaml, parentEnv);
 
           // Gate the required flow's own steps on its preconditions,

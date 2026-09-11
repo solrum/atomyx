@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { defineCommand } from "@atomyx/driver/script";
 import type { HandleStep, ScriptSelector, ScriptStep } from "@atomyx/shared/script";
 import { compileScriptSelector } from "../parser/selector-compiler.js";
+import { environmentFromVariables } from "../parser/variable-resolver.js";
 import { parseScript } from "../parser/yaml-parser.js";
 
 function toSelector(value: string | ScriptSelector): ScriptSelector {
@@ -37,7 +38,7 @@ export const handleCommand = defineCommand<HandleStep>({
   async execute(args, ctx) {
     const timeoutMs = args.timeout ?? DEFAULT_HANDLE_TIMEOUT_MS;
     const deadline = ctx.clock.now() + timeoutMs;
-    const parentEnv = Object.fromEntries(ctx.variables);
+    const parentEnv = environmentFromVariables(ctx.variables);
 
     while (true) {
       for (const branch of args.branches) {

@@ -7,6 +7,7 @@ export type {
   NetworkCapture,
   CapturedRequest,
   ScriptArtifacts,
+  ScriptValue,
 } from "@atomyx/shared/script";
 
 // Execution contracts — depend on Orchestra (from driver) +

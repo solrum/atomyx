@@ -1,3 +1,5 @@
+import type { ScriptValue } from "@atomyx/shared/script";
+
 /**
  * Resolve `${varName}` placeholders in a value against an env
  * map. Operates recursively on strings, arrays, and object
@@ -28,4 +30,22 @@ export function resolveVariables<T>(
     return resolved as T;
   }
   return value;
+}
+
+/**
+ * Render a typed variable map to the string form `${...}`
+ * interpolation needs: a string passes through unchanged, a number
+ * renders as its decimal form, and a boolean renders as `"true"` or
+ * `"false"`. Matches the expression engine's `string()` cast, so a
+ * variable interpolates the same way whether it flows through
+ * `resolveVariables` or through an expression.
+ */
+export function environmentFromVariables(
+  variables: ReadonlyMap<string, ScriptValue>,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of variables) {
+    env[key] = String(value);
+  }
+  return env;
 }

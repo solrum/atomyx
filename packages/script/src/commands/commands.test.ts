@@ -29,9 +29,24 @@ const seedCaptureCommand = defineCommand({
   },
 });
 
+// Injects a typed value into ctx.variables so tests can prove a
+// non-string variable interpolates correctly. No production command
+// stores a non-string variable yet, so this stands in for one.
+const seedVariableCommand = defineCommand({
+  command: "seedVariable",
+  async execute(
+    args: { name: string; value: string | number | boolean },
+    ctx,
+  ) {
+    ctx.variables.set(args.name, args.value);
+    return { ok: true, detail: `Seeded variable "${args.name}"` };
+  },
+});
+
 const COMMANDS_WITH_SEED: readonly AnyCommandDefinition[] = [
   ...DEFAULT_COMMANDS,
   seedCaptureCommand as AnyCommandDefinition,
+  seedVariableCommand as AnyCommandDefinition,
 ];
 
 // ---------------------------------------------------------------------------
@@ -964,6 +979,38 @@ describe("branch", () => {
           ],
           { env: { targetLabel: "Login" } },
         ),
+      );
+      assert.equal(result.ok, true);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ===================================================================
+// runFlow (sub-flow execution)
+// ===================================================================
+
+describe("runFlow", () => {
+  it("a numeric parent variable interpolates into the child flow as its string form", async () => {
+    const tree = node({
+      id: "root",
+      bounds: "0,0,430,932",
+      role: "container",
+      children: [
+        node({ id: "count_label", text: "42", role: "text", bounds: "50,100,380,150" }),
+      ],
+    });
+    const { runner } = buildRunner(tree);
+    const tmpDir = mkdtempSync(join(tmpdir(), "atomyx-test-run-flow-"));
+    const subFlowFile = join(tmpDir, "sub-flow.yml");
+    try {
+      writeFileSync(subFlowFile, '- assertVisible: "${count}"\n', "utf-8");
+      const result = await runner.run(
+        script([
+          { command: "seedVariable", name: "count", value: 42 },
+          { command: "runFlow", file: subFlowFile },
+        ]),
       );
       assert.equal(result.ok, true);
     } finally {

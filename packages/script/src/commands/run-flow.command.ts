@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineCommand } from "@atomyx/driver/script";
 import type { RunFlowStep } from "@atomyx/shared/script";
+import { environmentFromVariables } from "../parser/variable-resolver.js";
 import { parseScript } from "../parser/yaml-parser.js";
 
 export const runFlowCommand = defineCommand<RunFlowStep>({
@@ -21,10 +22,7 @@ export const runFlowCommand = defineCommand<RunFlowStep>({
     }
 
     // Merge parent variables + sub-flow env overrides
-    const parentEnv: Record<string, string> = {};
-    for (const [k, v] of ctx.variables) {
-      parentEnv[k] = v;
-    }
+    const parentEnv = environmentFromVariables(ctx.variables);
     const mergedEnv = { ...parentEnv, ...(args.env ?? {}) };
 
     const subScript = parseScript(yamlContent, mergedEnv);

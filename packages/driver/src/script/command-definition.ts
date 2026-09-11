@@ -8,6 +8,7 @@ import type {
   ScriptArtifacts,
   ScriptDefinition,
   ScriptStep,
+  ScriptValue,
 } from "@atomyx/shared/script";
 
 /**
@@ -27,7 +28,7 @@ export interface CommandContext {
    * `extract` command adds variables at runtime (API response data).
    * Available via `${name}` in subsequent steps.
    */
-  readonly variables: Map<string, string>;
+  readonly variables: Map<string, ScriptValue>;
   /**
    * Mutable map of captured API responses, keyed by the
    * variable name from `capture ... as: varName`. Commands

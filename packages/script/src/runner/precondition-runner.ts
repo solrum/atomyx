@@ -8,8 +8,10 @@ import type {
   PreconditionPolicy,
   ScriptSelector,
   ScriptStep,
+  ScriptValue,
 } from "@atomyx/shared/script";
 import { compileScriptSelector } from "../parser/selector-compiler.js";
+import { environmentFromVariables } from "../parser/variable-resolver.js";
 import { parseScript } from "../parser/yaml-parser.js";
 
 /**
@@ -31,7 +33,7 @@ export interface PreconditionRunnerDeps {
    */
   readonly runSteps: (steps: readonly ScriptStep[]) => Promise<CommandResult>;
   /** Current run variables, used to resolve a file-reference `setup`. */
-  readonly variables: ReadonlyMap<string, string>;
+  readonly variables: ReadonlyMap<string, ScriptValue>;
   /**
    * Dedup state shared across the whole run, owned by the
    * `ScriptRunner` instance the same way `completedRequires` is.
@@ -172,7 +174,7 @@ type ResolvedSetupSteps =
 
 function resolveSetupSteps(
   setup: readonly ScriptStep[] | string,
-  variables: ReadonlyMap<string, string>,
+  variables: ReadonlyMap<string, ScriptValue>,
 ): ResolvedSetupSteps {
   if (typeof setup === "string") {
     const filePath = resolve(setup);
@@ -182,7 +184,7 @@ function resolveSetupSteps(
     } catch {
       return { ok: false, detail: `Precondition setup file not found: ${filePath}` };
     }
-    const parentEnv = Object.fromEntries(variables);
+    const parentEnv = environmentFromVariables(variables);
     return { ok: true, steps: parseScript(yaml, parentEnv).steps };
   }
   return { ok: true, steps: setup };
