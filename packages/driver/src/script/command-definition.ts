@@ -39,6 +39,15 @@ export interface CommandContext {
   readonly stepIndex: number;
   /** The full script definition (for appId, name access). */
   readonly script: ScriptDefinition;
+  /**
+   * The `noReset` value the `launchApp` command passes to
+   * `orchestra.launchApp` when the step itself carries no override.
+   * Resolved once per run from the host's launch-mode default
+   * (config `launch.mode`, or the runner's built-in default of
+   * `true` for attach). This is a run-level default, not a
+   * per-step script field.
+   */
+  readonly launchNoReset: boolean;
   /** Artifact collector for screenshots and evidence. */
   readonly artifacts: ScriptArtifacts;
   /**

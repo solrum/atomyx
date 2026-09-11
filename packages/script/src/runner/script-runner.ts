@@ -64,6 +64,14 @@ export interface ScriptRunnerDeps {
    * — abort takes effect when the current step finishes.
    */
   readonly signal?: AbortSignal;
+  /**
+   * Default `noReset` the `launchApp` command passes to
+   * `orchestra.launchApp`. Defaults to `true` (attach) when
+   * omitted. The host sets this from its own launch-mode config
+   * (for example, the CLI's `launch.mode` project setting). This is
+   * a run-level default, not a per-step script field.
+   */
+  readonly launchNoReset?: boolean;
 }
 
 export interface StepResult {
@@ -94,6 +102,7 @@ export interface ScriptResult {
  */
 export class ScriptRunner {
   private readonly commandRegistry: Map<string, CommandDefinition>;
+  private readonly launchNoReset: boolean;
 
   constructor(private readonly deps: ScriptRunnerDeps) {
     this.commandRegistry = new Map();
@@ -101,6 +110,7 @@ export class ScriptRunner {
     for (const cmd of commands) {
       this.commandRegistry.set(cmd.command, cmd);
     }
+    this.launchNoReset = deps.launchNoReset ?? true;
   }
 
   private emitStep(event: StepEvent): void {
@@ -177,6 +187,7 @@ export class ScriptRunner {
             networkCapture: this.deps.networkCapture ?? null,
             stepIndex: myIndex,
             script,
+            launchNoReset: this.launchNoReset,
             artifacts,
             runSteps,
           };
@@ -299,6 +310,7 @@ export class ScriptRunner {
         networkCapture: this.deps.networkCapture ?? null,
         stepIndex: i,
         script,
+        launchNoReset: this.launchNoReset,
         artifacts,
         runSteps,
       };

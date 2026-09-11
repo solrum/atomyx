@@ -63,7 +63,10 @@ const ERROR_CAPTURE: CapturedRequest = {
   timestamp: 1700000001000,
 };
 
-function buildRunner(treeOverride?: ReturnType<typeof node>) {
+function buildRunner(
+  treeOverride?: ReturnType<typeof node>,
+  runnerOverrides?: { readonly launchNoReset?: boolean },
+) {
   const driver = new MockDriver();
   const tree = treeOverride ?? node({
     id: "root",
@@ -83,6 +86,7 @@ function buildRunner(treeOverride?: ReturnType<typeof node>) {
     clock,
     logger,
     commands: COMMANDS_WITH_SEED,
+    ...runnerOverrides,
   });
   return { runner, driver };
 }
@@ -961,5 +965,47 @@ describe("branch", () => {
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+// ===================================================================
+// launchApp (launch-mode wiring)
+// ===================================================================
+
+describe("launchApp", () => {
+  it("defaults to attach (noReset: true) when the runner sets no override", async () => {
+    const { runner, driver } = buildRunner();
+    driver.runningApp = "com.test";
+
+    const result = await runner.run(script([{ command: "launchApp" }]));
+
+    assert.equal(result.ok, true);
+    // Attach with the app already running: reused, nothing dispatched.
+    assert.deepEqual(driver.calls, []);
+  });
+
+  it("runner launchNoReset: false (fresh config) stops then relaunches", async () => {
+    const { runner, driver } = buildRunner(undefined, { launchNoReset: false });
+    driver.runningApp = "com.test";
+
+    const result = await runner.run(script([{ command: "launchApp" }]));
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["stopApp", "launchApp"],
+    );
+  });
+
+  it("runner launchNoReset: true (attach config) launches when nothing is running", async () => {
+    const { runner, driver } = buildRunner(undefined, { launchNoReset: true });
+
+    const result = await runner.run(script([{ command: "launchApp" }]));
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["launchApp"],
+    );
   });
 });

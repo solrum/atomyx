@@ -14,7 +14,7 @@ import {
 } from "@atomyx/script";
 import type { ScenarioResult } from "@atomyx/script";
 import type { DriverFactory } from "./driver.contract.js";
-import type { ConfigApi, ResolvedEnvironment } from "../config/index.js";
+import type { ConfigApi, LoadedConfig, ResolvedEnvironment } from "../config/index.js";
 
 export async function runScript(
   factory: DriverFactory,
@@ -30,12 +30,17 @@ export async function runScript(
   }
 
   let resolvedEnvironment: ResolvedEnvironment | undefined;
+  let loadedConfig: LoadedConfig | null = null;
   try {
-    resolvedEnvironment = await loadResolvedEnvironment(config, flags);
+    const loadResult = await loadResolvedEnvironment(config, flags);
+    resolvedEnvironment = loadResult.resolvedEnvironment;
+    loadedConfig = loadResult.loaded;
   } catch (err) {
     process.stderr.write(`error: ${(err as Error).message}\n`);
     process.exit(2);
   }
+
+  const launchNoReset = launchModeToNoReset(loadedConfig?.config.launch?.mode);
 
   const platformFlag =
     (flags["--platform"] as string) ?? resolvedEnvironment?.platform ?? "android";
@@ -86,6 +91,7 @@ export async function runScript(
         networkCapture,
         loadScript: (rel) => readFileSync(resolve(cwd, rel), "utf-8"),
         externalEnv,
+        launchNoReset,
       });
       const result = await runner.run(scenario);
       if (jsonOutput) {
@@ -101,6 +107,7 @@ export async function runScript(
         clock,
         logger,
         networkCapture,
+        launchNoReset,
       });
       const result = await runner.run(script);
       if (jsonOutput) {
@@ -193,20 +200,38 @@ function parseCaptureFlag(
  * Loads the project config, when one exists, and resolves it down to
  * the environment the run should use.
  *
- * Returns undefined when no environment applies, in which case
- * device, platform, proxy, and variables come from CLI flags alone.
- * Throws when `--env` cannot be honored: see `ConfigApi.selectEnvironment`
- * for the exact rules.
+ * `resolvedEnvironment` is undefined when no environment applies, in
+ * which case device, platform, proxy, and variables come from CLI
+ * flags alone. `loaded` is null when no config file was found at
+ * all, independent of whether an environment resolved, so callers
+ * that only need project-level settings (like `launch.mode`) read it
+ * directly rather than through the environment. Throws when `--env`
+ * cannot be honored: see `ConfigApi.selectEnvironment` for the exact
+ * rules.
  */
 async function loadResolvedEnvironment(
   config: ConfigApi,
   flags: Readonly<Record<string, string | boolean | string[]>>,
-): Promise<ResolvedEnvironment | undefined> {
+): Promise<{ resolvedEnvironment: ResolvedEnvironment | undefined; loaded: LoadedConfig | null }> {
   const configPathFlag = flags["--config"] as string | undefined;
   const envNameFlag = flags["--env"] as string | undefined;
 
   const loaded = await config.load({ cwd: process.cwd(), configPath: configPathFlag });
-  return config.selectEnvironment(loaded, envNameFlag);
+  const resolvedEnvironment = config.selectEnvironment(loaded, envNameFlag);
+  return { resolvedEnvironment, loaded };
+}
+
+/**
+ * Maps a project config's `launch.mode` to the `noReset` value the
+ * run threads into every `launchApp` step. `undefined` (no config,
+ * or no `launch` section) keeps the runner's own built-in default,
+ * which is attach (`true`), preserved so a project without a
+ * `launch` section behaves the same as before this mapping existed.
+ */
+export function launchModeToNoReset(mode: "fresh" | "attach" | undefined): boolean | undefined {
+  if (mode === "fresh") return false;
+  if (mode === "attach") return true;
+  return undefined;
 }
 
 /**

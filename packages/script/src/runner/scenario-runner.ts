@@ -94,6 +94,11 @@ export interface ScenarioRunnerDeps {
    * signal threaded into each `ScriptRunner`.
    */
   readonly signal?: AbortSignal;
+  /**
+   * Forwarded to every child `ScriptRunner` as its `launchNoReset`
+   * default. See `ScriptRunnerDeps.launchNoReset`.
+   */
+  readonly launchNoReset?: boolean;
 }
 
 /**
@@ -177,6 +182,7 @@ export class ScenarioRunner {
           commands: this.deps.commands,
           signal: this.deps.signal,
           onStep: this.deps.onStep,
+          launchNoReset: this.deps.launchNoReset,
         });
         result = await runner.run(script);
         status = result.ok ? "passed" : "failed";

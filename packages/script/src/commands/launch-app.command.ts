@@ -8,7 +8,7 @@ export const launchAppCommand = defineCommand<LaunchAppStep>({
     if (!appId) {
       return { ok: false, detail: "No appId specified in script config" };
     }
-    await ctx.orchestra.launchApp(appId);
+    await ctx.orchestra.launchApp(appId, { noReset: ctx.launchNoReset });
     return { ok: true, detail: `Launched ${appId}` };
   },
 });
