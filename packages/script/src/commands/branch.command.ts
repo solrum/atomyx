@@ -6,11 +6,12 @@ import { parseScript } from "../parser/yaml-parser.js";
 
 function resolveDoBlock(
   doValue: readonly ScriptStep[] | string,
+  parentEnv: Readonly<Record<string, string>>,
 ): readonly ScriptStep[] {
   if (typeof doValue === "string") {
     const filePath = resolve(doValue);
     const yaml = readFileSync(filePath, "utf-8");
-    return parseScript(yaml).steps;
+    return parseScript(yaml, parentEnv).steps;
   }
   return doValue;
 }
@@ -81,14 +82,14 @@ export const branchCommand = defineCommand<BranchStep>({
       }
 
       if (matched) {
-        const steps = resolveDoBlock(c.do);
+        const steps = resolveDoBlock(c.do, Object.fromEntries(ctx.variables));
         return ctx.runSteps(steps);
       }
     }
 
     // No case matched — run default if provided
     if (args.default) {
-      const steps = resolveDoBlock(args.default);
+      const steps = resolveDoBlock(args.default, Object.fromEntries(ctx.variables));
       return ctx.runSteps(steps);
     }
 

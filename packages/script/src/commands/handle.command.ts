@@ -12,11 +12,12 @@ function toSelector(value: string | ScriptSelector): ScriptSelector {
 
 function resolveDoBlock(
   doValue: readonly ScriptStep[] | string,
+  parentEnv: Readonly<Record<string, string>>,
 ): readonly ScriptStep[] {
   if (typeof doValue === "string") {
     const filePath = resolve(doValue);
     const yaml = readFileSync(filePath, "utf-8");
-    return parseScript(yaml).steps;
+    return parseScript(yaml, parentEnv).steps;
   }
   return doValue;
 }
@@ -54,7 +55,7 @@ export const handleCommand = defineCommand<HandleStep>({
         }
 
         if (matched) {
-          const steps = resolveDoBlock(branch.do);
+          const steps = resolveDoBlock(branch.do, Object.fromEntries(ctx.variables));
           return ctx.runSteps(steps);
         }
       }

@@ -1,5 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Orchestra } from "@atomyx/driver/orchestra";
 import { SystemClock, NoopLogger } from "@atomyx/core/infra";
 import { MockDriver, node } from "@atomyx/driver/testing";
@@ -726,6 +729,33 @@ describe("handle", () => {
     ]));
     assert.equal(result.ok, true);
   });
+
+  it("do: <file> inherits the running script's variables", async () => {
+    const { runner } = buildRunner();
+    const tmpDir = mkdtempSync(join(tmpdir(), "atomyx-test-handle-"));
+    const doFile = join(tmpDir, "do.yml");
+    try {
+      // Bare-string steps skip config, so this is a flow fragment: it
+      // has no env of its own and must resolve ${targetLabel} from the
+      // parent script's variables to find "Login" on screen.
+      writeFileSync(doFile, '- tap: "${targetLabel}"\n', "utf-8");
+      const result = await runner.run(
+        script(
+          [
+            {
+              command: "handle",
+              branches: [{ when: { visible: "Login" }, do: doFile }],
+              otherwise: "fail",
+            },
+          ],
+          { env: { targetLabel: "Login" } },
+        ),
+      );
+      assert.equal(result.ok, true);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 // ===================================================================
@@ -905,5 +935,31 @@ describe("branch", () => {
       },
     ]));
     assert.equal(result.ok, false);
+  });
+
+  it("default: <file> inherits the running script's variables", async () => {
+    const { runner } = buildRunner();
+    const tmpDir = mkdtempSync(join(tmpdir(), "atomyx-test-branch-"));
+    const defaultFile = join(tmpDir, "default.yml");
+    try {
+      writeFileSync(defaultFile, '- tap: "${targetLabel}"\n', "utf-8");
+      const result = await runner.run(
+        script(
+          [
+            seedStep("login", LOGIN_CAPTURE),
+            {
+              command: "branch",
+              from: "login",
+              on: [{ match: { status: 404 }, do: [{ command: "screenshot" }] }],
+              default: defaultFile,
+            },
+          ],
+          { env: { targetLabel: "Login" } },
+        ),
+      );
+      assert.equal(result.ok, true);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
