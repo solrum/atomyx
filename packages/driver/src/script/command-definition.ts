@@ -4,6 +4,7 @@ import type { Logger } from "@atomyx/core/infra";
 import type {
   CapturedRequest,
   NetworkCapture,
+  Precondition,
   ScriptArtifacts,
   ScriptDefinition,
   ScriptStep,
@@ -73,6 +74,19 @@ export interface CommandContext {
    * Provided by the runner — commands should not implement this.
    */
   readonly runSteps: (steps: readonly ScriptStep[]) => Promise<CommandResult>;
+  /**
+   * Process a flow's preconditions before running its steps: evaluate
+   * each `check`, run `setup` when needed, and re-check afterward.
+   * Dedup and the run-level skip-or-force override are owned by the
+   * runner and shared across the whole run, so a `setup` referenced
+   * from more than one flow still runs at most once. Used by
+   * `runFlow` to gate a sub-flow's steps the same way the runner
+   * gates the main script's own steps. Provided by the runner,
+   * because commands should not implement this themselves.
+   */
+  readonly runPreconditions: (
+    preconditions: readonly Precondition[] | undefined,
+  ) => Promise<CommandResult>;
 }
 
 /**

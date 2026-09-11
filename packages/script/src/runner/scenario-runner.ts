@@ -109,6 +109,11 @@ export interface ScenarioRunnerDeps {
    * See `ScriptRunnerDeps.appArtifact`.
    */
   readonly appArtifact?: string;
+  /**
+   * Forwarded to every child `ScriptRunner` as its
+   * `preconditionsOverride`. See `ScriptRunnerDeps.preconditionsOverride`.
+   */
+  readonly preconditionsOverride?: "skip" | "force";
 }
 
 /**
@@ -195,6 +200,7 @@ export class ScenarioRunner {
           launchNoReset: this.deps.launchNoReset,
           clearDataOnFresh: this.deps.clearDataOnFresh,
           appArtifact: this.deps.appArtifact,
+          preconditionsOverride: this.deps.preconditionsOverride,
         });
         result = await runner.run(script);
         status = result.ok ? "passed" : "failed";

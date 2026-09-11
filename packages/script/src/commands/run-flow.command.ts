@@ -29,6 +29,16 @@ export const runFlowCommand = defineCommand<RunFlowStep>({
 
     const subScript = parseScript(yamlContent, mergedEnv);
 
+    // Gate the sub-flow's own steps on its preconditions, before
+    // those steps run.
+    const preconditionResult = await ctx.runPreconditions(subScript.preconditions);
+    if (!preconditionResult.ok) {
+      return {
+        ok: false,
+        detail: `Sub-flow "${subScript.name}" precondition failed: ${preconditionResult.detail}`,
+      };
+    }
+
     // Execute sub-flow steps in current context
     const result = await ctx.runSteps(subScript.steps);
     if (!result.ok) {

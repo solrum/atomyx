@@ -91,12 +91,17 @@ export function parseScript(
     throw new ScriptParseError("Script has no steps");
   }
 
+  const preconditions = Array.isArray(config.preconditions)
+    ? config.preconditions.map(normalizePreconditionSetup)
+    : config.preconditions;
+
   const candidate = {
     format: config.format ?? SCRIPT_DEFAULTS.format,
     appId: resolvedAppId,
     name: config.name ?? SCRIPT_DEFAULTS.name,
     description: config.description,
     precondition: config.precondition,
+    preconditions,
     tags: config.tags,
     env: mergedEnv,
     proxy: config.proxy,
@@ -148,6 +153,7 @@ interface RawConfig {
   readonly name?: string;
   readonly description?: string;
   readonly precondition?: string;
+  readonly preconditions?: unknown;
   readonly tags?: unknown;
   readonly env?: unknown;
   readonly proxy?: unknown;
@@ -264,6 +270,23 @@ function offsetToLine(offset: number, lineStarts: readonly number[]): number {
     else hi = mid - 1;
   }
   return lo + 1;
+}
+
+/**
+ * Normalize YAML step shorthand inside one precondition's inline
+ * `setup` list, the same way `handle`'s inline `do:` blocks are
+ * normalized. A `setup` given as a file path string passes through
+ * unchanged, because the runner resolves and parses it at execution
+ * time instead.
+ */
+function normalizePreconditionSetup(entry: unknown): unknown {
+  if (typeof entry !== "object" || entry === null) return entry;
+  const obj = entry as Record<string, unknown>;
+  if (!Array.isArray(obj.setup)) return obj;
+  return {
+    ...obj,
+    setup: obj.setup.map((s, i) => normalizeStep(s, i)),
+  };
 }
 
 function coerceStringRecord(raw: unknown): Record<string, string> {

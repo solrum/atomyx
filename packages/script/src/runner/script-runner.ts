@@ -3,6 +3,7 @@ import type {
   ScriptStep,
   CapturedRequest,
   ScriptArtifacts,
+  Precondition,
 } from "@atomyx/shared/script";
 import type {
   CommandContext,
@@ -19,6 +20,10 @@ import { resolve } from "node:path";
 import { DEFAULT_COMMANDS } from "../commands/index.js";
 import { summarizeStep, type StepToken } from "./step-summary.js";
 import { parseScript } from "../parser/yaml-parser.js";
+import {
+  runPreconditions as processPreconditions,
+  type PreconditionsOverride,
+} from "./precondition-runner.js";
 
 export type StepEvent =
   | {
@@ -83,6 +88,16 @@ export interface ScriptRunnerDeps {
    * `CommandContext.appArtifact`.
    */
   readonly appArtifact?: string;
+  /**
+   * Run-level override applied on top of every precondition's own
+   * `policy`: `"skip"` does nothing for every precondition in this
+   * run, `"force"` runs every precondition's `setup` unconditionally.
+   * `undefined` (the default) leaves each precondition's own `policy`
+   * in effect. The host resolves this once, from its own CLI flag,
+   * scenario field, and project config precedence, before
+   * constructing the runner.
+   */
+  readonly preconditionsOverride?: "skip" | "force";
 }
 
 export interface StepResult {
@@ -116,6 +131,7 @@ export class ScriptRunner {
   private readonly launchNoReset: boolean | undefined;
   private readonly clearDataOnFresh: boolean;
   private readonly appArtifact: string | undefined;
+  private readonly preconditionsOverride: PreconditionsOverride;
 
   constructor(private readonly deps: ScriptRunnerDeps) {
     this.commandRegistry = new Map();
@@ -126,6 +142,7 @@ export class ScriptRunner {
     this.launchNoReset = deps.launchNoReset;
     this.clearDataOnFresh = deps.clearDataOnFresh ?? false;
     this.appArtifact = deps.appArtifact;
+    this.preconditionsOverride = deps.preconditionsOverride;
   }
 
   private emitStep(event: StepEvent): void {
@@ -142,6 +159,12 @@ export class ScriptRunner {
   private completedRequires = new Set<string>();
   /** Track call stack for circular dependency detection. */
   private callStack = new Set<string>();
+  /**
+   * Track completed precondition `setup`s for dedup, shared across
+   * the main script, every required flow, and every `runFlow`
+   * sub-flow in this run. See `precondition-runner.ts`'s dedup key.
+   */
+  private completedPreconditionSetups = new Set<string>();
 
   async run(script: ScriptDefinition): Promise<ScriptResult> {
     const startedAt = this.deps.clock.now();
@@ -207,6 +230,7 @@ export class ScriptRunner {
             appArtifact: this.appArtifact,
             artifacts,
             runSteps,
+            runPreconditions,
           };
           const stepStart = this.deps.clock.now();
           let result: CommandResult;
@@ -237,6 +261,24 @@ export class ScriptRunner {
         nestedDepth--;
       }
     };
+
+    // runPreconditions is bound to this run's shared dedup set and
+    // resolved override. It gates:
+    //
+    // - the main script's own preconditions, below
+    // - each required flow's preconditions
+    // - each runFlow sub-flow's preconditions, reached through
+    //   CommandContext
+    const runPreconditions = (
+      preconditions: readonly Precondition[] | undefined,
+    ): Promise<CommandResult> =>
+      processPreconditions(preconditions, {
+        orchestra: this.deps.orchestra,
+        runSteps,
+        variables,
+        completedSetups: this.completedPreconditionSetups,
+        overridePolicy: this.preconditionsOverride,
+      });
 
     // Execute required flows (dedup + circular detection + shared state)
     if (script.requires) {
@@ -272,6 +314,28 @@ export class ScriptRunner {
           const parentEnv = Object.fromEntries(variables);
           const reqScript = parseScript(yaml, parentEnv);
 
+          // Gate the required flow's own steps on its preconditions,
+          // before those steps run.
+          const reqPreconditionResult = await runPreconditions(reqScript.preconditions);
+          if (!reqPreconditionResult.ok) {
+            return {
+              scriptName: script.name,
+              ok: false,
+              steps: [{
+                stepIndex: -1,
+                command: "requires",
+                ok: false,
+                detail: `Required flow "${reqPath}" precondition failed: ${reqPreconditionResult.detail}`,
+                durationMs: 0,
+              }],
+              totalSteps: script.steps.length,
+              passedSteps: 0,
+              failedAtStep: 0,
+              durationMs: this.deps.clock.now() - startedAt,
+              artifacts,
+            };
+          }
+
           // Execute required flow steps in shared context
           const reqResult = await runSteps(reqScript.steps);
           if (!reqResult.ok) {
@@ -298,6 +362,28 @@ export class ScriptRunner {
           this.callStack.delete(absPath);
         }
       }
+    }
+
+    // Gate this script's own steps on its preconditions, after
+    // required flows (each already gated on their own) have run.
+    const preconditionResult = await runPreconditions(script.preconditions);
+    if (!preconditionResult.ok) {
+      return {
+        scriptName: script.name,
+        ok: false,
+        steps: [{
+          stepIndex: -1,
+          command: "preconditions",
+          ok: false,
+          detail: preconditionResult.detail,
+          durationMs: 0,
+        }],
+        totalSteps: script.steps.length,
+        passedSteps: 0,
+        failedAtStep: 0,
+        durationMs: this.deps.clock.now() - startedAt,
+        artifacts,
+      };
     }
 
     for (let i = 0; i < script.steps.length; i++) {
@@ -332,6 +418,7 @@ export class ScriptRunner {
         appArtifact: this.appArtifact,
         artifacts,
         runSteps,
+        runPreconditions,
       };
 
       // Optional inter-step delay. Default 0 — Orchestra actions and

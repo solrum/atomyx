@@ -37,6 +37,27 @@ tags:
     assert.match(s.description ?? "", /checkout funnel/);
   });
 
+  it("accepts a preconditions override", () => {
+    const yaml = `
+name: Smoke
+scripts:
+  - flows/login.yml
+preconditions: force
+`;
+    const s = parseScenario(yaml);
+    assert.equal(s.preconditions, "force");
+  });
+
+  it("rejects an unknown preconditions override value", () => {
+    const yaml = `
+name: Smoke
+scripts:
+  - flows/login.yml
+preconditions: always
+`;
+    assert.throws(() => parseScenario(yaml), ScriptParseError);
+  });
+
   it("rejects scenarios with no scripts", () => {
     const yaml = `
 name: Empty
