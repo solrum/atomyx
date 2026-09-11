@@ -367,10 +367,23 @@ describe("AndroidDriver.launchApp / stopApp / killApp", () => {
     }
   });
 
-  it("fresh (noReset omitted) force-stops before launching", async () => {
+  it("plain launch (noReset omitted) does not force-stop or check foreground", async () => {
     const { driver, server, cleanup } = await setup();
     try {
       await driver.launchApp("com.example.app");
+      const paths = server.calls.map((c) => c.path);
+      assert.ok(!paths.includes("/actions/force_stop"), "expected no force_stop call");
+      assert.ok(!paths.includes("/current-activity"), "expected no foreground check");
+      assert.ok(paths.includes("/actions/launch"), "expected a launch call");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("fresh (noReset: false) force-stops before launching", async () => {
+    const { driver, server, cleanup } = await setup();
+    try {
+      await driver.launchApp("com.example.app", { noReset: false });
       const paths = server.calls.map((c) => c.path);
       const stopIdx = paths.indexOf("/actions/force_stop");
       const launchIdx = paths.indexOf("/actions/launch");

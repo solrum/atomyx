@@ -69,15 +69,13 @@ const LaunchPolicySchema = z
   .object({
     mode: z
       .enum(["fresh", "attach"])
-      .default("attach")
-      .describe(
-        "Default launch mode. 'fresh' reinstalls or relaunches the app " +
-          "clean; 'attach' connects to an already-running instance.",
-      ),
-    clearData: z
-      .boolean()
       .optional()
-      .describe("Clear app data before launch."),
+      .describe(
+        "Default launch mode. 'fresh' force-stops the app before " +
+          "launching a clean process; 'attach' reuses an already-" +
+          "foreground instance instead of relaunching. Omit to keep " +
+          "the platform's default launch behavior.",
+      ),
   })
   .strict();
 

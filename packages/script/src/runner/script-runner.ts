@@ -66,10 +66,11 @@ export interface ScriptRunnerDeps {
   readonly signal?: AbortSignal;
   /**
    * Default `noReset` the `launchApp` command passes to
-   * `orchestra.launchApp`. Defaults to `true` (attach) when
-   * omitted. The host sets this from its own launch-mode config
-   * (for example, the CLI's `launch.mode` project setting). This is
-   * a run-level default, not a per-step script field.
+   * `orchestra.launchApp`. Defaults to `undefined` (plain launch)
+   * when omitted, matching `LaunchArgs.noReset`'s tri-state. The
+   * host sets this from its own launch-mode config (for example,
+   * the CLI's `launch.mode` project setting). This is a run-level
+   * default, not a per-step script field.
    */
   readonly launchNoReset?: boolean;
 }
@@ -102,7 +103,7 @@ export interface ScriptResult {
  */
 export class ScriptRunner {
   private readonly commandRegistry: Map<string, CommandDefinition>;
-  private readonly launchNoReset: boolean;
+  private readonly launchNoReset: boolean | undefined;
 
   constructor(private readonly deps: ScriptRunnerDeps) {
     this.commandRegistry = new Map();
@@ -110,7 +111,7 @@ export class ScriptRunner {
     for (const cmd of commands) {
       this.commandRegistry.set(cmd.command, cmd);
     }
-    this.launchNoReset = deps.launchNoReset ?? true;
+    this.launchNoReset = deps.launchNoReset;
   }
 
   private emitStep(event: StepEvent): void {

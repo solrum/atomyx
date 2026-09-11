@@ -75,14 +75,27 @@ describe("MockDriver: launch modes", () => {
     assert.equal(driver.runningApp, "com.example.app");
   });
 
-  it("fresh (noReset omitted) stops and launches even when nothing is running", async () => {
+  it("plain launch (noReset omitted) dispatches unconditionally with no stop and no foreground check", async () => {
+    const driver = new MockDriver();
+    driver.runningApp = "com.other.app";
+
+    await driver.launchApp("com.example.app");
+
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["launchApp"],
+    );
+    assert.equal(driver.runningApp, "com.example.app");
+  });
+
+  it("plain launch (noReset omitted) dispatches even when nothing is running", async () => {
     const driver = new MockDriver();
 
     await driver.launchApp("com.example.app");
 
     assert.deepEqual(
       driver.calls.map((c) => c.method),
-      ["stopApp", "launchApp"],
+      ["launchApp"],
     );
     assert.equal(driver.runningApp, "com.example.app");
   });

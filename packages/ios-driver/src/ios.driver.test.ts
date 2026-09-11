@@ -329,6 +329,31 @@ describe("IosDriver app lifecycle", () => {
     }
   });
 
+  it("launchApp without noReset (plain) never dispatches forceStopApp", async () => {
+    const { driver, calls, close } = await setup(okHandler);
+    try {
+      await driver.launchApp("com.example.app");
+      assert.equal(calls.some((c) => c.type === "forceStopApp"), false);
+    } finally {
+      await close();
+    }
+  });
+
+  it("launchApp with noReset:false (fresh) stops before launching", async () => {
+    const { driver, calls, close } = await setup(okHandler);
+    try {
+      await driver.launchApp("com.example.app");
+      calls.length = 0;
+
+      await driver.launchApp("com.example.app", { noReset: false });
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0]!.type, "forceStopApp");
+      assert.equal(calls[1]!.type, "launchApp");
+    } finally {
+      await close();
+    }
+  });
+
   it("stopApp dispatches forceStopApp and clears foreground when matching", async () => {
     const { driver, close } = await setup(okHandler);
     try {

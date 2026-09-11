@@ -276,20 +276,25 @@ export interface LaunchArgs {
   readonly args?: readonly string[];
   readonly environment?: Readonly<Record<string, string>>;
   /**
-   * Selects the launch strategy for `launchApp`. Mirrors Appium's
-   * `noReset` semantics.
+   * Selects the launch strategy for `launchApp`. A tri-state on an
+   * optional boolean, not a binary flag — `undefined` is a distinct
+   * case from `false`, not merely "unset means fresh".
    *
+   *   - `undefined` (plain launch): the adapter dispatches the
+   *     launch exactly as it did before this flag existed. No
+   *     force-stop, no foreground check. This is the backward-
+   *     compatible default for every caller that does not specify
+   *     a mode.
+   *   - `false` (fresh): the adapter stops `bundleId` first when it
+   *     is running, then launches a clean process. Fresh does NOT
+   *     clear the app's on-disk data. Clearing data is a separate
+   *     capability outside this flag's scope.
    *   - `true` (attach): if `bundleId` is already the current
    *     foreground app, the adapter reuses that running instance
    *     and does not relaunch it, which is useful when the caller
    *     wants to drive an app without losing in-memory state (e.g.,
    *     Studio mirror tap forwarding). If the app is not currently
-   *     in the foreground, the adapter falls back to a normal
-   *     launch.
-   *   - `false` or omitted (fresh): the adapter stops `bundleId`
-   *     first when it is running, then launches a clean process.
-   *     Fresh does NOT clear the app's on-disk data. Clearing data
-   *     is a separate capability outside this flag's scope.
+   *     in the foreground, the adapter falls back to a plain launch.
    */
   readonly noReset?: boolean;
 }

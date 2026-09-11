@@ -973,15 +973,18 @@ describe("branch", () => {
 // ===================================================================
 
 describe("launchApp", () => {
-  it("defaults to attach (noReset: true) when the runner sets no override", async () => {
+  it("defaults to a plain launch (noReset undefined) when the runner sets no override", async () => {
     const { runner, driver } = buildRunner();
     driver.runningApp = "com.test";
 
     const result = await runner.run(script([{ command: "launchApp" }]));
 
     assert.equal(result.ok, true);
-    // Attach with the app already running: reused, nothing dispatched.
-    assert.deepEqual(driver.calls, []);
+    // Plain launch: dispatched unconditionally, no stop, no foreground check.
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["launchApp"],
+    );
   });
 
   it("runner launchNoReset: false (fresh config) stops then relaunches", async () => {

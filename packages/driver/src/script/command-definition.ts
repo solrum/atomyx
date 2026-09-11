@@ -43,11 +43,12 @@ export interface CommandContext {
    * The `noReset` value the `launchApp` command passes to
    * `orchestra.launchApp` when the step itself carries no override.
    * Resolved once per run from the host's launch-mode default
-   * (config `launch.mode`, or the runner's built-in default of
-   * `true` for attach). This is a run-level default, not a
-   * per-step script field.
+   * (config `launch.mode`), or `undefined` when the host sets none —
+   * which is the runner's built-in default and dispatches a plain
+   * launch, matching `LaunchArgs.noReset`'s tri-state. This is a
+   * run-level default, not a per-step script field.
    */
-  readonly launchNoReset: boolean;
+  readonly launchNoReset: boolean | undefined;
   /** Artifact collector for screenshots and evidence. */
   readonly artifacts: ScriptArtifacts;
   /**

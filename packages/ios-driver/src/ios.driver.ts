@@ -468,27 +468,38 @@ export class IosDriver implements Driver {
   // ── App lifecycle ────────────────────────────────────────────
 
   /**
-   * Fresh (`noReset` false or omitted): always dispatched to the
-   * runner, which launches via `XCUIApplication.launch()`. Apple's
-   * XCTest terminates any existing instance before relaunching, so
-   * this always yields a clean process.
+   * Tri-state on `args.noReset` (see `LaunchArgs.noReset`):
    *
-   * Attach (`noReset` true): if the host already tracks `bundleId`
-   * as the last-launched app, the call is skipped entirely and the
-   * running instance is reused. Otherwise it falls back to the same
-   * fresh dispatch above, since there is no tracked instance to
-   * attach to.
+   *   - `undefined` (plain launch): dispatched unconditionally to
+   *     the runner, which launches via `XCUIApplication.launch()`.
+   *     No pre-check, no explicit stop beyond whatever
+   *     `XCUIApplication.launch()` itself does.
+   *   - `false` (fresh): explicitly stops `bundleId` first via
+   *     `stopApp`, then dispatches a clean launch.
+   *   - `true` (attach): if the host already tracks `bundleId` as
+   *     the last-launched app, the call is skipped entirely and the
+   *     running instance is reused. Otherwise it falls back to the
+   *     same plain dispatch as the other two cases, since there is
+   *     no tracked instance to attach to.
    */
   async launchApp(
     bundleId: string,
     args?: LaunchArgs,
     opts?: CallOptions,
   ): Promise<void> {
-    const noReset = args?.noReset === true;
-    if (noReset && this.lastLaunchedBundleId === bundleId) {
-      return;
+    const noReset = args?.noReset;
+    if (noReset === true) {
+      if (this.lastLaunchedBundleId === bundleId) {
+        return;
+      }
+    } else if (noReset === false) {
+      await this.stopApp(bundleId, opts);
     }
-    await this.tcp.call("launchApp", { bundleId, noReset }, { signal: opts?.signal });
+    await this.tcp.call(
+      "launchApp",
+      { bundleId, noReset: noReset === true },
+      { signal: opts?.signal },
+    );
     this.lastLaunchedBundleId = bundleId;
   }
 

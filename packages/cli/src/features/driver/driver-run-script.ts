@@ -224,9 +224,10 @@ async function loadResolvedEnvironment(
 /**
  * Maps a project config's `launch.mode` to the `noReset` value the
  * run threads into every `launchApp` step. `undefined` (no config,
- * or no `launch` section) keeps the runner's own built-in default,
- * which is attach (`true`), preserved so a project without a
- * `launch` section behaves the same as before this mapping existed.
+ * no `launch` section, or no `mode` set) keeps the runner's own
+ * built-in default, which is a plain launch — no force-stop, no
+ * foreground skip — preserving the behavior a project had before
+ * this mapping existed.
  */
 export function launchModeToNoReset(mode: "fresh" | "attach" | undefined): boolean | undefined {
   if (mode === "fresh") return false;

@@ -389,23 +389,32 @@ export class AndroidDriver implements Driver {
 
   // ── App lifecycle ────────────────────────────────────────────
 
+  /**
+   * Tri-state on `args.noReset` (see `LaunchArgs.noReset`):
+   *
+   *   - `undefined`: plain launch — dispatched unconditionally, no
+   *     force-stop, no foreground check.
+   *   - `false`: fresh — force-stops `bundleId` first so the launch
+   *     starts a clean process instead of resuming whatever task
+   *     already exists.
+   *   - `true`: attach — reuses the running instance when it is
+   *     already the foreground app. Composed from the existing
+   *     current-activity route rather than a dedicated "is running"
+   *     endpoint. Falls back to a plain launch when the app is not
+   *     currently foreground.
+   */
   async launchApp(
     bundleId: string,
     args?: LaunchArgs,
     opts?: CallOptions,
   ): Promise<void> {
-    const noReset = args?.noReset === true;
-    if (noReset) {
-      // Attach: reuse the running instance when it is already the
-      // foreground app. Composed from the existing current-activity
-      // route rather than a dedicated "is running" endpoint.
+    const noReset = args?.noReset;
+    if (noReset === true) {
       const foreground = await this.currentForeground(opts);
       if (foreground.bundleId === bundleId) {
         return;
       }
-    } else {
-      // Fresh: force-stop first so the launch starts a clean
-      // process instead of resuming whatever task already exists.
+    } else if (noReset === false) {
       await this.stopApp(bundleId, opts);
     }
     await this.http.post(

@@ -81,4 +81,42 @@ describe("AtomyxConfigSchema", () => {
     });
     assert.equal(result.success, true);
   });
+
+  it("leaves launch.mode undefined when the launch section is omitted", () => {
+    const result = AtomyxConfigSchema.safeParse(baseConfig);
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.launch, undefined);
+    }
+  });
+
+  it("leaves launch.mode undefined when omitted from an explicit launch section", () => {
+    const result = AtomyxConfigSchema.safeParse({
+      ...baseConfig,
+      launch: {},
+    });
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.launch?.mode, undefined);
+    }
+  });
+
+  it("accepts an explicit launch.mode", () => {
+    const result = AtomyxConfigSchema.safeParse({
+      ...baseConfig,
+      launch: { mode: "fresh" },
+    });
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.launch?.mode, "fresh");
+    }
+  });
+
+  it("rejects a launch section carrying clearData", () => {
+    const result = AtomyxConfigSchema.safeParse({
+      ...baseConfig,
+      launch: { mode: "fresh", clearData: true },
+    });
+    assert.equal(result.success, false);
+  });
 });

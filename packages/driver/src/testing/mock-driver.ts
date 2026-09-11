@@ -37,14 +37,16 @@ import type { TreeNode } from "../tree/tree-node.js";
  *     freely. No assertion DSL inside the mock — callers use
  *     whatever framework they prefer (node:test + assert here).
  *
- *   - `launchApp` honors `args.noReset` the same way the real
- *     adapters do. Fresh (`noReset` false or omitted) calls
- *     `stopApp` first, then records the launch. Attach (`noReset`
- *     true) checks `currentForeground()` and skips the launch
- *     entirely, with no `calls` entry, when `runningApp` already
- *     matches, else falls back to fresh. Tests assert on the order
- *     and presence of entries in `calls`, or set `runningApp`
- *     directly to seed an "already running" state.
+ *   - `launchApp` honors `args.noReset` as a tri-state, the same
+ *     way the real adapters do. Plain (`noReset` undefined) records
+ *     the launch unconditionally — no `stopApp` call, no foreground
+ *     check. Fresh (`noReset` false) calls `stopApp` first, then
+ *     records the launch. Attach (`noReset` true) checks
+ *     `currentForeground()` and skips the launch entirely, with no
+ *     `calls` entry, when `runningApp` already matches, else falls
+ *     back to a plain launch. Tests assert on the order and
+ *     presence of entries in `calls`, or set `runningApp` directly
+ *     to seed an "already running" state.
  *
  *   - `onSwipe` hook lets tests react to swipes — for example,
  *     advance the `hierarchyQueue` to the "post-scroll" tree.
@@ -106,11 +108,12 @@ export class MockDriver implements Driver {
 
   /**
    * Bundle or package id the mock considers currently running and
-   * in the foreground. Tracked so `launchApp` can honor `noReset` the
-   * same way the real adapters do: fresh stops the running app
-   * before relaunching, attach skips the relaunch when the target
-   * is already foreground. Tests may set this directly to seed a
-   * "already running" scenario before calling `launchApp`.
+   * in the foreground. Tracked so `launchApp` can honor `noReset`
+   * the same way the real adapters do: plain launches unconditionally,
+   * fresh stops the running app before relaunching, attach skips the
+   * relaunch when the target is already foreground. Tests may set
+   * this directly to seed an "already running" scenario before
+   * calling `launchApp`.
    */
   public runningApp: string | null = null;
 
@@ -238,18 +241,20 @@ export class MockDriver implements Driver {
 
   async launchApp(bundleId: string, args?: LaunchArgs, opts?: CallOptions): Promise<void> {
     checkAborted(opts);
-    const noReset = args?.noReset === true;
-    if (noReset) {
+    const noReset = args?.noReset;
+    if (noReset === true) {
       // Attach: reuse the running instance when it already matches.
       // Nothing is recorded in `calls`: reuse means no dispatch.
       const foreground = await this.currentForeground(opts);
       if (foreground.bundleId === bundleId) {
         return;
       }
-    } else {
+    } else if (noReset === false) {
       // Fresh: stop the running app first, then launch a clean one.
       await this.stopApp(bundleId, opts);
     }
+    // undefined: plain launch — dispatch unconditionally, no stop,
+    // no foreground check.
     this.calls.push({ method: "launchApp", args: [bundleId, args] });
     this.runningApp = bundleId;
   }
