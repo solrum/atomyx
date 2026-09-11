@@ -6,6 +6,7 @@ import { runSuite } from "./driver-run-suite.js";
 import type { DriverFactory } from "./driver.contract.js";
 import type { ConfigApi } from "../config/index.js";
 import type { SuiteDiscovery } from "../suite/index.js";
+import type { Reporter } from "../report/index.js";
 
 const VERSION = "0.1.0";
 
@@ -15,6 +16,7 @@ export async function executeDriver(
   factory: DriverFactory,
   config: ConfigApi,
   suiteDiscovery: SuiteDiscovery,
+  reporter: Reporter,
   args: readonly string[],
 ): Promise<void> {
   let argv;
@@ -47,14 +49,14 @@ export async function executeDriver(
         printCommandHelp("run", process.stdout.write.bind(process.stdout));
         return;
       }
-      await runScript(factory, config, argv.flags);
+      await runScript(factory, config, reporter, argv.flags);
       return;
     case "suite":
       if (argv.help) {
         printCommandHelp("suite", process.stdout.write.bind(process.stdout));
         return;
       }
-      await runSuite(factory, config, suiteDiscovery, argv.flags, argv.positional);
+      await runSuite(factory, config, suiteDiscovery, reporter, argv.flags, argv.positional);
       return;
     case "version":
       process.stdout.write(`atomyx ${VERSION}\n`);

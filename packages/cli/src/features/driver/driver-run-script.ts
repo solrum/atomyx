@@ -12,13 +12,23 @@ import {
   ScenarioRunner,
   createCapture,
 } from "@atomyx/script";
-import type { ScenarioResult } from "@atomyx/script";
+import type { ScenarioResult, ScriptResult } from "@atomyx/script";
 import type { DriverFactory } from "./driver.contract.js";
 import type { ConfigApi, LoadedConfig, ResolvedEnvironment } from "../config/index.js";
+import type {
+  ReportFormat,
+  ReportInput,
+  ReportMetadata,
+  ReportOptions,
+  ReportScreenshot,
+  Reporter,
+} from "../report/index.js";
+import { ROOT_SCRIPT_SCOPE, scenarioChildScope } from "../report/index.js";
 
 export async function runScript(
   factory: DriverFactory,
   config: ConfigApi,
+  reporter: Reporter,
   flags: Readonly<Record<string, string | boolean | string[]>>,
 ): Promise<void> {
   const filePath = flags["--file"];
@@ -45,6 +55,14 @@ export async function runScript(
   let cliPreconditionsFlag: "skip" | "force" | undefined;
   try {
     cliPreconditionsFlag = resolveCliPreconditionsFlag(flags);
+  } catch (err) {
+    process.stderr.write(`error: ${(err as Error).message}\n`);
+    process.exit(2);
+  }
+
+  let reportOptions: ReportOptions | undefined;
+  try {
+    reportOptions = resolveReportOptions(flags, loadedConfig?.config.report);
   } catch (err) {
     process.stderr.write(`error: ${(err as Error).message}\n`);
     process.exit(2);
@@ -91,6 +109,8 @@ export async function runScript(
     process.exit(2);
   }
 
+  const runStartedAt = new Date();
+
   try {
     await driver.connect();
     await networkCapture.start();
@@ -128,6 +148,25 @@ export async function runScript(
       } else {
         printScenarioResult(result);
       }
+      if (reportOptions) {
+        const reportInput: ReportInput = {
+          kind: "scenario",
+          metadata: buildReportMetadata({
+            runStartedAt,
+            finishedAt: new Date(),
+            durationMs: result.durationMs,
+            label: result.scenarioName,
+            command: "run",
+            resolvedEnvironment,
+            platform: platformFlag,
+            deviceId,
+          }),
+          result,
+          screenshots: collectScenarioScreenshots(result),
+        };
+        const bundle = await reporter.generate(reportInput, reportOptions);
+        process.stderr.write(`Report: ${bundle.bundleDir}\n`);
+      }
       exitCode = result.ok ? 0 : 1;
     } else {
       const script = parseScript(yamlContent, externalEnv);
@@ -162,6 +201,25 @@ export async function runScript(
         process.stdout.write(JSON.stringify(output, null, 2) + "\n");
       } else {
         printTextResult(result);
+      }
+      if (reportOptions) {
+        const reportInput: ReportInput = {
+          kind: "script",
+          metadata: buildReportMetadata({
+            runStartedAt,
+            finishedAt: new Date(),
+            durationMs: result.durationMs,
+            label: result.scriptName,
+            command: "run",
+            resolvedEnvironment,
+            platform: platformFlag,
+            deviceId,
+          }),
+          result,
+          screenshots: collectScriptScreenshots(result),
+        };
+        const bundle = await reporter.generate(reportInput, reportOptions);
+        process.stderr.write(`Report: ${bundle.bundleDir}\n`);
       }
       exitCode = result.ok ? 0 : 1;
     }
@@ -424,6 +482,144 @@ function readVarFile(path: string): Record<string, string> {
     out[key] = value;
   }
   return out;
+}
+
+/**
+ * Resolves whether this run should produce a report bundle, and with
+ * what options, from every source that can set one: the CLI's
+ * `--report` and `--report-dir` flags and the project config's
+ * `report` block. Reporting is opt-in: `undefined` (no report) when
+ * neither source sets anything. The CLI flags win over the config
+ * field by field, so `--report-dir` alone can redirect a
+ * config-declared report without also having to repeat `--report`.
+ */
+export function resolveReportOptions(
+  flags: Readonly<Record<string, string | boolean | string[]>>,
+  configReport: { readonly formats: readonly ReportFormat[]; readonly outDir: string } | undefined,
+): ReportOptions | undefined {
+  const flagFormats = flags["--report"];
+  const flagOutDir = flags["--report-dir"] as string | undefined;
+  const cliRequestsReport = flagFormats !== undefined || flagOutDir !== undefined;
+
+  if (!cliRequestsReport && !configReport) {
+    return undefined;
+  }
+
+  const formats = flagFormats !== undefined ? parseReportFormats(flagFormats) : (configReport?.formats ?? ["html"]);
+  const outDir = flagOutDir ?? configReport?.outDir;
+  if (!outDir) {
+    throw new Error(
+      "Reporting is enabled, but no output directory is set. Pass --report-dir <path>, or set report.outDir in the project config.",
+    );
+  }
+
+  return { formats, outDir };
+}
+
+/**
+ * Parses the `--report` flag's comma-separated format list. Throws
+ * when a listed format is not `html` or `json`, or when the flag was
+ * given with no value at all.
+ */
+export function parseReportFormats(value: string | boolean | string[]): readonly ReportFormat[] {
+  if (typeof value !== "string") {
+    throw new Error(`--report expects a comma-separated list of formats, got "${String(value)}".`);
+  }
+  const parts = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) {
+    throw new Error("--report requires at least one format: html or json.");
+  }
+  const formats: ReportFormat[] = [];
+  for (const part of parts) {
+    if (part !== "html" && part !== "json") {
+      throw new Error(
+        `--report format "${part}" is not recognized. Use html, json, or both, separated by a comma.`,
+      );
+    }
+    if (!formats.includes(part)) {
+      formats.push(part);
+    }
+  }
+  return formats;
+}
+
+/**
+ * Generates a run identifier that is unique enough to name a report
+ * bundle directory without colliding with a previous run: an
+ * ISO-like timestamp, filesystem-safe, plus a short random suffix so
+ * two runs started in the same second still get distinct bundles.
+ */
+export function generateRunId(at: Date): string {
+  const stamp = at.toISOString().toLowerCase().replace(/[:.]/g, "-");
+  const suffix = Math.random().toString(36).slice(2, 8);
+  return `${stamp}-${suffix}`;
+}
+
+/** Assembles a `ReportMetadata` from what a run command knows about itself. */
+export function buildReportMetadata(input: {
+  readonly runStartedAt: Date;
+  readonly finishedAt: Date;
+  readonly durationMs: number;
+  readonly label: string;
+  readonly command: "run" | "suite";
+  readonly resolvedEnvironment: ResolvedEnvironment | undefined;
+  readonly platform: "android" | "ios";
+  readonly deviceId: string | undefined;
+}): ReportMetadata {
+  return {
+    runId: generateRunId(input.runStartedAt),
+    label: input.label,
+    startedAt: input.runStartedAt.toISOString(),
+    finishedAt: input.finishedAt.toISOString(),
+    durationMs: input.durationMs,
+    command: input.command,
+    env: input.resolvedEnvironment?.name,
+    platform: input.platform,
+    device: input.deviceId,
+  };
+}
+
+/**
+ * Flattens one script's captured screenshots into `ReportScreenshot`
+ * entries. `scope` identifies the owning script inside a larger
+ * result tree (a scenario child, a suite entry); the default
+ * `ROOT_SCRIPT_SCOPE` fits a standalone script run, which has only
+ * one script and no position to key on.
+ */
+export function collectScriptScreenshots(
+  result: ScriptResult,
+  scope: string = ROOT_SCRIPT_SCOPE,
+): ReportScreenshot[] {
+  return result.artifacts.getScreenshots().map((screenshot) => ({
+    scope,
+    label: screenshot.label,
+    data: screenshot.data,
+  }));
+}
+
+/**
+ * Flattens every child script's screenshots out of a scenario
+ * result. Each child's scope carries its position in the scenario's
+ * `scripts` list, so two children that reference the same script
+ * path still get distinct scopes. `parentScope` defaults to
+ * `ROOT_SCRIPT_SCOPE` for a standalone scenario run; a suite passes
+ * its entry's own scope so a suite-nested scenario's screenshots
+ * stay distinct from a sibling entry's own scope.
+ */
+export function collectScenarioScreenshots(
+  result: ScenarioResult,
+  parentScope: string = ROOT_SCRIPT_SCOPE,
+): ReportScreenshot[] {
+  const screenshots: ReportScreenshot[] = [];
+  for (const child of result.scripts) {
+    if (!child.result) continue;
+    const scope = scenarioChildScope(parentScope, child.scriptIndex, child.scriptPath);
+    screenshots.push(...collectScriptScreenshots(child.result, scope));
+  }
+  return screenshots;
 }
 
 function printTextResult(

@@ -87,13 +87,24 @@ Flags:
 | `--var-file <path>` | JSON file of flat key-value string variables, merged in before `--var`. | none | no |
 | `--preconditions <skip\|force>` | Overrides every precondition's own policy for this run. `skip` does nothing for every precondition. `force` runs every precondition's setup unconditionally. Takes precedence over the scenario's and the project config's `preconditions` field. | the precondition's own policy | no |
 | `--skip-preconditions` | Shorthand for `--preconditions skip`. | off | no |
+| `--report <formats>` | Enables report generation and selects its output formats: `html`, `json`, or both, separated by a comma. Overrides the project config's `report` block. | the project config's `report.formats`, or `html` when reporting is enabled by `--report-dir` alone | no |
+| `--report-dir <path>` | Directory to write the report bundle into. Required when reporting is enabled and the config sets no `report.outDir`. | the project config's `report.outDir` | no |
 | `--json` | Outputs the result as JSON instead of text. | off | no |
 | `--help`, `-h` | Prints this command's usage and exits. | off | no |
+
+Reporting is opt-in: it runs only when the project config declares a
+`report` block, or when `--report` or `--report-dir` is given. When
+reporting runs, the CLI writes a report bundle under
+`<outDir>/<runId>/` and prints the bundle's directory. The CLI flags
+take precedence over the config's `report` block field by field, so
+`--report-dir` alone can redirect a config-declared report without
+repeating `--report`.
 
 Example:
 
 ```
 atomyx driver run --file test.yml --platform ios --device <UDID>
+atomyx driver run --file test.yml --report html,json --report-dir ./reports
 ```
 
 Exit codes: `0` when the script passed, `1` when the script ran and
@@ -124,6 +135,8 @@ Flags:
 | `--var-file <path>` | JSON file of flat key-value string variables, merged in before `--var`. | none | no |
 | `--preconditions <skip\|force>` | Overrides every precondition's own policy for every flow in the suite. | the precondition's own policy | no |
 | `--skip-preconditions` | Shorthand for `--preconditions skip`. | off | no |
+| `--report <formats>` | Enables report generation and selects its output formats: `html`, `json`, or both, separated by a comma. Same precedence rule as `atomyx driver run`. | the project config's `report.formats`, or `html` when reporting is enabled by `--report-dir` alone | no |
+| `--report-dir <path>` | Directory to write the report bundle into. Same rule as `atomyx driver run`. | the project config's `report.outDir` | no |
 | `--help`, `-h` | Prints this command's usage and exits. | off | no |
 
 Selecting by tag alone requires `testRoots` in the project config, or

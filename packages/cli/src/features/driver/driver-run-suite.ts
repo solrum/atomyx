@@ -4,18 +4,24 @@ import { Orchestra } from "@atomyx/driver/orchestra";
 import { SystemClock, ConsoleLogger } from "@atomyx/core/infra";
 import type { Driver } from "@atomyx/driver/driver";
 import { SuiteRunner, createCapture } from "@atomyx/script";
-import type { SuiteEntry, SuiteResult } from "@atomyx/script";
+import type { ScenarioResult, ScriptResult, SuiteEntry, SuiteResult } from "@atomyx/script";
 import type { DriverFactory } from "./driver.contract.js";
 import type { ConfigApi, LoadedConfig, ResolvedEnvironment } from "../config/index.js";
 import type { SuiteDiscovery, SuiteSelector } from "../suite/index.js";
+import type { ReportInput, ReportOptions, ReportScreenshot, Reporter } from "../report/index.js";
+import { suiteEntryScope } from "../report/index.js";
 import {
   autoInstallIfMissing,
   buildExternalEnv,
+  buildReportMetadata,
+  collectScenarioScreenshots,
+  collectScriptScreenshots,
   launchModeToNoReset,
   loadResolvedEnvironment,
   parseCaptureFlag,
   resolveCliPreconditionsFlag,
   resolvePreconditionsOverride,
+  resolveReportOptions,
   validateClearDataRequiresArtifact,
 } from "./driver-run-script.js";
 
@@ -23,6 +29,7 @@ export async function runSuite(
   factory: DriverFactory,
   config: ConfigApi,
   discovery: SuiteDiscovery,
+  reporter: Reporter,
   flags: Readonly<Record<string, string | boolean | string[]>>,
   positional: string | undefined,
 ): Promise<void> {
@@ -48,6 +55,14 @@ export async function runSuite(
   let selector: SuiteSelector;
   try {
     selector = resolveSuiteSelector(positional, flags, loadedConfig);
+  } catch (err) {
+    process.stderr.write(`error: ${(err as Error).message}\n`);
+    process.exit(2);
+  }
+
+  let reportOptions: ReportOptions | undefined;
+  try {
+    reportOptions = resolveReportOptions(flags, loadedConfig?.config.report);
   } catch (err) {
     process.stderr.write(`error: ${(err as Error).message}\n`);
     process.exit(2);
@@ -115,6 +130,8 @@ export async function runSuite(
       loadedConfig?.config.preconditions,
     );
 
+  const runStartedAt = new Date();
+
   try {
     await driver.connect();
     await networkCapture.start();
@@ -143,6 +160,26 @@ export async function runSuite(
     });
     printSuiteResult(result);
 
+    if (reportOptions) {
+      const reportInput: ReportInput = {
+        kind: "suite",
+        metadata: buildReportMetadata({
+          runStartedAt,
+          finishedAt: new Date(),
+          durationMs: result.durationMs,
+          label: result.suiteName ?? "suite",
+          command: "suite",
+          resolvedEnvironment,
+          platform: platformFlag,
+          deviceId,
+        }),
+        result,
+        screenshots: collectSuiteScreenshots(result),
+      };
+      const bundle = await reporter.generate(reportInput, reportOptions);
+      process.stderr.write(`Report: ${bundle.bundleDir}\n`);
+    }
+
     await networkCapture.stop();
     await driver.disconnect();
     process.exit(result.ok ? 0 : 1);
@@ -155,7 +192,7 @@ export async function runSuite(
 
 /**
  * Builds the `SuiteSelector` from a named config suite, or from
- * ad-hoc `--tag` / `--glob` flags. Throws when neither is given, when
+ * ad-hoc `--tag` or `--glob` flags. Throws when neither is given, when
  * both are given (the two sources are alternatives, not additive),
  * or when a named suite is not declared in the loaded config.
  */
@@ -204,6 +241,28 @@ function toStringArray(value: string | boolean | string[] | undefined): string[]
   if (Array.isArray(value)) return value;
   if (typeof value === "string") return [value];
   return [];
+}
+
+/**
+ * Flattens every entry's screenshots out of a suite result. Each
+ * entry's scope carries its position in the suite's entry list, so
+ * two entries that run the same file still get distinct scopes; a
+ * scenario entry's child screenshots nest inside that entry's own
+ * scope through `collectScenarioScreenshots`, so they stay distinct
+ * from every other entry's scope too.
+ */
+function collectSuiteScreenshots(result: SuiteResult): ReportScreenshot[] {
+  const screenshots: ReportScreenshot[] = [];
+  result.entries.forEach((entry, entryIndex) => {
+    if (!entry.result) return;
+    const scope = suiteEntryScope(entryIndex, entry.path);
+    if (entry.kind === "scenario") {
+      screenshots.push(...collectScenarioScreenshots(entry.result as ScenarioResult, scope));
+    } else {
+      screenshots.push(...collectScriptScreenshots(entry.result as ScriptResult, scope));
+    }
+  });
+  return screenshots;
 }
 
 /**

@@ -18,6 +18,8 @@ describe("printCommandHelp", () => {
     assert.ok(out.includes("--var-file <path>"), "should include --var-file flag");
     assert.ok(out.includes("--preconditions <skip|force>"), "should include --preconditions flag");
     assert.ok(out.includes("--skip-preconditions"), "should include --skip-preconditions flag");
+    assert.ok(out.includes("--report <formats>"), "should include --report flag");
+    assert.ok(out.includes("--report-dir <path>"), "should include --report-dir flag");
     assert.ok(out.includes("--json"), "should include --json flag");
     assert.ok(out.includes("--help, -h"), "should include --help flag");
   });
@@ -35,6 +37,8 @@ describe("printCommandHelp", () => {
     assert.ok(out.includes("--var-file <path>"), "should include --var-file flag");
     assert.ok(out.includes("--preconditions <skip|force>"), "should include --preconditions flag");
     assert.ok(out.includes("--skip-preconditions"), "should include --skip-preconditions flag");
+    assert.ok(out.includes("--report <formats>"), "should include --report flag");
+    assert.ok(out.includes("--report-dir <path>"), "should include --report-dir flag");
     assert.ok(out.includes("--help, -h"), "should include --help flag");
     assert.ok(!out.includes("--file <path>"), "suite should not document --file, which it does not accept");
   });

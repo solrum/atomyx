@@ -51,12 +51,25 @@ FLAGS
                            Takes precedence over the scenario's and
                            the project config's preconditions field.
   --skip-preconditions     Shorthand for --preconditions skip.
+  --report <formats>       Enable report generation and select its
+                           output formats: html, json, or both,
+                           separated by a comma. Defaults to the
+                           project config's report.formats, or html
+                           when neither the flag nor the config sets
+                           a format but --report-dir enables
+                           reporting on its own. Overrides the
+                           project config's report block.
+  --report-dir <path>      Directory to write the report bundle into.
+                           Defaults to the project config's
+                           report.outDir. Required when reporting is
+                           enabled and the config sets no outDir.
   --json                   Output the result as JSON instead of text.
   --help, -h               Show this message.
 
 EXAMPLES
   atomyx driver run --file test.yml --platform ios --device <UDID>
   atomyx driver run --file flow.yml --proxy file:/tmp/capture.jsonl
+  atomyx driver run --file test.yml --report html,json --report-dir ./reports
 
 EXIT CODES
   0    the script passed
@@ -101,6 +114,18 @@ FLAGS
                            Override every precondition's own policy
                            for every flow in the suite.
   --skip-preconditions     Shorthand for --preconditions skip.
+  --report <formats>       Enable report generation and select its
+                           output formats: html, json, or both,
+                           separated by a comma. Defaults to the
+                           project config's report.formats, or html
+                           when neither the flag nor the config sets
+                           a format but --report-dir enables
+                           reporting on its own. Overrides the
+                           project config's report block.
+  --report-dir <path>      Directory to write the report bundle into.
+                           Defaults to the project config's
+                           report.outDir. Required when reporting is
+                           enabled and the config sets no outDir.
   --help, -h               Show this message.
 
   Selecting by tag alone requires testRoots in the project config, or
@@ -110,6 +135,7 @@ FLAGS
 EXAMPLES
   atomyx driver suite smoke
   atomyx driver suite --tag smoke --tag regression
+  atomyx driver suite smoke --report html --report-dir ./reports
 
 EXIT CODES
   0    every flow passed

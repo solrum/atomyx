@@ -4,6 +4,7 @@ import { createFsSkills } from "@atomyx/skills";
 import { createRuntimeDriverFactory } from "./features/driver/index.js";
 import { createFsConfig } from "./features/config/index.js";
 import { createFsSuiteDiscovery } from "./features/suite/index.js";
+import { createFsReporter } from "./features/report/index.js";
 import { modules, shortcuts } from "./infra/router/router.js";
 
 const VERSION = "0.1.0";
@@ -26,6 +27,7 @@ async function main(): Promise<void> {
     skills: createFsSkills(),
     config: createFsConfig(),
     suiteDiscovery: createFsSuiteDiscovery(),
+    reporter: createFsReporter(),
   };
   const mods = modules(ctx);
 

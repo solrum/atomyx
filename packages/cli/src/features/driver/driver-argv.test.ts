@@ -282,6 +282,30 @@ describe("parseArgv — per-command --help", () => {
   });
 });
 
+describe("parseArgv — report flags", () => {
+  it("run --report parses a comma-separated format list", () => {
+    const result = parseArgv(["run", "--file", "x.yml", "--report", "html,json"]);
+    assert.equal(result.flags["--report"], "html,json");
+  });
+
+  it("run --report-dir parses a path", () => {
+    const result = parseArgv(["run", "--file", "x.yml", "--report-dir", "./reports"]);
+    assert.equal(result.flags["--report-dir"], "./reports");
+  });
+
+  it("suite --report and --report-dir parse alongside --tag", () => {
+    const result = parseArgv([
+      "suite",
+      "--tag", "smoke",
+      "--report", "html",
+      "--report-dir", "./reports",
+    ]);
+    assert.deepEqual(result.flags["--tag"], ["smoke"]);
+    assert.equal(result.flags["--report"], "html");
+    assert.equal(result.flags["--report-dir"], "./reports");
+  });
+});
+
 describe("parseArgv for preconditions flags", () => {
   it("run --preconditions parses a value", () => {
     const result = parseArgv(["run", "--file", "x.yml", "--preconditions", "skip"]);

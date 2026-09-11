@@ -4,6 +4,7 @@ import { createMockDriverFactory } from "../../features/driver/index.js";
 import { createMockSkills } from "@atomyx/skills";
 import { createFsConfig } from "../../features/config/index.js";
 import { createFsSuiteDiscovery } from "../../features/suite/index.js";
+import { createFsReporter } from "../../features/report/index.js";
 import { modules, shortcuts } from "./router.js";
 
 function testContext() {
@@ -12,6 +13,7 @@ function testContext() {
     skills: createMockSkills(),
     config: createFsConfig(),
     suiteDiscovery: createFsSuiteDiscovery(),
+    reporter: createFsReporter(),
   };
 }
 
