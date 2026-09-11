@@ -19,7 +19,7 @@ const VALID_COMMANDS = new Set(["list-devices", "run", "version", "help"]);
  *   a repeated occurrence overwrites the previous one.
  * - "repeatable": same token consumption as "value", but every
  *   occurrence accumulates into a `string[]` instead of overwriting.
- *   Used by `--env`, which a caller passes once per KEY=VALUE pair.
+ *   Used by `--var`, which a caller passes once per KEY=VALUE pair.
  */
 type FlagKind = "boolean" | "value" | "repeatable";
 
@@ -31,8 +31,10 @@ const COMMAND_FLAGS: Record<string, Record<string, FlagKind>> = {
     "--device": "value",
     "--proxy": "value",
     "--json": "boolean",
-    "--env": "repeatable",
-    "--env-file": "value",
+    "--var": "repeatable",
+    "--var-file": "value",
+    "--config": "value",
+    "--env": "value",
   },
 };
 
@@ -137,11 +139,23 @@ RUN FLAGS
   --platform <ios|android> Target platform.
   --device <id>            Device identifier as reported by list-devices.
   --proxy <type:path>      Network capture (e.g. "file:/tmp/capture.jsonl").
-  --env <KEY=VALUE>        Inject a variable, available to the script as
+                           Defaults to the selected config environment's
+                           proxy, when one is configured.
+  --config <path>          Path to an Atomyx project config file. When
+                           omitted, the CLI looks for atomyx.config.yaml
+                           or atomyx.config.yml starting at the current
+                           directory and walking up.
+  --env <name>             Select a named environment from the project
+                           config. Required when the config declares more
+                           than one environment; not needed when it
+                           declares exactly one.
+  --var <KEY=VALUE>        Inject a variable, available to the script as
                            \${KEY}. Repeatable. Overrides the same key
-                           from --env-file and from the script's own env.
-  --env-file <path>        JSON file of flat key-value string variables,
-                           merged in before --env is applied.
+                           from --var-file, from the selected config
+                           environment's variables, and from the
+                           script's own env.
+  --var-file <path>        JSON file of flat key-value string variables,
+                           merged in before --var is applied.
   --json                   Output results as JSON.
 
 MCP STDIO SERVER

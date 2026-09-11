@@ -2,11 +2,13 @@ import { ArgvError, parseArgv, printHelp } from "./driver-argv.js";
 import { runListDevices } from "./driver-list-devices.js";
 import { runScript } from "./driver-run-script.js";
 import type { DriverFactory } from "./driver.contract.js";
+import type { ConfigApi } from "../config/index.js";
 
 const VERSION = "0.1.0";
 
 export async function executeDriver(
   factory: DriverFactory,
+  config: ConfigApi,
   args: readonly string[],
 ): Promise<void> {
   let argv;
@@ -26,7 +28,7 @@ export async function executeDriver(
       await runListDevices({ json: !!argv.flags["--json"] });
       return;
     case "run":
-      await runScript(factory, argv.flags);
+      await runScript(factory, config, argv.flags);
       return;
     case "version":
       process.stdout.write(`atomyx ${VERSION}\n`);

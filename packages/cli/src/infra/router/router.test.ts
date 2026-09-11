@@ -2,18 +2,19 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createMockDriverFactory } from "../../features/driver/index.js";
 import { createMockSkills } from "@atomyx/skills";
+import { createFsConfig } from "../../features/config/index.js";
 import { modules, shortcuts } from "./router.js";
 
 describe("router — modules", () => {
   it("has driver module registered", () => {
-    const ctx = { driverFactory: createMockDriverFactory(), skills: createMockSkills() };
+    const ctx = { driverFactory: createMockDriverFactory(), skills: createMockSkills(), config: createFsConfig() };
     const mods = modules(ctx);
     assert.ok(mods.driver);
     assert.equal(typeof mods.driver.execute, "function");
   });
 
   it("has skills module registered", () => {
-    const ctx = { driverFactory: createMockDriverFactory(), skills: createMockSkills() };
+    const ctx = { driverFactory: createMockDriverFactory(), skills: createMockSkills(), config: createFsConfig() };
     const mods = modules(ctx);
     assert.ok(mods.skills);
     assert.equal(typeof mods.skills.execute, "function");

@@ -14,9 +14,11 @@ import {
 } from "@atomyx/script";
 import type { ScenarioResult } from "@atomyx/script";
 import type { DriverFactory } from "./driver.contract.js";
+import type { ConfigApi, ResolvedEnvironment } from "../config/index.js";
 
 export async function runScript(
   factory: DriverFactory,
+  config: ConfigApi,
   flags: Readonly<Record<string, string | boolean | string[]>>,
 ): Promise<void> {
   const filePath = flags["--file"];
@@ -27,9 +29,18 @@ export async function runScript(
     process.exit(2);
   }
 
-  const platformFlag = (flags["--platform"] as string) ?? "android";
-  const deviceId = flags["--device"] as string | undefined;
-  const proxyFlag = flags["--proxy"] as string | undefined;
+  let resolvedEnvironment: ResolvedEnvironment | undefined;
+  try {
+    resolvedEnvironment = await loadResolvedEnvironment(config, flags);
+  } catch (err) {
+    process.stderr.write(`error: ${(err as Error).message}\n`);
+    process.exit(2);
+  }
+
+  const platformFlag =
+    (flags["--platform"] as string) ?? resolvedEnvironment?.platform ?? "android";
+  const deviceId = (flags["--device"] as string | undefined) ?? resolvedEnvironment?.deviceMatch;
+  const proxyFlag = (flags["--proxy"] as string | undefined) ?? resolvedEnvironment?.proxy;
   const jsonOutput = !!flags["--json"];
 
   if (platformFlag !== "android" && platformFlag !== "ios") {
@@ -41,7 +52,7 @@ export async function runScript(
 
   let externalEnv: Record<string, string>;
   try {
-    externalEnv = buildExternalEnv(flags);
+    externalEnv = buildExternalEnv(flags, resolvedEnvironment);
   } catch (err) {
     process.stderr.write(`error: ${(err as Error).message}\n`);
     process.exit(2);
@@ -179,61 +190,87 @@ function parseCaptureFlag(
 }
 
 /**
+ * Loads the project config, when one exists, and resolves it down to
+ * the environment the run should use. Returns undefined when no
+ * config file is found, in which case device, proxy, and variables
+ * come from flags alone.
+ */
+async function loadResolvedEnvironment(
+  config: ConfigApi,
+  flags: Readonly<Record<string, string | boolean | string[]>>,
+): Promise<ResolvedEnvironment | undefined> {
+  const configPathFlag = flags["--config"] as string | undefined;
+  const envNameFlag = flags["--env"] as string | undefined;
+
+  const loaded = await config.load({ cwd: process.cwd(), configPath: configPathFlag });
+  if (!loaded) return undefined;
+
+  return config.selectEnvironment(loaded, envNameFlag);
+}
+
+/**
  * Build the caller-supplied variable set for `parseScript`. Precedence,
- * highest first: `--env` > `--env-file` > the script's own inline `env:`
- * (the last one is applied inside `parseScript` itself, not here).
+ * highest first: `--var` > `--var-file` > the selected config
+ * environment's `vars` (plus its app id, exposed as `appId`) > the
+ * script's own inline `env:` (applied inside `parseScript` itself,
+ * not here).
  */
 function buildExternalEnv(
   flags: Readonly<Record<string, string | boolean | string[]>>,
+  resolvedEnvironment: ResolvedEnvironment | undefined,
 ): Record<string, string> {
-  const envFileFlag = flags["--env-file"];
-  const fromFile =
-    typeof envFileFlag === "string" ? readEnvFile(envFileFlag) : {};
+  const fromConfig: Record<string, string> = resolvedEnvironment
+    ? { ...resolvedEnvironment.vars, appId: resolvedEnvironment.appId }
+    : {};
 
-  const envFlag = flags["--env"];
-  const pairs = Array.isArray(envFlag)
-    ? envFlag
-    : typeof envFlag === "string"
-      ? [envFlag]
+  const varFileFlag = flags["--var-file"];
+  const fromFile =
+    typeof varFileFlag === "string" ? readVarFile(varFileFlag) : {};
+
+  const varFlag = flags["--var"];
+  const pairs = Array.isArray(varFlag)
+    ? varFlag
+    : typeof varFlag === "string"
+      ? [varFlag]
       : [];
   const fromCli: Record<string, string> = {};
   for (const pair of pairs) {
     const eqIdx = pair.indexOf("=");
     if (eqIdx <= 0) {
       throw new Error(
-        `--env expects "KEY=VALUE", got "${pair}".`,
+        `--var expects "KEY=VALUE", got "${pair}".`,
       );
     }
     fromCli[pair.slice(0, eqIdx)] = pair.slice(eqIdx + 1);
   }
 
-  return { ...fromFile, ...fromCli };
+  return { ...fromConfig, ...fromFile, ...fromCli };
 }
 
-function readEnvFile(path: string): Record<string, string> {
+function readVarFile(path: string): Record<string, string> {
   const absPath = resolve(path);
   let raw: string;
   try {
     raw = readFileSync(absPath, "utf-8");
   } catch {
-    throw new Error(`--env-file not found: ${absPath}`);
+    throw new Error(`--var-file not found: ${absPath}`);
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error(`--env-file is not valid JSON: ${absPath}`);
+    throw new Error(`--var-file is not valid JSON: ${absPath}`);
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(
-      `--env-file must contain a flat JSON object of string values: ${absPath}`,
+      `--var-file must contain a flat JSON object of string values: ${absPath}`,
     );
   }
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(parsed)) {
     if (typeof value !== "string") {
       throw new Error(
-        `--env-file value for "${key}" must be a string: ${absPath}`,
+        `--var-file value for "${key}" must be a string: ${absPath}`,
       );
     }
     out[key] = value;

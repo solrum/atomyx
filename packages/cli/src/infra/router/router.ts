@@ -1,11 +1,13 @@
 import type { DriverFactory } from "../../features/driver/index.js";
 import type { SkillsApi } from "@atomyx/skills";
+import type { ConfigApi } from "../../features/config/index.js";
 import { executeDriver } from "../../features/driver/index.js";
 import { executeSkills } from "../../features/skills/index.js";
 
 export interface RouterContext {
   readonly driverFactory: DriverFactory;
   readonly skills: SkillsApi;
+  readonly config: ConfigApi;
 }
 
 interface ModuleExecutor {
@@ -17,7 +19,7 @@ export interface Shortcut {
 }
 
 export const modules = (ctx: RouterContext): Record<string, ModuleExecutor> => ({
-  driver: { execute: (args) => executeDriver(ctx.driverFactory, args) },
+  driver: { execute: (args) => executeDriver(ctx.driverFactory, ctx.config, args) },
   skills: { execute: (args) => executeSkills(ctx.skills, args) },
 });
 
