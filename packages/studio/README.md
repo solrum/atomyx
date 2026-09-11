@@ -12,17 +12,14 @@ Installs `@atomyx/studio` which auto-discovers whichever
 sibling modules (`@atomyx/driver`, `@atomyx/test-mgmt`,
 `@atomyx/cloud`) are present in the runtime.
 
-## Planned packages
+## Where the GUI client lives
 
-- `packages/studio/` — `@atomyx/studio` — module main:
-  application shell, feature discovery, settings.
-- `packages/core/` — `@atomyx/studio-core` — UI logic that's
-  framework-agnostic (testable without rendering).
-- `packages/ui/` — `@atomyx/studio-ui` — React (or chosen
-  framework) component library: tree view, screenshot canvas,
-  selector picker, action history.
-- `packages/desktop/` — `@atomyx/studio-desktop` — Electron /
-  Tauri shell binary.
+`packages/studio/` holds no application code. The implemented GUI
+client is `apps/studio/`, a Tauri desktop app. Inside
+`apps/studio/src/` the code is organized into four layers: `ui/`
+(components, views, styling), `state/` (state stores), `domain/`
+(framework-agnostic logic and ports), and `platform/` (Tauri and
+OS adapters). See `apps/studio/README.md` for setup and usage.
 
 ## Composition pattern
 
