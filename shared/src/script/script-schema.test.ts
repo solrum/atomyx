@@ -4,6 +4,7 @@ import {
   ScriptDefinitionSchema,
   ScriptSelectorSchema,
   ScriptStepSchema,
+  PreconditionSchema,
   SCRIPT_DEFAULTS,
 } from "./script-schema.js";
 
@@ -202,6 +203,118 @@ describe("ScriptStepSchema — command-level constraints", () => {
       });
       assert.equal(result.success, false, `pressure ${pressure} should be rejected`);
     }
+  });
+});
+
+describe("PreconditionSchema", () => {
+  it("accepts a minimal precondition with a file-path setup", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { notVisible: "Onboarding" },
+      setup: "flows/dismiss-onboarding.yml",
+    });
+    assert.equal(result.success, true);
+  });
+
+  it("accepts an inline steps setup", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home" },
+      setup: [{ command: "tap", selector: { text: "Skip" } }],
+    });
+    assert.equal(result.success, true);
+  });
+
+  it("accepts each policy value", () => {
+    for (const policy of ["ensure", "always", "skip"]) {
+      const result = PreconditionSchema.safeParse({
+        check: { visible: "Home" },
+        setup: "flows/setup.yml",
+        policy,
+      });
+      assert.equal(result.success, true, `policy "${policy}" should be accepted`);
+    }
+  });
+
+  it("accepts an omitted policy (defaults to ensure at the runner)", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home" },
+      setup: "flows/setup.yml",
+    });
+    assert.equal(result.success, true);
+  });
+
+  it("rejects an unknown policy value", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home" },
+      setup: "flows/setup.yml",
+      policy: "force",
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("rejects a precondition with no check", () => {
+    const result = PreconditionSchema.safeParse({
+      setup: "flows/setup.yml",
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("rejects a precondition with no setup", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home" },
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("rejects unknown top-level keys (strict object)", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home" },
+      setup: "flows/setup.yml",
+      notAField: true,
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("rejects an unknown key inside check (strict object)", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home", extra: true },
+      setup: "flows/setup.yml",
+    });
+    assert.equal(result.success, false);
+  });
+});
+
+describe("ScriptDefinitionSchema for preconditions field", () => {
+  const baseEntry = {
+    appId: "com.example.app",
+    name: "Smoke",
+    env: {},
+    steps: [{ command: "launchApp" as const }],
+  };
+
+  it("accepts a script with an array of preconditions", () => {
+    const result = ScriptDefinitionSchema.safeParse({
+      ...baseEntry,
+      preconditions: [
+        {
+          check: { notVisible: "Onboarding" },
+          setup: "flows/dismiss-onboarding.yml",
+        },
+      ],
+    });
+    assert.equal(result.success, true);
+  });
+
+  it("accepts a script with no preconditions field", () => {
+    const result = ScriptDefinitionSchema.safeParse(baseEntry);
+    assert.equal(result.success, true);
+  });
+
+  it("rejects a malformed precondition inside the array", () => {
+    const result = ScriptDefinitionSchema.safeParse({
+      ...baseEntry,
+      preconditions: [{ check: { visible: "Home" } }],
+    });
+    assert.equal(result.success, false);
   });
 });
 

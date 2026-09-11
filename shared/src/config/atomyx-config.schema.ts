@@ -128,6 +128,18 @@ export const AtomyxConfigSchema = z
     launch: LaunchPolicySchema.optional().describe(
       "Default launch policy applied when a run does not override it.",
     ),
+    preconditions: z
+      .enum(["skip", "force"])
+      .optional()
+      .describe(
+        "Project-wide precondition override. 'skip' does nothing for " +
+          "every precondition in every run, and 'force' runs every " +
+          "precondition's `setup` unconditionally. Omit to let each " +
+          "precondition's own `policy` (and any scenario-level or CLI " +
+          "override) decide. A scenario's own `preconditions` field " +
+          "and the CLI's `--preconditions` flag both take precedence " +
+          "over this project-wide default.",
+      ),
     report: ReportSchema.optional().describe(
       "Default report output configuration.",
     ),

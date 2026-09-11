@@ -613,6 +613,77 @@ const RunFlowSchema = z
   );
 
 /* -------------------------------------------------------------- */
+/*  Preconditions: run-once setup gates before a flow's steps      */
+/* -------------------------------------------------------------- */
+
+const PreconditionCheckSchema = z
+  .object({
+    visible: z
+      .union([z.string(), ScriptSelectorSchema])
+      .optional()
+      .describe(
+        "Precondition holds when this element IS visible. " +
+          "Shorthand: a bare string becomes `{ text, label }`.",
+      ),
+    notVisible: z
+      .union([z.string(), ScriptSelectorSchema])
+      .optional()
+      .describe(
+        "Precondition holds when this element is NOT visible.",
+      ),
+  })
+  .strict()
+  .describe(
+    "Condition a precondition checks before its flow runs, using the " +
+      "same `visible` and `notVisible` vocabulary `handle`'s `when` " +
+      "uses. Exactly one of the two should be set.",
+  );
+
+const PreconditionPolicySchema = z
+  .enum(["ensure", "always", "skip"])
+  .describe(
+    "How the runner enforces this precondition. 'ensure' (default) " +
+      "evaluates `check` first and only runs `setup` when it fails, " +
+      "then fails the flow if `check` is still unmet. 'always' runs " +
+      "`setup` unconditionally, skipping the `check`. 'skip' does " +
+      "nothing. A run-level override (CLI flag, project config, or " +
+      "scenario field) can force every precondition in a run to " +
+      "'skip' or 'always' regardless of this value.",
+  );
+
+export const PreconditionSchema: z.ZodType<Precondition> = z
+  .object({
+    check: PreconditionCheckSchema,
+    setup: z
+      .union([z.array(z.lazy(() => ScriptStepSchema)), z.string()])
+      .describe(
+        "Steps that establish the precondition. Either an inline list " +
+          "of steps, or a string path to a flow fragment file (relative " +
+          "to the current script). Runs at most once per run, in the " +
+          "shared execution context, the same mechanism `requires` and " +
+          "`runFlow` use.",
+      ),
+    policy: PreconditionPolicySchema.optional().describe(
+      "Defaults to 'ensure' when omitted.",
+    ),
+  })
+  .strict()
+  .describe(
+    "A precondition a flow's steps require before they run: a " +
+      "`check` the runner evaluates, and a `setup` it runs when the " +
+      "check is unmet.\n\n" +
+      "```yaml\n" +
+      "preconditions:\n" +
+      "  - check: { notVisible: \"Onboarding\" }\n" +
+      "    setup: flows/dismiss-onboarding.yml\n" +
+      "  - check: { visible: \"Home\" }\n" +
+      "    setup:\n" +
+      "      - tap: \"Skip\"\n" +
+      "    policy: ensure\n" +
+      "```",
+  );
+
+/* -------------------------------------------------------------- */
 /*  Pointer gesture primitives                                     */
 /* -------------------------------------------------------------- */
 
@@ -916,6 +987,18 @@ export const ScriptDefinitionSchema = z
         "Flow files to run before this script (paths relative to CWD). " +
           "If any required flow fails, this script is skipped.",
       ),
+    preconditions: z
+      .array(PreconditionSchema)
+      .optional()
+      .describe(
+        "Preconditions checked (and established via `setup` when " +
+          "unmet) before this script's steps run. Evaluated in order. " +
+          "A run-level override (`--preconditions skip|force` on the " +
+          "CLI, or the `preconditions` field on the project config or " +
+          "a scenario) can force every precondition to be skipped or " +
+          "its `setup` to always run, regardless of each precondition's " +
+          "own `policy`.",
+      ),
     stepDelay: z
       .number()
       .nonnegative()
@@ -987,6 +1070,8 @@ export type ExtractStep = z.infer<typeof ExtractSchema>;
 export type RunFlowStep = z.infer<typeof RunFlowSchema>;
 
 export type HandleCondition = z.infer<typeof HandleConditionSchema>;
+export type PreconditionCheck = z.infer<typeof PreconditionCheckSchema>;
+export type PreconditionPolicy = z.infer<typeof PreconditionPolicySchema>;
 
 /**
  * Recursive types whose zod schema references `ScriptStep` via
@@ -996,6 +1081,12 @@ export type HandleCondition = z.infer<typeof HandleConditionSchema>;
 export interface HandleBranch {
   readonly when: HandleCondition;
   readonly do: readonly ScriptStep[] | string;
+}
+
+export interface Precondition {
+  readonly check: PreconditionCheck;
+  readonly setup: readonly ScriptStep[] | string;
+  readonly policy?: PreconditionPolicy;
 }
 
 export interface HandleStep {

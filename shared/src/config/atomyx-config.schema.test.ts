@@ -46,6 +46,18 @@ describe("AtomyxConfigSchema", () => {
     assert.equal(result.success, true);
   });
 
+  it("accepts each preconditions override value", () => {
+    for (const preconditions of ["skip", "force"]) {
+      const result = AtomyxConfigSchema.safeParse({ ...baseConfig, preconditions });
+      assert.equal(result.success, true, `preconditions "${preconditions}" should be accepted`);
+    }
+  });
+
+  it("rejects an unknown preconditions override value", () => {
+    const result = AtomyxConfigSchema.safeParse({ ...baseConfig, preconditions: "always" });
+    assert.equal(result.success, false);
+  });
+
   it("rejects a report with empty formats", () => {
     const result = AtomyxConfigSchema.safeParse({
       ...baseConfig,

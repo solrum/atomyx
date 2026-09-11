@@ -72,6 +72,18 @@ export const ScenarioDefinitionSchema = z
           "and reports an aggregate result — useful when surfacing " +
           "all failures in one regression sweep.",
       ),
+    preconditions: z
+      .enum(["skip", "force"])
+      .optional()
+      .describe(
+        "Scenario-wide precondition override, forwarded to every " +
+          "child script. 'skip' does nothing for every precondition, " +
+          "and 'force' runs every precondition's `setup` " +
+          "unconditionally. Omit to let each precondition's own " +
+          "`policy` (and the project config's `preconditions` " +
+          "default) decide. The CLI's `--preconditions` flag takes " +
+          "precedence over this field.",
+      ),
     env: z
       .record(z.string(), z.string())
       .optional()
