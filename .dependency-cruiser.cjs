@@ -39,11 +39,11 @@ module.exports = {
         "src/ paths. Use the exported API surface.",
       from: { path: "^packages/([^/]+)/" },
       to: {
-        // The negative lookahead on `\\1` confines this rule to
+        // The negative lookahead on $1 confines this rule to
         // CROSS-package imports: same-package imports are allowed
         // to deep-link freely. Without it, an intra-package
         // import of `./foo.ts` would also trip the rule.
-        path: "^packages/(?!\\1)([^/]+)/src/",
+        path: "^packages/(?!$1)([^/]+)/src/",
         pathNot: "/index\\.ts$",
       },
     },
@@ -53,10 +53,23 @@ module.exports = {
       comment:
         "Cross-package imports MUST go through @atomyx/<package> " +
         "package names, not relative paths. Relative ../ paths " +
-        "across package directories bypass the boundary entirely.",
+        "across package directories bypass the boundary entirely. " +
+        "The path match alone cannot distinguish a bare @atomyx/<package> " +
+        "specifier from a literal relative path, because both resolve to " +
+        "the same file, so this rule also constrains the dependency type. " +
+        "dependency-cruiser tags every import resolved through a package " +
+        "alias (tsconfig path, npm workspace, or subpath import) as " +
+        "'aliased', which excludes those here. A bare package specifier " +
+        "that has no tsconfig path entry resolves through plain Node " +
+        "module resolution and is tagged 'undetermined' rather than " +
+        "'local', so requiring 'local' excludes that case too without " +
+        "excluding genuinely relative imports, which are always tagged " +
+        "'local' and never 'aliased'.",
       from: { path: "^packages/([^/]+)/" },
       to: {
-        path: "^packages/(?!\\1)([^/]+)/",
+        path: "^packages/(?!$1)([^/]+)/",
+        dependencyTypes: ["local"],
+        dependencyTypesNot: ["aliased"],
       },
     },
     {
@@ -71,6 +84,43 @@ module.exports = {
       from: {},
       to: {
         path: "^packages/cli/src/(driver/|router\\.ts$)",
+      },
+    },
+    {
+      name: "feature-impl-is-private-cross-feature",
+      severity: "error",
+      comment:
+        "Concrete feature implementations (*.zustand.ts, *.tauri.ts, " +
+        "*.fs.ts, *.node.ts, *.impl.ts) are private to their own " +
+        "feature folder. A file in one feature must not reach another " +
+        "feature's impl file. Instead go through that feature's " +
+        "index.ts and take only the contract type plus factory function.",
+      from: {
+        path: "^packages/([^/]+)/src/features/([^/]+)/",
+        pathNot: "\\.test\\.(ts|tsx)$",
+      },
+      to: {
+        path: "^packages/$1/src/features/[^/]+/.+\\.(zustand|tauri|fs|node|impl)\\.(ts|js)$",
+        pathNot: "^packages/$1/src/features/$2/",
+      },
+    },
+    {
+      name: "feature-impl-is-private-outside-features",
+      severity: "error",
+      comment:
+        "Only a package's composition root (main.ts) may see a " +
+        "feature's impl file directly. Every other file in the " +
+        "package must go through features/<name>/index.ts instead.",
+      from: {
+        path: "^packages/([^/]+)/src/",
+        pathNot: [
+          "^packages/[^/]+/src/main\\.ts$",
+          "^packages/[^/]+/src/features/",
+          "\\.test\\.(ts|tsx)$",
+        ],
+      },
+      to: {
+        path: "^packages/$1/src/features/[^/]+/.+\\.(zustand|tauri|fs|node|impl)\\.(ts|js)$",
       },
     },
     {
