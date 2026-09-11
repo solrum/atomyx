@@ -34,12 +34,21 @@ export interface PreconditionRunnerDeps {
   readonly variables: ReadonlyMap<string, string>;
   /**
    * Dedup state shared across the whole run, owned by the
-   * `ScriptRunner` instance the same way `completedRequires` is, so
-   * a `setup` reached from two different preconditions or flows runs
-   * at most once.
+   * `ScriptRunner` instance the same way `completedRequires` is.
+   * Only an `always` (or run-level `force`) setup is recorded here,
+   * because it runs unconditionally and must not repeat within one
+   * run. An `ensure` setup is never recorded here: the check is its
+   * own guard, and re-running it whenever the check currently fails
+   * is required to recover from state that regressed mid-run.
    */
   readonly completedSetups: Set<string>;
   readonly overridePolicy: PreconditionsOverride;
+  /**
+   * Cooperative cancellation, threaded from `ScriptRunnerDeps.signal`.
+   * Checked once per precondition, mirroring the per-step check in
+   * `ScriptRunner`'s step loop.
+   */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -48,6 +57,12 @@ export interface PreconditionRunnerDeps {
  * hold after its `setup` ran. The caller (the main script, a
  * required flow, or a `runFlow` sub-flow) then treats that exactly
  * like a failing step.
+ *
+ * Never throws for an ordinary script-authoring mistake (a missing
+ * `setup` file, a check that fails to hold): every reachable path
+ * returns a `CommandResult`, so a caller such as `ScriptRunner.run()`
+ * always completes with a `ScriptResult` rather than an uncaught
+ * exception.
  */
 export async function runPreconditions(
   preconditions: readonly Precondition[] | undefined,
@@ -58,6 +73,8 @@ export async function runPreconditions(
   }
 
   for (const precondition of preconditions) {
+    deps.signal?.throwIfAborted();
+
     const effectivePolicy = resolveEffectivePolicy(
       deps.overridePolicy,
       precondition.policy,
@@ -66,15 +83,23 @@ export async function runPreconditions(
     if (effectivePolicy === "skip") continue;
 
     if (effectivePolicy === "always") {
-      const setupResult = await runSetupOnce(precondition, deps);
+      const setupResult = await runSetupDeduped(precondition, deps);
       if (!setupResult.ok) return setupResult;
       continue;
     }
 
-    // "ensure": bypass setup when the check already holds.
+    // "ensure": the check is the guard. Bypass setup entirely when
+    // the check already holds.
     if (await evaluateCheck(precondition.check, deps.orchestra)) continue;
 
-    const setupResult = await runSetupOnce(precondition, deps);
+    // The check failed, so run setup now. Deliberately skip the
+    // dedup set here: an earlier ensure precondition may have run
+    // this exact setup already, but the device state can regress
+    // between then and now (a later step navigated away, a flaky
+    // gesture missed), and only re-running setup recovers it. Dedup
+    // stays reserved for `always` / `force` setups, which run
+    // unconditionally and therefore only need to run once.
+    const setupResult = await runSetup(precondition, deps);
     if (!setupResult.ok) return setupResult;
 
     if (!(await evaluateCheck(precondition.check, deps.orchestra))) {
@@ -105,7 +130,27 @@ function resolveEffectivePolicy(
   return ownPolicy ?? "ensure";
 }
 
-async function runSetupOnce(
+/**
+ * Run `setup` unconditionally, resolving a file-referenced `setup`
+ * into steps first. Returns a clean failure result (never throws)
+ * when the referenced file is missing or the steps themselves fail.
+ */
+async function runSetup(
+  precondition: Precondition,
+  deps: PreconditionRunnerDeps,
+): Promise<CommandResult> {
+  const resolved = resolveSetupSteps(precondition.setup, deps.variables);
+  if (!resolved.ok) return resolved;
+  return deps.runSteps(resolved.steps);
+}
+
+/**
+ * Run `setup` at most once per run, keyed by `setupDedupKey`. Used
+ * only for `always` / run-level `force` setups, which run
+ * unconditionally and therefore need the dedup guard so a setup
+ * reached from two preconditions does not repeat.
+ */
+async function runSetupDeduped(
   precondition: Precondition,
   deps: PreconditionRunnerDeps,
 ): Promise<CommandResult> {
@@ -114,25 +159,33 @@ async function runSetupOnce(
     return { ok: true, detail: "setup already completed this run" };
   }
 
-  const steps = resolveSetupSteps(precondition.setup, deps.variables);
-  const result = await deps.runSteps(steps);
+  const result = await runSetup(precondition, deps);
   if (result.ok) {
     deps.completedSetups.add(key);
   }
   return result;
 }
 
+type ResolvedSetupSteps =
+  | { readonly ok: true; readonly steps: readonly ScriptStep[] }
+  | { readonly ok: false; readonly detail: string };
+
 function resolveSetupSteps(
   setup: readonly ScriptStep[] | string,
   variables: ReadonlyMap<string, string>,
-): readonly ScriptStep[] {
+): ResolvedSetupSteps {
   if (typeof setup === "string") {
     const filePath = resolve(setup);
-    const yaml = readFileSync(filePath, "utf-8");
+    let yaml: string;
+    try {
+      yaml = readFileSync(filePath, "utf-8");
+    } catch {
+      return { ok: false, detail: `Precondition setup file not found: ${filePath}` };
+    }
     const parentEnv = Object.fromEntries(variables);
-    return parseScript(yaml, parentEnv).steps;
+    return { ok: true, steps: parseScript(yaml, parentEnv).steps };
   }
-  return setup;
+  return { ok: true, steps: setup };
 }
 
 /**
@@ -170,10 +223,11 @@ async function evaluateCheck(
     const found = await orchestra.findOne(selector);
     return !found;
   }
-  // Neither field is set. The schema allows both to be optional, so
-  // treat a malformed check as vacuously holding rather than
-  // blocking every flow that reaches it.
-  return true;
+  // The schema requires exactly one of `visible` / `notVisible`, so
+  // every check built through `PreconditionSchema` already excludes
+  // this branch. Fail closed rather than vacuously pass, in case a
+  // caller constructs a `PreconditionCheck` outside the schema.
+  return false;
 }
 
 function describeCheck(check: PreconditionCheck): string {

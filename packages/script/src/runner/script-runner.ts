@@ -278,6 +278,7 @@ export class ScriptRunner {
         variables,
         completedSetups: this.completedPreconditionSetups,
         overridePolicy: this.preconditionsOverride,
+        signal: this.deps.signal,
       });
 
     // Execute required flows (dedup + circular detection + shared state)

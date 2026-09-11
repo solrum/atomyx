@@ -294,6 +294,94 @@ describe("preconditions — setup dedup", () => {
   });
 });
 
+describe("preconditions — missing setup file", () => {
+  it("a missing setup file produces a clean failure instead of a thrown exception", async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "atomyx-test-precondition-missing-"));
+    try {
+      const missingPath = join(tmpDir, "does-not-exist.yml");
+      const driver = new MockDriver();
+      driver.stageHierarchyRepeated(treeWithout(), 5);
+      const runner = buildRunner(driver);
+
+      const result = await runner.run(
+        script({
+          preconditions: [{ check: { visible: "Home" }, setup: missingPath }],
+        }),
+      );
+
+      assert.equal(result.ok, false);
+      assert.equal(result.steps.length, 1);
+      assert.match(result.steps[0]!.detail!, /Precondition setup file not found/);
+      assert.ok(result.steps[0]!.detail!.includes(missingPath));
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("preconditions — ensure setups are never deduped", () => {
+  it("a setup shared by two ensure preconditions re-runs when the later check fails after state regresses", async () => {
+    const driver = new MockDriver();
+    driver.stageHierarchy(treeWithout());
+    const calls: string[] = [];
+    const runner = buildRunner(driver, [
+      trackedCommand("setupA", calls, () => driver.stageHierarchy(treeWith("Home"))),
+      trackedCommand("regress", calls, () => driver.stageHierarchy(treeWithout())),
+    ]);
+
+    const result = await runner.run(
+      script({
+        preconditions: [
+          { check: { visible: "Home" }, setup: [{ command: "setupA" } as never] },
+          {
+            // Runs unconditionally (policy: always) and puts the
+            // device back into the state the first setup was meant
+            // to fix, modeling state that regressed mid-run.
+            check: { visible: "Unrelated" },
+            setup: [{ command: "regress" } as never],
+            policy: "always",
+          },
+          { check: { visible: "Home" }, setup: [{ command: "setupA" } as never] },
+        ],
+      }),
+    );
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      calls.filter((c) => c === "setupA"),
+      ["setupA", "setupA"],
+    );
+  });
+});
+
+describe("preconditions — setup path resolution matches runFlow and requires", () => {
+  it("resolves a relative setup path against the current working directory", async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), "atomyx-test-precondition-cwd-"));
+    const originalCwd = process.cwd();
+    try {
+      writeFileSync(join(tmpDir, "setup.yml"), "- pressKey: back\n", "utf-8");
+      process.chdir(tmpDir);
+
+      const driver = new MockDriver();
+      driver.stageHierarchy(treeWithout());
+      driver.stageHierarchyRepeated(treeWith("Home"), 5);
+      const runner = buildRunner(driver);
+
+      const result = await runner.run(
+        script({
+          preconditions: [{ check: { visible: "Home" }, setup: "setup.yml" }],
+        }),
+      );
+
+      assert.equal(result.ok, true);
+      assert.equal(driver.calls.filter((c) => c.method === "pressKey").length, 1);
+    } finally {
+      process.chdir(originalCwd);
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("preconditions — in-flow state change", () => {
   it("an earlier step changes device state so a later runFlow sub-flow's check passes without its setup running", async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), "atomyx-test-precondition-runflow-"));
@@ -329,9 +417,10 @@ describe("preconditions — in-flow state change", () => {
         }),
       );
 
-      // If the precondition's setup had run, readFileSync on the
-      // missing path would throw and this run would fail, so a
-      // passing result here proves the sub-flow's check already held.
+      // If the precondition's setup had run, the missing path would
+      // fail the run (see "preconditions — missing setup file"), so
+      // a passing result here proves the sub-flow's check already
+      // held and setup never ran.
       assert.equal(result.ok, true);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
