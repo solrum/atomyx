@@ -60,6 +60,20 @@ module.exports = {
       },
     },
     {
+      name: "no-dead-cli-driver-tree",
+      severity: "error",
+      comment:
+        "The CLI entry point at packages/cli/src/main.ts wires " +
+        "packages/cli/src/infra/router and packages/cli/src/features/driver. " +
+        "The path packages/cli/src/driver and the file " +
+        "packages/cli/src/router.ts are unwired dead code that must stay " +
+        "deleted, so no module may import from either location.",
+      from: {},
+      to: {
+        path: "^packages/cli/src/(driver/|router\\.ts$)",
+      },
+    },
+    {
       name: "no-cross-module-internals",
       severity: "warn",
       comment:
