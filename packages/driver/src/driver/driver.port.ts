@@ -276,12 +276,20 @@ export interface LaunchArgs {
   readonly args?: readonly string[];
   readonly environment?: Readonly<Record<string, string>>;
   /**
-   * When `true`, the adapter attaches to a running instance of
-   * `bundleId` instead of relaunching it. If the adapter has no
-   * record of the app already running, it falls back to a fresh
-   * launch. Mirrors Appium's `noReset` semantics — useful when the
-   * caller wants to drive an app without losing in-memory state
-   * (e.g., Studio mirror tap forwarding).
+   * Selects the launch strategy for `launchApp`. Mirrors Appium's
+   * `noReset` semantics.
+   *
+   *   - `true` (attach): if `bundleId` is already the current
+   *     foreground app, the adapter reuses that running instance
+   *     and does not relaunch it, which is useful when the caller
+   *     wants to drive an app without losing in-memory state (e.g.,
+   *     Studio mirror tap forwarding). If the app is not currently
+   *     in the foreground, the adapter falls back to a normal
+   *     launch.
+   *   - `false` or omitted (fresh): the adapter stops `bundleId`
+   *     first when it is running, then launches a clean process.
+   *     Fresh does NOT clear the app's on-disk data. Clearing data
+   *     is a separate capability outside this flag's scope.
    */
   readonly noReset?: boolean;
 }

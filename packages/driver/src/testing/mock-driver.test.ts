@@ -60,3 +60,65 @@ describe("MockDriver — abort signal propagation", () => {
     assert.ok(tree); // tree returned, signal unused
   });
 });
+
+describe("MockDriver: launch modes", () => {
+  it("fresh (noReset: false) performs stop-then-launch when the app is already running", async () => {
+    const driver = new MockDriver();
+    driver.runningApp = "com.example.app";
+
+    await driver.launchApp("com.example.app", { noReset: false });
+
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["stopApp", "launchApp"],
+    );
+    assert.equal(driver.runningApp, "com.example.app");
+  });
+
+  it("fresh (noReset omitted) stops and launches even when nothing is running", async () => {
+    const driver = new MockDriver();
+
+    await driver.launchApp("com.example.app");
+
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["stopApp", "launchApp"],
+    );
+    assert.equal(driver.runningApp, "com.example.app");
+  });
+
+  it("attach (noReset: true) reuses a running app without relaunching", async () => {
+    const driver = new MockDriver();
+    driver.runningApp = "com.example.app";
+
+    await driver.launchApp("com.example.app", { noReset: true });
+
+    assert.deepEqual(driver.calls, []);
+    assert.equal(driver.runningApp, "com.example.app");
+  });
+
+  it("attach (noReset: true) launches when the app is not running", async () => {
+    const driver = new MockDriver();
+
+    await driver.launchApp("com.example.app", { noReset: true });
+
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["launchApp"],
+    );
+    assert.equal(driver.runningApp, "com.example.app");
+  });
+
+  it("attach (noReset: true) launches when a different app is running", async () => {
+    const driver = new MockDriver();
+    driver.runningApp = "com.example.other";
+
+    await driver.launchApp("com.example.app", { noReset: true });
+
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["launchApp"],
+    );
+    assert.equal(driver.runningApp, "com.example.app");
+  });
+});

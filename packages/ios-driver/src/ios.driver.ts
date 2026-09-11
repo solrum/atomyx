@@ -467,6 +467,18 @@ export class IosDriver implements Driver {
 
   // ── App lifecycle ────────────────────────────────────────────
 
+  /**
+   * Fresh (`noReset` false or omitted): always dispatched to the
+   * runner, which launches via `XCUIApplication.launch()`. Apple's
+   * XCTest terminates any existing instance before relaunching, so
+   * this always yields a clean process.
+   *
+   * Attach (`noReset` true): if the host already tracks `bundleId`
+   * as the last-launched app, the call is skipped entirely and the
+   * running instance is reused. Otherwise it falls back to the same
+   * fresh dispatch above, since there is no tracked instance to
+   * attach to.
+   */
   async launchApp(
     bundleId: string,
     args?: LaunchArgs,

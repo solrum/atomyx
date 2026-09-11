@@ -37,6 +37,15 @@ import type { TreeNode } from "../tree/tree-node.js";
  *     freely. No assertion DSL inside the mock — callers use
  *     whatever framework they prefer (node:test + assert here).
  *
+ *   - `launchApp` honors `args.noReset` the same way the real
+ *     adapters do. Fresh (`noReset` false or omitted) calls
+ *     `stopApp` first, then records the launch. Attach (`noReset`
+ *     true) checks `currentForeground()` and skips the launch
+ *     entirely, with no `calls` entry, when `runningApp` already
+ *     matches, else falls back to fresh. Tests assert on the order
+ *     and presence of entries in `calls`, or set `runningApp`
+ *     directly to seed an "already running" state.
+ *
  *   - `onSwipe` hook lets tests react to swipes — for example,
  *     advance the `hierarchyQueue` to the "post-scroll" tree.
  *     This is how ScrollController tests verify that swipes
@@ -94,6 +103,16 @@ export class MockDriver implements Driver {
 
   /** Recorded gesture + lifecycle calls in dispatch order. */
   public calls: MockCall[] = [];
+
+  /**
+   * Bundle or package id the mock considers currently running and
+   * in the foreground. Tracked so `launchApp` can honor `noReset` the
+   * same way the real adapters do: fresh stops the running app
+   * before relaunching, attach skips the relaunch when the target
+   * is already foreground. Tests may set this directly to seed a
+   * "already running" scenario before calling `launchApp`.
+   */
+  public runningApp: string | null = null;
 
   /** Invoked AFTER each swipe — tests use to advance state. */
   public onSwipe: ((from: Point, to: Point) => void) | null = null;
@@ -219,22 +238,41 @@ export class MockDriver implements Driver {
 
   async launchApp(bundleId: string, args?: LaunchArgs, opts?: CallOptions): Promise<void> {
     checkAborted(opts);
+    const noReset = args?.noReset === true;
+    if (noReset) {
+      // Attach: reuse the running instance when it already matches.
+      // Nothing is recorded in `calls`: reuse means no dispatch.
+      const foreground = await this.currentForeground(opts);
+      if (foreground.bundleId === bundleId) {
+        return;
+      }
+    } else {
+      // Fresh: stop the running app first, then launch a clean one.
+      await this.stopApp(bundleId, opts);
+    }
     this.calls.push({ method: "launchApp", args: [bundleId, args] });
+    this.runningApp = bundleId;
   }
 
   async stopApp(bundleId: string, opts?: CallOptions): Promise<void> {
     checkAborted(opts);
     this.calls.push({ method: "stopApp", args: [bundleId] });
+    if (this.runningApp === bundleId) {
+      this.runningApp = null;
+    }
   }
 
   async killApp(bundleId: string, opts?: CallOptions): Promise<void> {
     checkAborted(opts);
     this.calls.push({ method: "killApp", args: [bundleId] });
+    if (this.runningApp === bundleId) {
+      this.runningApp = null;
+    }
   }
 
   async currentForeground(opts?: CallOptions): Promise<ForegroundInfo> {
     checkAborted(opts);
-    return { bundleId: null };
+    return { bundleId: this.runningApp };
   }
 
   async listApps(opts?: CallOptions): Promise<readonly InstalledApp[]> {

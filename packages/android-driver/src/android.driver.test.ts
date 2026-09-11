@@ -366,6 +366,45 @@ describe("AndroidDriver.launchApp / stopApp / killApp", () => {
       await cleanup();
     }
   });
+
+  it("fresh (noReset omitted) force-stops before launching", async () => {
+    const { driver, server, cleanup } = await setup();
+    try {
+      await driver.launchApp("com.example.app");
+      const paths = server.calls.map((c) => c.path);
+      const stopIdx = paths.indexOf("/actions/force_stop");
+      const launchIdx = paths.indexOf("/actions/launch");
+      assert.ok(stopIdx >= 0 && launchIdx >= 0, "expected both force_stop and launch calls");
+      assert.ok(stopIdx < launchIdx, "force_stop must precede launch");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("attach (noReset: true) skips launch when the target is already foreground", async () => {
+    // The fake server's /current-activity always reports "com.app" as foreground.
+    const { driver, server, cleanup } = await setup();
+    try {
+      await driver.launchApp("com.app", { noReset: true });
+      const launches = server.calls.filter((c) => c.path === "/actions/launch");
+      assert.equal(launches.length, 0);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("attach (noReset: true) launches when the target is not foreground", async () => {
+    // The fake server's /current-activity always reports "com.app" as foreground,
+    // so a different target id must fall through to an actual launch.
+    const { driver, server, cleanup } = await setup();
+    try {
+      await driver.launchApp("com.other", { noReset: true });
+      const launch = server.calls.find((c) => c.path === "/actions/launch");
+      assert.deepEqual(launch!.body, { packageName: "com.other" });
+    } finally {
+      await cleanup();
+    }
+  });
 });
 
 describe("AndroidDriver.currentForeground + listApps", () => {

@@ -391,9 +391,23 @@ export class AndroidDriver implements Driver {
 
   async launchApp(
     bundleId: string,
-    _args?: LaunchArgs,
+    args?: LaunchArgs,
     opts?: CallOptions,
   ): Promise<void> {
+    const noReset = args?.noReset === true;
+    if (noReset) {
+      // Attach: reuse the running instance when it is already the
+      // foreground app. Composed from the existing current-activity
+      // route rather than a dedicated "is running" endpoint.
+      const foreground = await this.currentForeground(opts);
+      if (foreground.bundleId === bundleId) {
+        return;
+      }
+    } else {
+      // Fresh: force-stop first so the launch starts a clean
+      // process instead of resuming whatever task already exists.
+      await this.stopApp(bundleId, opts);
+    }
     await this.http.post(
       "/actions/launch",
       { packageName: bundleId },
