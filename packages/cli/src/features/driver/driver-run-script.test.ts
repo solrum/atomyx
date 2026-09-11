@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { Orchestra } from "@atomyx/driver/orchestra";
 import { SystemClock, NoopLogger } from "@atomyx/core/infra";
 import { MockDriver } from "@atomyx/driver/testing";
-import { autoInstallIfMissing, launchModeToNoReset } from "./driver-run-script.js";
+import {
+  autoInstallIfMissing,
+  launchModeToNoReset,
+  validateClearDataRequiresArtifact,
+} from "./driver-run-script.js";
 
 describe("launchModeToNoReset", () => {
   it("maps 'fresh' to noReset: false", () => {
@@ -16,6 +20,24 @@ describe("launchModeToNoReset", () => {
 
   it("maps undefined (no config, or config with no launch section) to undefined so the runner's own attach default applies", () => {
     assert.equal(launchModeToNoReset(undefined), undefined);
+  });
+});
+
+describe("validateClearDataRequiresArtifact", () => {
+  it("fails fast when clearData is enabled with no artifact", () => {
+    const error = validateClearDataRequiresArtifact(true, undefined);
+    assert.ok(error);
+    assert.match(error, /launch\.clearData/);
+    assert.match(error, /artifact/);
+  });
+
+  it("passes when clearData is enabled and an artifact is configured", () => {
+    assert.equal(validateClearDataRequiresArtifact(true, "/builds/app.apk"), null);
+  });
+
+  it("passes when clearData is disabled, regardless of artifact", () => {
+    assert.equal(validateClearDataRequiresArtifact(false, undefined), null);
+    assert.equal(validateClearDataRequiresArtifact(false, "/builds/app.apk"), null);
   });
 });
 

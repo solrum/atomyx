@@ -77,6 +77,12 @@ export async function runScript(
   const clearDataOnFresh = loadedConfig?.config.launch?.clearData === true;
   const appArtifact = resolvedEnvironment?.artifact;
 
+  const clearDataError = validateClearDataRequiresArtifact(clearDataOnFresh, appArtifact);
+  if (clearDataError) {
+    process.stderr.write(`error: ${clearDataError}\n`);
+    process.exit(2);
+  }
+
   try {
     await driver.connect();
     await networkCapture.start();
@@ -244,6 +250,31 @@ export function launchModeToNoReset(mode: "fresh" | "attach" | undefined): boole
   if (mode === "fresh") return false;
   if (mode === "attach") return true;
   return undefined;
+}
+
+/**
+ * Checks the precondition `clearAppData` needs before a run starts,
+ * instead of letting the failure surface mid-launch. Clearing app
+ * data requires an artifact on every platform this CLI supports: iOS
+ * has no in-place clear primitive and reinstalls from the artifact,
+ * and Android's clear primitive needs the app already present, which
+ * an artifact is what guarantees across a fresh run. Returns the
+ * error message to report when the precondition is not met, or
+ * `null` when the run may proceed.
+ */
+export function validateClearDataRequiresArtifact(
+  clearDataOnFresh: boolean,
+  appArtifact: string | undefined,
+): string | null {
+  if (!clearDataOnFresh || appArtifact) {
+    return null;
+  }
+  return (
+    "launch.clearData is enabled, but the selected app has no artifact configured. " +
+    "Clearing app data requires an artifact, because iOS reinstalls the app from it " +
+    "and Android needs the app installed first. Set an artifact for this environment, " +
+    "or disable launch.clearData in the config."
+  );
 }
 
 /**
