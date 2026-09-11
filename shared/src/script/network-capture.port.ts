@@ -73,4 +73,13 @@ export interface NetworkCapture {
   ): Promise<CapturedRequest>;
   /** Return all captured requests so far. */
   getAll(): readonly CapturedRequest[];
+  /**
+   * Optional: discard requests captured so far without tearing down
+   * the underlying session (proxy connection, file watcher). Lets a
+   * caller that reuses one adapter across several independent runs
+   * (for example a test suite running several flows against the
+   * same proxy) start each run with an empty buffer. An adapter that
+   * omits this keeps accumulating requests across resets.
+   */
+  reset?(): void;
 }

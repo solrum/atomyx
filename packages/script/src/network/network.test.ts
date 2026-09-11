@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import { writeFileSync, appendFileSync, unlinkSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { NullCapture } from "./null-capture.js";
@@ -19,6 +19,10 @@ function writeCaptureFile(
   const content = entries.map((e) => JSON.stringify(e)).join("\n") + "\n";
   writeFileSync(path, content, "utf-8");
   return path;
+}
+
+function appendCaptureLine(path: string, entry: CapturedRequest): void {
+  appendFileSync(path, JSON.stringify(entry) + "\n", "utf-8");
 }
 
 describe("NullCapture", () => {
@@ -105,6 +109,101 @@ describe("FileCapture", () => {
     );
     await fc.stop();
     unlinkSync(path);
+  });
+
+  it("reset() drops a request written but not yet read before the reset", async () => {
+    const path = writeCaptureFile("reset-trailing.jsonl", [
+      {
+        method: "GET",
+        url: "https://api.test.com/health",
+        status: 200,
+        headers: {},
+        body: null,
+        timestamp: 1000,
+      },
+    ]);
+    const fc = new FileCapture(path);
+    await fc.start();
+    try {
+      assert.equal(fc.getAll().length, 1);
+
+      // Simulate the prior suite entry writing a request that the
+      // 100ms fs.watchFile timer has not flushed into this instance yet.
+      const trailing: CapturedRequest = {
+        method: "POST",
+        url: "https://api.test.com/from-previous-entry",
+        status: 200,
+        headers: {},
+        body: null,
+        timestamp: 2000,
+      };
+      appendCaptureLine(path, trailing);
+
+      fc.reset();
+      assert.deepStrictEqual(fc.getAll(), []);
+
+      const fresh: CapturedRequest = {
+        method: "POST",
+        url: "https://api.test.com/from-next-entry",
+        status: 200,
+        headers: {},
+        body: null,
+        timestamp: 3000,
+      };
+      appendCaptureLine(path, fresh);
+
+      const all = fc.getAll();
+      assert.equal(all.length, 1);
+      assert.equal(all[0]!.url, "https://api.test.com/from-next-entry");
+    } finally {
+      await fc.stop();
+      unlinkSync(path);
+    }
+  });
+
+  it("resumes capture after the file is truncated and rewritten (rotation)", async () => {
+    // The pre-rotation entry carries a padded URL so the file's length
+    // before rotation exceeds its length after, matching what a real
+    // rotation does: the file shrinks relative to the offset this
+    // instance already read past.
+    const path = writeCaptureFile("rotate.jsonl", [
+      {
+        method: "GET",
+        url: "https://api.test.com/before-rotation-padded-to-exceed-the-post-rotation-length",
+        status: 200,
+        headers: {},
+        body: null,
+        timestamp: 1000,
+      },
+    ]);
+    const fc = new FileCapture(path);
+    await fc.start();
+    try {
+      assert.equal(fc.getAll().length, 1);
+
+      fc.reset();
+
+      // Simulate log rotation: the capture file is truncated then
+      // rewritten with content shorter than the offset this instance
+      // already read past.
+      writeFileSync(path, "", "utf-8");
+      const afterRotation: CapturedRequest = {
+        method: "POST",
+        url: "https://api.test.com/x",
+        status: 200,
+        headers: {},
+        body: null,
+        timestamp: 4000,
+      };
+      writeFileSync(path, JSON.stringify(afterRotation) + "\n", "utf-8");
+
+      const all = fc.getAll();
+      assert.equal(all.length, 1);
+      assert.equal(all[0]!.url, "https://api.test.com/x");
+    } finally {
+      await fc.stop();
+      unlinkSync(path);
+    }
   });
 });
 

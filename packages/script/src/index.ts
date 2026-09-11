@@ -12,7 +12,12 @@
  */
 
 export { parseScript, parseScenario, isScenarioYaml } from "./parser/index.js";
-export { ScriptRunner, ScenarioRunner, memoryScriptLoader } from "./runner/index.js";
+export {
+  ScriptRunner,
+  ScenarioRunner,
+  SuiteRunner,
+  memoryScriptLoader,
+} from "./runner/index.js";
 export type {
   ScriptRunnerDeps,
   ScriptResult,
@@ -22,6 +27,13 @@ export type {
   ScenarioScriptResult,
   ScenarioEvent,
   ScriptRunStatus,
+  LoadScript,
+  SuiteRunnerDeps,
+  SuiteEntry,
+  SuiteEntryKind,
+  SuiteRunOptions,
+  SuiteEntryResult,
+  SuiteResult,
 } from "./runner/index.js";
 export { DEFAULT_COMMANDS } from "./commands/index.js";
 export {

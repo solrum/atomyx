@@ -76,6 +76,17 @@ export class FileCapture implements NetworkCapture {
     return [...this.requests];
   }
 
+  reset(): void {
+    // Anchors `lastSize` to the file's length at reset time, not just
+    // clearing the buffer. A request the writer flushed to disk before
+    // this call but that this instance had not yet read (the poll
+    // interval had not ticked) would otherwise still be sitting past
+    // the old `lastSize` and leak into the next read as if it arrived
+    // after the reset.
+    this.requests = [];
+    this.lastSize = this.currentFileLength();
+  }
+
   private loadExisting(): void {
     if (!existsSync(this.filePath)) {
       this.requests = [];
@@ -90,10 +101,23 @@ export class FileCapture implements NetworkCapture {
   private loadNew(): void {
     if (!existsSync(this.filePath)) return;
     const content = readFileSync(this.filePath, "utf-8");
+    if (content.length < this.lastSize) {
+      // The file is shorter than the last read offset, which happens
+      // when the capture file is truncated or rotated between suite
+      // entries. Treat everything currently on disk as unread instead
+      // of returning early, or capture would silently stop forever
+      // once a rotation drops the file below the old offset.
+      this.lastSize = 0;
+    }
     if (content.length <= this.lastSize) return;
     const newPart = content.slice(this.lastSize);
     this.lastSize = content.length;
     this.requests.push(...parseLines(newPart));
+  }
+
+  private currentFileLength(): number {
+    if (!existsSync(this.filePath)) return 0;
+    return readFileSync(this.filePath, "utf-8").length;
   }
 
   private findMatch(

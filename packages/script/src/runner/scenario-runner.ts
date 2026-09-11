@@ -39,6 +39,9 @@ export type ScenarioEvent =
 
 export type ScriptRunStatus = "passed" | "failed" | "skipped" | "errored";
 
+/** Loads a child script's YAML text by path. See `ScenarioRunnerDeps.loadScript`. */
+export type LoadScript = (path: string) => string | Promise<string>;
+
 export interface ScenarioScriptResult {
   readonly scriptIndex: number;
   readonly scriptPath: string;
@@ -69,7 +72,7 @@ export interface ScenarioRunnerDeps {
    * responsible for resolving them (typically against the scenario
    * file's directory) and reading from disk or another source.
    */
-  readonly loadScript: (path: string) => string | Promise<string>;
+  readonly loadScript: LoadScript;
   /**
    * Variables supplied by the host process (for example a CLI's
    * `--env` / `--env-file` flags). These win over both the scenario's

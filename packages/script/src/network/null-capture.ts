@@ -28,4 +28,8 @@ export class NullCapture implements NetworkCapture {
   getAll(): readonly CapturedRequest[] {
     return [];
   }
+
+  reset(): void {
+    // no-op
+  }
 }
