@@ -53,4 +53,32 @@ describe("AtomyxConfigSchema", () => {
     });
     assert.equal(result.success, false);
   });
+
+  it("accepts an environment with an exact device id", () => {
+    const result = AtomyxConfigSchema.safeParse({
+      ...baseConfig,
+      environments: {
+        staging: { app: "main", device: "emulator-5554" },
+      },
+    });
+    assert.equal(result.success, true);
+  });
+
+  it("rejects an environment device given as an object", () => {
+    const result = AtomyxConfigSchema.safeParse({
+      ...baseConfig,
+      environments: {
+        staging: { app: "main", device: { platform: "android", match: "Pixel" } },
+      },
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("accepts a config with zero environments", () => {
+    const result = AtomyxConfigSchema.safeParse({
+      ...baseConfig,
+      environments: {},
+    });
+    assert.equal(result.success, true);
+  });
 });

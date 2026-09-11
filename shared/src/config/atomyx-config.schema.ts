@@ -39,18 +39,6 @@ const AppEntrySchema = z
   })
   .strict();
 
-const EnvironmentDeviceSchema = z
-  .object({
-    platform: AppPlatformSchema.optional().describe(
-      "Restrict device selection to this platform.",
-    ),
-    match: z
-      .string()
-      .optional()
-      .describe("Device selector pattern used to pick a target device."),
-  })
-  .strict();
-
 const EnvironmentEntrySchema = z
   .object({
     app: z
@@ -61,9 +49,15 @@ const EnvironmentEntrySchema = z
       .record(z.string(), z.string())
       .optional()
       .describe("Variables available to scripts run under this environment."),
-    device: EnvironmentDeviceSchema.optional().describe(
-      "Device target for this environment.",
-    ),
+    device: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Exact device identifier for this environment, as reported by " +
+          "list-devices. The run's platform always comes from the " +
+          "selected app, not from this field.",
+      ),
     proxy: z
       .string()
       .optional()
