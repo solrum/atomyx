@@ -37,6 +37,7 @@ export const handleCommand = defineCommand<HandleStep>({
   async execute(args, ctx) {
     const timeoutMs = args.timeout ?? DEFAULT_HANDLE_TIMEOUT_MS;
     const deadline = ctx.clock.now() + timeoutMs;
+    const parentEnv = Object.fromEntries(ctx.variables);
 
     while (true) {
       for (const branch of args.branches) {
@@ -55,7 +56,7 @@ export const handleCommand = defineCommand<HandleStep>({
         }
 
         if (matched) {
-          const steps = resolveDoBlock(branch.do, Object.fromEntries(ctx.variables));
+          const steps = resolveDoBlock(branch.do, parentEnv);
           return ctx.runSteps(steps);
         }
       }

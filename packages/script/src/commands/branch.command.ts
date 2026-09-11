@@ -64,6 +64,8 @@ export const branchCommand = defineCommand<BranchStep>({
       };
     }
 
+    const parentEnv = Object.fromEntries(ctx.variables);
+
     for (const c of args.on) {
       let matched = true;
 
@@ -82,14 +84,14 @@ export const branchCommand = defineCommand<BranchStep>({
       }
 
       if (matched) {
-        const steps = resolveDoBlock(c.do, Object.fromEntries(ctx.variables));
+        const steps = resolveDoBlock(c.do, parentEnv);
         return ctx.runSteps(steps);
       }
     }
 
-    // No case matched — run default if provided
+    // No case matched, so run the default branch if the script provided one.
     if (args.default) {
-      const steps = resolveDoBlock(args.default, Object.fromEntries(ctx.variables));
+      const steps = resolveDoBlock(args.default, parentEnv);
       return ctx.runSteps(steps);
     }
 
