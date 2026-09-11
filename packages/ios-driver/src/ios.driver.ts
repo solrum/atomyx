@@ -1,8 +1,9 @@
-import { exec } from "node:child_process";
+import { exec, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type {
   CallOptions,
   Capabilities,
+  ClearAppDataOptions,
   DeviceInfo,
   Driver,
   ForegroundInfo,
@@ -23,6 +24,13 @@ import { XctestLauncher } from "./xctest-launcher.js";
 import { normalizeIosTree, type IosRawElement } from "./tree-normalizer.js";
 
 const execAsync = promisify(exec);
+// App-lifecycle commands (simctl install, simctl uninstall,
+// devicectl device install app, devicectl device uninstall app)
+// take a caller-supplied artifact path or app id, so they run
+// through execFile with an argv array instead of exec's shell
+// string. That way there is no shell-escaping to get wrong for a
+// path with spaces or special characters.
+const execFileAsync = promisify(execFile);
 
 /**
  * Atomyx iOS Driver — implements the `Driver` port from
@@ -581,6 +589,71 @@ export class IosDriver implements Driver {
     } catch {
       return [];
     }
+  }
+
+  // ── App lifecycle: install / uninstall / clear data ─────────
+
+  /**
+   * Installs from a host-side artifact path. Simulator and device
+   * both reach `xcrun` directly, because the driver has no other
+   * host-exec mechanism available for iOS lifecycle management, and
+   * both commands cover what this method needs, so there is no gap
+   * to fall back from.
+   */
+  async installApp(source: string, opts?: CallOptions): Promise<void> {
+    if (this.opts.kind === "simulator") {
+      await execFileAsync("xcrun", ["simctl", "install", this.opts.udid, source], {
+        signal: opts?.signal,
+      });
+      return;
+    }
+    await execFileAsync(
+      "xcrun",
+      ["devicectl", "device", "install", "app", "--device", this.opts.udid, source],
+      { signal: opts?.signal },
+    );
+  }
+
+  async uninstallApp(appId: string, opts?: CallOptions): Promise<void> {
+    if (this.opts.kind === "simulator") {
+      await execFileAsync("xcrun", ["simctl", "uninstall", this.opts.udid, appId], {
+        signal: opts?.signal,
+      });
+      return;
+    }
+    await execFileAsync(
+      "xcrun",
+      ["devicectl", "device", "uninstall", "app", "--device", this.opts.udid, appId],
+      { signal: opts?.signal },
+    );
+  }
+
+  /**
+   * iOS exposes no primitive that clears an app's data in place.
+   * The only path to a clean state is uninstall then reinstall from
+   * the artifact, so `opts.source` is required. This throws a clear
+   * error when it is absent, instead of silently no-op-ing. The
+   * uninstall step's failure is swallowed, because a device that
+   * never had the app installed is already in the target "no app
+   * data" state, and the following install still needs to run.
+   */
+  async clearAppData(appId: string, opts?: ClearAppDataOptions): Promise<void> {
+    if (!opts?.source) {
+      throw new Error(
+        `clearAppData(${appId}): iOS has no direct data-clear primitive. ` +
+          `The driver uninstalls and reinstalls the app, which requires the ` +
+          `app artifact. Pass opts.source with the installable artifact path.`,
+      );
+    }
+    await this.uninstallApp(appId, opts).catch(() => {
+      // Not installed yet, so there is nothing to clear. Fall through to install.
+    });
+    await this.installApp(opts.source, opts);
+  }
+
+  async isAppInstalled(appId: string, opts?: CallOptions): Promise<boolean> {
+    const apps = await this.listApps(opts);
+    return apps.some((a) => a.bundleId === appId);
   }
 
   // ── Media + device info ─────────────────────────────────────
