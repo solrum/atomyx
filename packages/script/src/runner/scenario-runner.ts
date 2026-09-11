@@ -96,9 +96,10 @@ export interface ScenarioRunnerDeps {
  * still surfaces an aggregate `ok: false` but lets every script
  * run so a regression sweep reports all failures together.
  *
- * Env merge: scenario `env` is the default, the child script's own
- * `env` overrides per-key. Child scripts therefore stay runnable
- * standalone with the same variable names.
+ * Env merge: scenario `env` overrides a child script's own `env`
+ * per-key, so the scenario can pin a value for every child script
+ * without editing each one. A child script still runs standalone
+ * with its own defaults for any key the scenario does not supply.
  */
 export class ScenarioRunner {
   constructor(private readonly deps: ScenarioRunnerDeps) {}

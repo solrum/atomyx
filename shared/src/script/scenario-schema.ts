@@ -76,9 +76,12 @@ export const ScenarioDefinitionSchema = z
       .record(z.string(), z.string())
       .optional()
       .describe(
-        "Variables exposed to every child script. A child script's " +
-          "own `env` overrides scenario `env` per-key, so scripts " +
-          "remain runnable standalone with the same variable names.",
+        "Variables exposed to every child script. Scenario `env` " +
+          "overrides a child script's own `env` per-key, so the " +
+          "scenario can pin a value (target environment, account) " +
+          "for every child without editing each script; a script " +
+          "still runs standalone with its own defaults when no " +
+          "scenario supplies the key.",
       ),
     tags: z
       .array(z.string().min(1))

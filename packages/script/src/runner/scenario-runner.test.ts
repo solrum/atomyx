@@ -39,7 +39,7 @@ function buildOrchestra() {
   const clock = new SystemClock();
   const logger = new NoopLogger();
   const orchestra = new Orchestra({ driver, clock, logger });
-  return { orchestra, clock, logger };
+  return { orchestra, clock, logger, driver };
 }
 
 const PASSING_SCRIPT = `
@@ -180,12 +180,12 @@ describe("ScenarioRunner", () => {
     );
   });
 
-  it("merges scenario env into each child script (script wins on collision)", async () => {
-    const { orchestra, clock, logger } = buildOrchestra();
+  it("scenario env overrides a child script's own inline env value", async () => {
+    const { orchestra, clock, logger, driver } = buildOrchestra();
     // The script declares `env.GREETING: hello` and uses ${GREETING}; the
-    // scenario also sets GREETING. Per the documented merge rule the
-    // script's value wins, so the literal "hello" must end up in the
-    // launched app id where the variable is interpolated.
+    // scenario also sets GREETING. The scenario's value must win, so the
+    // resolved appId passed to launchApp reflects the scenario's value,
+    // not the script's own default.
     const yaml = `
 appId: com.\${GREETING}
 name: Env test
@@ -203,8 +203,36 @@ env:
     const result = await runner.run({
       name: "Env",
       scripts: ["a.yml"],
-      env: { GREETING: "scenario-wins-only-when-script-omits" },
+      env: { GREETING: "scenario" },
     });
     assert.equal(result.ok, true);
+    const launchCall = driver.calls.find((c) => c.method === "launchApp");
+    assert.equal(launchCall?.args[0], "com.scenario");
+  });
+
+  it("child script's own env is used when the scenario omits the key", async () => {
+    const { orchestra, clock, logger, driver } = buildOrchestra();
+    const yaml = `
+appId: com.\${GREETING}
+name: Env test
+env:
+  GREETING: hello
+---
+- launchApp
+`;
+    const runner = new ScenarioRunner({
+      orchestra,
+      clock,
+      logger,
+      loadScript: memoryScriptLoader({ "a.yml": yaml }),
+    });
+    const result = await runner.run({
+      name: "Env",
+      scripts: ["a.yml"],
+      env: {},
+    });
+    assert.equal(result.ok, true);
+    const launchCall = driver.calls.find((c) => c.method === "launchApp");
+    assert.equal(launchCall?.args[0], "com.hello");
   });
 });
