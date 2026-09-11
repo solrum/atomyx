@@ -6,11 +6,16 @@ export class ArgvError extends Error {
 }
 
 export interface ParsedArgv {
-  readonly command: "list-devices" | "run" | "version" | "help";
+  readonly command: "list-devices" | "run" | "suite" | "version" | "help";
   readonly flags: Readonly<Record<string, string | boolean | string[]>>;
+  /** The leading positional argument, for commands that accept one (currently `suite`). */
+  readonly positional?: string;
 }
 
-const VALID_COMMANDS = new Set(["list-devices", "run", "version", "help"]);
+const VALID_COMMANDS = new Set(["list-devices", "run", "suite", "version", "help"]);
+
+/** Commands that accept one leading positional argument before their flags. */
+const COMMANDS_WITH_POSITIONAL = new Set(["suite"]);
 
 /**
  * How a flag consumes argv tokens:
@@ -35,6 +40,16 @@ const COMMAND_FLAGS: Record<string, Record<string, FlagKind>> = {
     "--var-file": "value",
     "--config": "value",
     "--env": "value",
+    "--preconditions": "value",
+    "--skip-preconditions": "boolean",
+  },
+  suite: {
+    "--tag": "repeatable",
+    "--glob": "repeatable",
+    "--config": "value",
+    "--env": "value",
+    "--var": "repeatable",
+    "--var-file": "value",
     "--preconditions": "value",
     "--skip-preconditions": "boolean",
   },
@@ -64,7 +79,17 @@ export function parseArgv(args: readonly string[]): ParsedArgv {
   const defs = COMMAND_FLAGS[command] ?? {};
   const flags: Record<string, string | boolean | string[]> = {};
 
-  for (let i = 1; i < args.length; i++) {
+  let argStart = 1;
+  let positional: string | undefined;
+  if (COMMANDS_WITH_POSITIONAL.has(command)) {
+    const candidate = args[1];
+    if (candidate !== undefined && !candidate.startsWith("--")) {
+      positional = candidate;
+      argStart = 2;
+    }
+  }
+
+  for (let i = argStart; i < args.length; i++) {
     const arg = args[i]!;
 
     const eqIdx = arg.indexOf("=");
@@ -101,7 +126,7 @@ export function parseArgv(args: readonly string[]): ParsedArgv {
     }
   }
 
-  return { command, flags };
+  return { command, flags, positional };
 }
 
 function setFlag(
@@ -133,6 +158,8 @@ USAGE
 COMMANDS
   list-devices [--json]    Enumerate connected devices.
   run [flags]              Run a YML test script.
+  suite [name] [flags]     Run a named suite from the project config, or an
+                           ad-hoc suite selected by --tag or --glob.
   version                  Print version and exit.
   help                     Print this usage and exit.
 
@@ -169,6 +196,43 @@ RUN FLAGS
                            project config's preconditions field.
   --skip-preconditions     Shorthand for --preconditions skip.
   --json                   Output results as JSON.
+
+SUITE FLAGS
+  atomyx driver suite [name] [flags]
+
+  A suite name selects config.suites.<name> from the project config.
+  Omit the name and pass --tag or --glob instead to select an ad-hoc suite.
+  A name and --tag or --glob cannot be combined.
+
+  --tag <name>             Select flows carrying this tag. Repeatable; a
+                           flow matches when it carries at least one of the
+                           given tags.
+  --glob <pattern>         Select flows whose path matches this glob,
+                           resolved against each testRoots directory in the
+                           project config, or against the current directory
+                           when testRoots is not set. Repeatable; a flow
+                           matches when it matches at least one glob.
+  --config <path>          Path to an Atomyx project config file. Same
+                           discovery rule as the run command.
+  --env <name>             Select a named environment from the project
+                           config. Same selection rule as the run command.
+  --var <KEY=VALUE>        Inject a variable, available to every flow in
+                           the suite. Repeatable. Same precedence rule as
+                           the run command.
+  --var-file <path>        JSON file of flat key-value string variables,
+                           merged in before --var is applied.
+  --preconditions <skip|force>
+                           Override every precondition's own policy for
+                           every flow in the suite.
+  --skip-preconditions     Shorthand for --preconditions skip.
+
+  Selecting by tag alone requires testRoots in the project config, or a
+  --glob to narrow the search, because a tag-only selector has no other
+  way to bound which directory to scan.
+
+  Exit codes: 0 when every flow passed, 1 when the suite ran and at least
+  one flow failed, 2 when the selector matched no flows or the command was
+  misused (same code as every other usage or config error).
 
 MCP STDIO SERVER
   The MCP server ships as a separate binary — run \`atomyx mcp\`.

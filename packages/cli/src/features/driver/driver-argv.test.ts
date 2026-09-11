@@ -170,6 +170,80 @@ describe("parseArgv — config flags", () => {
   });
 });
 
+describe("parseArgv — suite command", () => {
+  it("suite with no positional and no flags parses with an undefined positional", () => {
+    const result = parseArgv(["suite"]);
+    assert.equal(result.command, "suite");
+    assert.equal(result.positional, undefined);
+  });
+
+  it("suite <name> parses the name as a positional", () => {
+    const result = parseArgv(["suite", "smoke"]);
+    assert.equal(result.command, "suite");
+    assert.equal(result.positional, "smoke");
+  });
+
+  it("suite <name> followed by flags parses both", () => {
+    const result = parseArgv(["suite", "smoke", "--env", "staging"]);
+    assert.equal(result.positional, "smoke");
+    assert.equal(result.flags["--env"], "staging");
+  });
+
+  it("suite with only flags leaves the positional undefined", () => {
+    const result = parseArgv(["suite", "--tag", "smoke"]);
+    assert.equal(result.positional, undefined);
+    assert.deepEqual(result.flags["--tag"], ["smoke"]);
+  });
+
+  it("suite --tag is repeatable", () => {
+    const result = parseArgv(["suite", "--tag", "smoke", "--tag", "regression"]);
+    assert.deepEqual(result.flags["--tag"], ["smoke", "regression"]);
+  });
+
+  it("suite --glob is repeatable", () => {
+    const result = parseArgv([
+      "suite",
+      "--glob", "flows/*.yml",
+      "--glob", "regression/*.yml",
+    ]);
+    assert.deepEqual(result.flags["--glob"], ["flows/*.yml", "regression/*.yml"]);
+  });
+
+  it("suite accepts --config, --env, --var, --var-file alongside --tag/--glob", () => {
+    const result = parseArgv([
+      "suite",
+      "--tag", "smoke",
+      "--glob", "flows/*.yml",
+      "--config", "atomyx.config.yaml",
+      "--env", "staging",
+      "--var", "FOO=bar",
+      "--var-file", "vars.json",
+    ]);
+    assert.deepEqual(result.flags["--tag"], ["smoke"]);
+    assert.deepEqual(result.flags["--glob"], ["flows/*.yml"]);
+    assert.equal(result.flags["--config"], "atomyx.config.yaml");
+    assert.equal(result.flags["--env"], "staging");
+    assert.deepEqual(result.flags["--var"], ["FOO=bar"]);
+    assert.equal(result.flags["--var-file"], "vars.json");
+  });
+
+  it("suite accepts --preconditions and --skip-preconditions", () => {
+    const withValue = parseArgv(["suite", "--preconditions", "force"]);
+    assert.equal(withValue.flags["--preconditions"], "force");
+
+    const withShorthand = parseArgv(["suite", "--skip-preconditions"]);
+    assert.equal(withShorthand.flags["--skip-preconditions"], true);
+  });
+
+  it("suite rejects a flag run does not share, like --file", () => {
+    assert.throws(() => parseArgv(["suite", "--file", "test.yml"]), ArgvError);
+  });
+
+  it("suite rejects --platform, which is not part of the suite surface", () => {
+    assert.throws(() => parseArgv(["suite", "--platform", "ios"]), ArgvError);
+  });
+});
+
 describe("parseArgv for preconditions flags", () => {
   it("run --preconditions parses a value", () => {
     const result = parseArgv(["run", "--file", "x.yml", "--preconditions", "skip"]);

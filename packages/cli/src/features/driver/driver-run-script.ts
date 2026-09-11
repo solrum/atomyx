@@ -219,7 +219,7 @@ function printScenarioResult(result: ScenarioResult): void {
   out("\n");
 }
 
-function parseCaptureFlag(
+export function parseCaptureFlag(
   flag: string | undefined,
 ): CaptureConfig | undefined {
   if (!flag) return undefined;
@@ -246,7 +246,7 @@ function parseCaptureFlag(
  * cannot be honored: see `ConfigApi.selectEnvironment` for the exact
  * rules.
  */
-async function loadResolvedEnvironment(
+export async function loadResolvedEnvironment(
   config: ConfigApi,
   flags: Readonly<Record<string, string | boolean | string[]>>,
 ): Promise<{ resolvedEnvironment: ResolvedEnvironment | undefined; loaded: LoadedConfig | null }> {
@@ -363,7 +363,7 @@ export async function autoInstallIfMissing(
  * script's own inline `env:` (applied inside `parseScript` itself,
  * not here).
  */
-function buildExternalEnv(
+export function buildExternalEnv(
   flags: Readonly<Record<string, string | boolean | string[]>>,
   resolvedEnvironment: ResolvedEnvironment | undefined,
 ): Record<string, string> {

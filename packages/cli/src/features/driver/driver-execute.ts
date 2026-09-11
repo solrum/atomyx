@@ -1,14 +1,17 @@
 import { ArgvError, parseArgv, printHelp } from "./driver-argv.js";
 import { runListDevices } from "./driver-list-devices.js";
 import { runScript } from "./driver-run-script.js";
+import { runSuite } from "./driver-run-suite.js";
 import type { DriverFactory } from "./driver.contract.js";
 import type { ConfigApi } from "../config/index.js";
+import type { SuiteDiscovery } from "../suite/index.js";
 
 const VERSION = "0.1.0";
 
 export async function executeDriver(
   factory: DriverFactory,
   config: ConfigApi,
+  suiteDiscovery: SuiteDiscovery,
   args: readonly string[],
 ): Promise<void> {
   let argv;
@@ -29,6 +32,9 @@ export async function executeDriver(
       return;
     case "run":
       await runScript(factory, config, argv.flags);
+      return;
+    case "suite":
+      await runSuite(factory, config, suiteDiscovery, argv.flags, argv.positional);
       return;
     case "version":
       process.stdout.write(`atomyx ${VERSION}\n`);

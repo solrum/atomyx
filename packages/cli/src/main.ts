@@ -3,6 +3,7 @@
 import { createFsSkills } from "@atomyx/skills";
 import { createRuntimeDriverFactory } from "./features/driver/index.js";
 import { createFsConfig } from "./features/config/index.js";
+import { createFsSuiteDiscovery } from "./features/suite/index.js";
 import { modules, shortcuts } from "./infra/router/router.js";
 
 const VERSION = "0.1.0";
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
     driverFactory: createRuntimeDriverFactory(),
     skills: createFsSkills(),
     config: createFsConfig(),
+    suiteDiscovery: createFsSuiteDiscovery(),
   };
   const mods = modules(ctx);
 
@@ -70,12 +72,15 @@ SHORTCUTS
 
 DRIVER COMMANDS
   atomyx driver run --file <path> --platform <ios|android> --device <id>
+  atomyx driver suite <name> [--tag <t>] [--glob <g>]
   atomyx driver list-devices [--json]
 
 EXAMPLES
   atomyx run --file test.yml --platform ios --device <UDID>
   atomyx devices --json
   atomyx driver run --file test.yml --proxy mitmproxy:/tmp/capture.jsonl
+  atomyx driver suite smoke
+  atomyx driver suite --tag smoke --tag regression
 
 VERSION
   atomyx version
