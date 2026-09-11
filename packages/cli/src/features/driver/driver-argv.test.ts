@@ -99,3 +99,48 @@ describe("parseArgv — value flags", () => {
     );
   });
 });
+
+describe("parseArgv — repeatable --env flag", () => {
+  it("single --env parses to a one-element array", () => {
+    const result = parseArgv(["run", "--file", "x.yml", "--env", "FOO=bar"]);
+    assert.deepEqual(result.flags["--env"], ["FOO=bar"]);
+  });
+
+  it("repeated --env accumulates into an array in order", () => {
+    const result = parseArgv([
+      "run",
+      "--file", "x.yml",
+      "--env", "FOO=bar",
+      "--env", "BAZ=qux",
+    ]);
+    assert.deepEqual(result.flags["--env"], ["FOO=bar", "BAZ=qux"]);
+  });
+
+  it("--env=KEY=VALUE equals form keeps the value's own '=' intact", () => {
+    const result = parseArgv(["run", "--file", "x.yml", "--env=FOO=bar=baz"]);
+    assert.deepEqual(result.flags["--env"], ["FOO=bar=baz"]);
+  });
+
+  it("--env-file parses as a plain value flag", () => {
+    const result = parseArgv([
+      "run",
+      "--file", "x.yml",
+      "--env-file", "env.json",
+    ]);
+    assert.equal(result.flags["--env-file"], "env.json");
+  });
+
+  it("run accepts --env and --env-file together with other flags", () => {
+    const result = parseArgv([
+      "run",
+      "--file", "x.yml",
+      "--env-file", "env.json",
+      "--env", "FOO=bar",
+      "--json",
+    ]);
+    assert.equal(result.flags["--file"], "x.yml");
+    assert.equal(result.flags["--env-file"], "env.json");
+    assert.deepEqual(result.flags["--env"], ["FOO=bar"]);
+    assert.equal(result.flags["--json"], true);
+  });
+});

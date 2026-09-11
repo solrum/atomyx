@@ -17,7 +17,7 @@ import type { DriverFactory } from "./driver.contract.js";
 
 export async function runScript(
   factory: DriverFactory,
-  flags: Readonly<Record<string, string | boolean>>,
+  flags: Readonly<Record<string, string | boolean | string[]>>,
 ): Promise<void> {
   const filePath = flags["--file"];
   if (typeof filePath !== "string") {
@@ -36,6 +36,14 @@ export async function runScript(
     process.stderr.write(
       `error: Unknown platform "${platformFlag}". Use --platform android or --platform ios.\n`,
     );
+    process.exit(2);
+  }
+
+  let externalEnv: Record<string, string>;
+  try {
+    externalEnv = buildExternalEnv(flags);
+  } catch (err) {
+    process.stderr.write(`error: ${(err as Error).message}\n`);
     process.exit(2);
   }
 
@@ -75,7 +83,7 @@ export async function runScript(
       }
       exitCode = result.ok ? 0 : 1;
     } else {
-      const script = parseScript(yamlContent);
+      const script = parseScript(yamlContent, externalEnv);
       const runner = new ScriptRunner({
         orchestra,
         clock,
@@ -167,6 +175,69 @@ function parseCaptureFlag(
     type: flag.slice(0, colonIdx),
     path: flag.slice(colonIdx + 1),
   };
+}
+
+/**
+ * Build the caller-supplied variable set for `parseScript`. Precedence,
+ * highest first: `--env` > `--env-file` > the script's own inline `env:`
+ * (the last one is applied inside `parseScript` itself, not here).
+ */
+function buildExternalEnv(
+  flags: Readonly<Record<string, string | boolean | string[]>>,
+): Record<string, string> {
+  const envFileFlag = flags["--env-file"];
+  const fromFile =
+    typeof envFileFlag === "string" ? readEnvFile(envFileFlag) : {};
+
+  const envFlag = flags["--env"];
+  const pairs = Array.isArray(envFlag)
+    ? envFlag
+    : typeof envFlag === "string"
+      ? [envFlag]
+      : [];
+  const fromCli: Record<string, string> = {};
+  for (const pair of pairs) {
+    const eqIdx = pair.indexOf("=");
+    if (eqIdx <= 0) {
+      throw new Error(
+        `--env expects "KEY=VALUE", got "${pair}".`,
+      );
+    }
+    fromCli[pair.slice(0, eqIdx)] = pair.slice(eqIdx + 1);
+  }
+
+  return { ...fromFile, ...fromCli };
+}
+
+function readEnvFile(path: string): Record<string, string> {
+  const absPath = resolve(path);
+  let raw: string;
+  try {
+    raw = readFileSync(absPath, "utf-8");
+  } catch {
+    throw new Error(`--env-file not found: ${absPath}`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`--env-file is not valid JSON: ${absPath}`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(
+      `--env-file must contain a flat JSON object of string values: ${absPath}`,
+    );
+  }
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (typeof value !== "string") {
+      throw new Error(
+        `--env-file value for "${key}" must be a string: ${absPath}`,
+      );
+    }
+    out[key] = value;
+  }
+  return out;
 }
 
 function printTextResult(
