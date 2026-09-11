@@ -76,6 +76,15 @@ const LaunchPolicySchema = z
           "foreground instance instead of relaunching. Omit to keep " +
           "the platform's default launch behavior.",
       ),
+    clearData: z
+      .boolean()
+      .optional()
+      .describe(
+        "When true and mode is 'fresh', reset the app's data to a " +
+          "clean state before launching. Has no effect under 'attach' " +
+          "or when mode is omitted. Omit or set false to keep the " +
+          "app's existing data across a fresh launch.",
+      ),
   })
   .strict();
 

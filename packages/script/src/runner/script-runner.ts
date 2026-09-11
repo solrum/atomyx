@@ -73,6 +73,16 @@ export interface ScriptRunnerDeps {
    * default, not a per-step script field.
    */
   readonly launchNoReset?: boolean;
+  /**
+   * Forwarded to every `launchApp` command as `ctx.clearDataOnFresh`.
+   * See `CommandContext.clearDataOnFresh`. Defaults to `false`.
+   */
+  readonly clearDataOnFresh?: boolean;
+  /**
+   * Forwarded to every `launchApp` command as `ctx.appArtifact`. See
+   * `CommandContext.appArtifact`.
+   */
+  readonly appArtifact?: string;
 }
 
 export interface StepResult {
@@ -104,6 +114,8 @@ export interface ScriptResult {
 export class ScriptRunner {
   private readonly commandRegistry: Map<string, CommandDefinition>;
   private readonly launchNoReset: boolean | undefined;
+  private readonly clearDataOnFresh: boolean;
+  private readonly appArtifact: string | undefined;
 
   constructor(private readonly deps: ScriptRunnerDeps) {
     this.commandRegistry = new Map();
@@ -112,6 +124,8 @@ export class ScriptRunner {
       this.commandRegistry.set(cmd.command, cmd);
     }
     this.launchNoReset = deps.launchNoReset;
+    this.clearDataOnFresh = deps.clearDataOnFresh ?? false;
+    this.appArtifact = deps.appArtifact;
   }
 
   private emitStep(event: StepEvent): void {
@@ -189,6 +203,8 @@ export class ScriptRunner {
             stepIndex: myIndex,
             script,
             launchNoReset: this.launchNoReset,
+            clearDataOnFresh: this.clearDataOnFresh,
+            appArtifact: this.appArtifact,
             artifacts,
             runSteps,
           };
@@ -312,6 +328,8 @@ export class ScriptRunner {
         stepIndex: i,
         script,
         launchNoReset: this.launchNoReset,
+        clearDataOnFresh: this.clearDataOnFresh,
+        appArtifact: this.appArtifact,
         artifacts,
         runSteps,
       };

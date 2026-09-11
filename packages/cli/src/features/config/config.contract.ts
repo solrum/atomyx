@@ -33,6 +33,13 @@ export interface ResolvedEnvironment {
   readonly platform: "android" | "ios";
   readonly deviceId?: string;
   readonly proxy?: string;
+  /**
+   * Path to the selected app's installable artifact, when its
+   * config entry declares one. Undefined when the app has no
+   * `artifact` field. A run against such an app skips auto-install
+   * and clear-on-fresh rather than failing.
+   */
+  readonly artifact?: string;
 }
 
 /**

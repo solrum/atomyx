@@ -49,6 +49,23 @@ export interface CommandContext {
    * run-level default, not a per-step script field.
    */
   readonly launchNoReset: boolean | undefined;
+  /**
+   * When true, the `launchApp` command calls `orchestra.clearAppData`
+   * immediately before a fresh launch (`launchNoReset === false`).
+   * Resolved once per run from the host's `launch.clearData` config
+   * field. Has no effect on a plain or attach launch. Defaults to
+   * `false` when the host sets no override.
+   */
+  readonly clearDataOnFresh: boolean;
+  /**
+   * Installable artifact path for the script's app, when the host's
+   * config declares one. Passed as `clearAppData`'s `source` option,
+   * which is required on platforms with no direct data-clear
+   * primitive (see `Driver.clearAppData`'s platform notes).
+   * `undefined` when the host config declares no artifact for this
+   * app.
+   */
+  readonly appArtifact: string | undefined;
   /** Artifact collector for screenshots and evidence. */
   readonly artifacts: ScriptArtifacts;
   /**

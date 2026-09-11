@@ -99,6 +99,16 @@ export interface ScenarioRunnerDeps {
    * default. See `ScriptRunnerDeps.launchNoReset`.
    */
   readonly launchNoReset?: boolean;
+  /**
+   * Forwarded to every child `ScriptRunner` as its `clearDataOnFresh`
+   * default. See `ScriptRunnerDeps.clearDataOnFresh`.
+   */
+  readonly clearDataOnFresh?: boolean;
+  /**
+   * Forwarded to every child `ScriptRunner` as its `appArtifact`.
+   * See `ScriptRunnerDeps.appArtifact`.
+   */
+  readonly appArtifact?: string;
 }
 
 /**
@@ -183,6 +193,8 @@ export class ScenarioRunner {
           signal: this.deps.signal,
           onStep: this.deps.onStep,
           launchNoReset: this.deps.launchNoReset,
+          clearDataOnFresh: this.deps.clearDataOnFresh,
+          appArtifact: this.deps.appArtifact,
         });
         result = await runner.run(script);
         status = result.ok ? "passed" : "failed";

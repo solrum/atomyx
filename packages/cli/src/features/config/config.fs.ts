@@ -84,6 +84,7 @@ export function createFsConfig(): ConfigApi {
         platform: app.platform,
         deviceId: environment.device,
         proxy: environment.proxy,
+        artifact: app.artifact,
       };
     },
   };

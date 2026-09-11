@@ -65,7 +65,11 @@ const ERROR_CAPTURE: CapturedRequest = {
 
 function buildRunner(
   treeOverride?: ReturnType<typeof node>,
-  runnerOverrides?: { readonly launchNoReset?: boolean },
+  runnerOverrides?: {
+    readonly launchNoReset?: boolean;
+    readonly clearDataOnFresh?: boolean;
+    readonly appArtifact?: string;
+  },
 ) {
   const driver = new MockDriver();
   const tree = treeOverride ?? node({
@@ -1002,6 +1006,53 @@ describe("launchApp", () => {
 
   it("runner launchNoReset: true (attach config) launches when nothing is running", async () => {
     const { runner, driver } = buildRunner(undefined, { launchNoReset: true });
+
+    const result = await runner.run(script([{ command: "launchApp" }]));
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["launchApp"],
+    );
+  });
+
+  it("fresh mode with clearDataOnFresh clears data (with the artifact as source) before stop and launch", async () => {
+    const { runner, driver } = buildRunner(undefined, {
+      launchNoReset: false,
+      clearDataOnFresh: true,
+      appArtifact: "/builds/app.apk",
+    });
+    driver.runningApp = "com.test";
+
+    const result = await runner.run(script([{ command: "launchApp" }]));
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["clearAppData", "stopApp", "launchApp"],
+    );
+    assert.deepEqual(driver.calls[0]!.args, ["com.test", "/builds/app.apk"]);
+  });
+
+  it("fresh without clearDataOnFresh does not clear data", async () => {
+    const { runner, driver } = buildRunner(undefined, { launchNoReset: false });
+    driver.runningApp = "com.test";
+
+    const result = await runner.run(script([{ command: "launchApp" }]));
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["stopApp", "launchApp"],
+    );
+  });
+
+  it("attach mode with clearDataOnFresh does not clear data (only fresh mode clears)", async () => {
+    const { runner, driver } = buildRunner(undefined, {
+      launchNoReset: true,
+      clearDataOnFresh: true,
+      appArtifact: "/builds/app.apk",
+    });
 
     const result = await runner.run(script([{ command: "launchApp" }]));
 

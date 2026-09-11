@@ -179,7 +179,12 @@ describe("createFsConfig — selectEnvironment", () => {
       config: {
         project: "Demo",
         apps: [
-          { id: "main", platform: "android", appId: "com.example.app" },
+          {
+            id: "main",
+            platform: "android",
+            appId: "com.example.app",
+            artifact: "/builds/app.apk",
+          },
           { id: "alt", platform: "ios", appId: "com.example.alt" },
         ],
         environments: JSON.parse(environments),
@@ -266,6 +271,22 @@ describe("createFsConfig — selectEnvironment", () => {
   it("applies no environment when zero environments exist and name is omitted", () => {
     const result = config.selectEnvironment(loaded(JSON.stringify({})));
     assert.equal(result, undefined);
+  });
+
+  it("exposes the selected app's artifact path", () => {
+    const result = config.selectEnvironment(
+      loaded(JSON.stringify({ staging: { app: "main" } })),
+    );
+    assert.ok(result);
+    assert.equal(result!.artifact, "/builds/app.apk");
+  });
+
+  it("leaves artifact undefined when the selected app declares none", () => {
+    const result = config.selectEnvironment(
+      loaded(JSON.stringify({ prod: { app: "alt" } })),
+    );
+    assert.ok(result);
+    assert.equal(result!.artifact, undefined);
   });
 
   it("applies no environment when several environments exist and name is omitted", () => {

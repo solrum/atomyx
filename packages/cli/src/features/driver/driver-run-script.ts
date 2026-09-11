@@ -74,11 +74,18 @@ export async function runScript(
   const captureConfig = parseCaptureFlag(proxyFlag);
   const networkCapture = createCapture(captureConfig);
 
+  const clearDataOnFresh = loadedConfig?.config.launch?.clearData === true;
+  const appArtifact = resolvedEnvironment?.artifact;
+
   try {
     await driver.connect();
     await networkCapture.start();
 
     const orchestra = new Orchestra({ driver, clock, logger });
+
+    if (resolvedEnvironment?.appId) {
+      await autoInstallIfMissing(orchestra, resolvedEnvironment.appId, appArtifact);
+    }
 
     let exitCode: number;
     if (isScenario) {
@@ -92,6 +99,8 @@ export async function runScript(
         loadScript: (rel) => readFileSync(resolve(cwd, rel), "utf-8"),
         externalEnv,
         launchNoReset,
+        clearDataOnFresh,
+        appArtifact,
       });
       const result = await runner.run(scenario);
       if (jsonOutput) {
@@ -108,6 +117,8 @@ export async function runScript(
         logger,
         networkCapture,
         launchNoReset,
+        clearDataOnFresh,
+        appArtifact,
       });
       const result = await runner.run(script);
       if (jsonOutput) {
@@ -233,6 +244,25 @@ export function launchModeToNoReset(mode: "fresh" | "attach" | undefined): boole
   if (mode === "fresh") return false;
   if (mode === "attach") return true;
   return undefined;
+}
+
+/**
+ * Installs `appId` from `artifact` before a run, but only when the
+ * selected environment declares an artifact AND the app is not
+ * already installed. Skips silently when `artifact` is undefined,
+ * because a project that never configured an artifact is assumed
+ * to manage installation itself (manual install, a separate CI step).
+ */
+export async function autoInstallIfMissing(
+  orchestra: Pick<Orchestra, "isAppInstalled" | "installApp">,
+  appId: string,
+  artifact: string | undefined,
+): Promise<void> {
+  if (!artifact) return;
+  const installed = await orchestra.isAppInstalled(appId);
+  if (!installed) {
+    await orchestra.installApp(artifact);
+  }
 }
 
 /**

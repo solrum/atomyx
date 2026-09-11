@@ -112,11 +112,25 @@ describe("AtomyxConfigSchema", () => {
     }
   });
 
-  it("rejects a launch section carrying clearData", () => {
+  it("accepts an explicit launch.clearData", () => {
     const result = AtomyxConfigSchema.safeParse({
       ...baseConfig,
       launch: { mode: "fresh", clearData: true },
     });
-    assert.equal(result.success, false);
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.launch?.clearData, true);
+    }
+  });
+
+  it("leaves launch.clearData undefined when omitted", () => {
+    const result = AtomyxConfigSchema.safeParse({
+      ...baseConfig,
+      launch: { mode: "fresh" },
+    });
+    assert.equal(result.success, true);
+    if (result.success) {
+      assert.equal(result.data.launch?.clearData, undefined);
+    }
   });
 });
