@@ -1,6 +1,7 @@
 import type {
   CallOptions,
   Capabilities,
+  ClearAppDataOptions,
   DeviceInfo,
   Driver,
   ForegroundInfo,
@@ -13,7 +14,14 @@ import type {
   Size,
 } from "@atomyx/driver";
 import type { TreeNode } from "@atomyx/driver";
-import { adbForward, adbForwardRemove } from "./adb.js";
+import {
+  adbClearAppData,
+  adbForward,
+  adbForwardRemove,
+  adbInstall,
+  adbIsAppInstalled,
+  adbUninstall,
+} from "./adb.js";
 import { ClearTextError } from "./clear/index.js";
 import { HttpClient } from "./http-client.js";
 import { type AndroidRawElement, normalizeAndroidTree } from "./tree-normalizer.js";
@@ -462,6 +470,23 @@ export class AndroidDriver implements Driver {
       bundleId: a.packageName,
       displayName: a.label ?? a.packageName,
     }));
+  }
+
+  async installApp(source: string, opts?: CallOptions): Promise<void> {
+    await adbInstall(this.opts.serial, source, { signal: opts?.signal });
+  }
+
+  async uninstallApp(appId: string, opts?: CallOptions): Promise<void> {
+    await adbUninstall(this.opts.serial, appId, { signal: opts?.signal });
+  }
+
+  /** Clears data in place via `pm clear`. `opts.source` is ignored, because Android needs no artifact to clear. */
+  async clearAppData(appId: string, opts?: ClearAppDataOptions): Promise<void> {
+    await adbClearAppData(this.opts.serial, appId, { signal: opts?.signal });
+  }
+
+  async isAppInstalled(appId: string, opts?: CallOptions): Promise<boolean> {
+    return adbIsAppInstalled(this.opts.serial, appId, { signal: opts?.signal });
   }
 
   // ── Media + device info ─────────────────────────────────────

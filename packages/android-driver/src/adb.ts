@@ -25,11 +25,20 @@ export class AdbError extends Error {
   }
 }
 
-async function adb(args: string[]): Promise<{ stdout: string; stderr: string }> {
+async function adb(
+  args: string[],
+  opts?: { signal?: AbortSignal },
+): Promise<{ stdout: string; stderr: string }> {
   try {
-    const { stdout, stderr } = await execFileAsync("adb", args);
+    const { stdout, stderr } = await execFileAsync("adb", args, { signal: opts?.signal });
     return { stdout, stderr };
   } catch (err) {
+    // Preserve AbortError identity. Callers threading `CallOptions.signal`
+    // (see the Driver port contract) rely on `err.name === "AbortError"`
+    // to distinguish a caller-initiated cancellation from an adb failure.
+    if (err instanceof Error && err.name === "AbortError") {
+      throw err;
+    }
     const e = err as ExecFileException & { stderr?: string };
     if (e.code === "ENOENT") {
       throw new AdbError(
@@ -87,6 +96,78 @@ export interface AdbDeviceEntry {
   readonly state: "device" | "offline" | "unauthorized";
   readonly model?: string;
   readonly product?: string;
+}
+
+/**
+ * Argv builders for the app-lifecycle `adb` invocations. Kept as
+ * pure functions, separate from the functions that actually shell
+ * out, so command construction is unit-testable without spawning a
+ * process or requiring a connected device.
+ */
+export function installArgs(serial: string, source: string): string[] {
+  return ["-s", serial, "install", "-r", source];
+}
+
+export function uninstallArgs(serial: string, appId: string): string[] {
+  return ["-s", serial, "uninstall", appId];
+}
+
+export function clearAppDataArgs(serial: string, appId: string): string[] {
+  return ["-s", serial, "shell", "pm", "clear", appId];
+}
+
+export function listPackagesArgs(serial: string, appId: string): string[] {
+  return ["-s", serial, "shell", "pm", "list", "packages", appId];
+}
+
+/** Install the APK at `source` (a host-side path), replacing an existing install. */
+export async function adbInstall(
+  serial: string,
+  source: string,
+  opts?: { signal?: AbortSignal },
+): Promise<void> {
+  await adb(installArgs(serial, source), opts);
+}
+
+/** Uninstall `appId`. Errors when the package is not installed propagate as `AdbError`. */
+export async function adbUninstall(
+  serial: string,
+  appId: string,
+  opts?: { signal?: AbortSignal },
+): Promise<void> {
+  await adb(uninstallArgs(serial, appId), opts);
+}
+
+/** Clear `appId`'s data in place via `pm clear`. The app stays installed. */
+export async function adbClearAppData(
+  serial: string,
+  appId: string,
+  opts?: { signal?: AbortSignal },
+): Promise<void> {
+  await adb(clearAppDataArgs(serial, appId), opts);
+}
+
+/**
+ * True when `appId` is installed. `pm list packages <filter>` can
+ * return more than one line when `filter` is a prefix of several
+ * package ids, so this requires an exact match on the
+ * `package:<appId>` line rather than treating any output as a hit.
+ */
+export async function adbIsAppInstalled(
+  serial: string,
+  appId: string,
+  opts?: { signal?: AbortSignal },
+): Promise<boolean> {
+  const { stdout } = await adb(listPackagesArgs(serial, appId), opts);
+  return parsePackageListOutput(stdout, appId);
+}
+
+/** Pure parser for `pm list packages` output. See `adbIsAppInstalled`. */
+export function parsePackageListOutput(stdout: string, appId: string): boolean {
+  return stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .some((line) => line === `package:${appId}`);
 }
 
 export async function adbListDevices(): Promise<AdbDeviceEntry[]> {
