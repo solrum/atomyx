@@ -281,6 +281,38 @@ describe("PreconditionSchema", () => {
     });
     assert.equal(result.success, false);
   });
+
+  it("rejects an empty check (neither visible nor notVisible set)", () => {
+    const result = PreconditionSchema.safeParse({
+      check: {},
+      setup: "flows/setup.yml",
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("rejects a check with both visible and notVisible set", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home", notVisible: "Onboarding" },
+      setup: "flows/setup.yml",
+    });
+    assert.equal(result.success, false);
+  });
+
+  it("accepts a check with only visible set", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { visible: "Home" },
+      setup: "flows/setup.yml",
+    });
+    assert.equal(result.success, true);
+  });
+
+  it("accepts a check with only notVisible set", () => {
+    const result = PreconditionSchema.safeParse({
+      check: { notVisible: "Onboarding" },
+      setup: "flows/setup.yml",
+    });
+    assert.equal(result.success, true);
+  });
 });
 
 describe("ScriptDefinitionSchema for preconditions field", () => {

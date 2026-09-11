@@ -589,8 +589,9 @@ const RunFlowSchema = z
       .min(1)
       .describe(
         "Path to the sub-flow YML file, relative to the current " +
-          "script's directory. The sub-flow executes in this script's " +
-          "context (shares appId, env, captures).",
+          "working directory (the same base `requires` and a " +
+          "precondition's file-referenced `setup` use). The sub-flow " +
+          "executes in this script's context (shares appId, env, captures).",
       ),
     env: z
       .record(z.string(), z.string())
@@ -633,10 +634,17 @@ const PreconditionCheckSchema = z
       ),
   })
   .strict()
+  .refine(
+    (check) => (check.visible !== undefined) !== (check.notVisible !== undefined),
+    {
+      message:
+        "check: exactly one of `visible` or `notVisible` must be set, not zero and not both",
+    },
+  )
   .describe(
     "Condition a precondition checks before its flow runs, using the " +
       "same `visible` and `notVisible` vocabulary `handle`'s `when` " +
-      "uses. Exactly one of the two should be set.",
+      "uses. Exactly one of `visible` or `notVisible` must be set.",
   );
 
 const PreconditionPolicySchema = z
@@ -659,9 +667,13 @@ export const PreconditionSchema: z.ZodType<Precondition> = z
       .describe(
         "Steps that establish the precondition. Either an inline list " +
           "of steps, or a string path to a flow fragment file (relative " +
-          "to the current script). Runs at most once per run, in the " +
-          "shared execution context, the same mechanism `requires` and " +
-          "`runFlow` use.",
+          "to the current working directory, the same base `runFlow` " +
+          "and `requires` use). Runs in the shared execution context, " +
+          "the same mechanism `requires` and `runFlow` use. Under the " +
+          "'ensure' policy (default), setup re-runs whenever `check` " +
+          "currently fails, even if this exact setup already ran " +
+          "earlier in the run. Under 'always' or a run-level 'force', " +
+          "setup runs at most once per run.",
       ),
     policy: PreconditionPolicySchema.optional().describe(
       "Defaults to 'ensure' when omitted.",
