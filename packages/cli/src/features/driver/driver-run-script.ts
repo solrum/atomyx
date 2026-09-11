@@ -74,6 +74,7 @@ export async function runScript(
         logger,
         networkCapture,
         loadScript: (rel) => readFileSync(resolve(cwd, rel), "utf-8"),
+        externalEnv,
       });
       const result = await runner.run(scenario);
       if (jsonOutput) {

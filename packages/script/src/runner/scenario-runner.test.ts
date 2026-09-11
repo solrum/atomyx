@@ -235,4 +235,31 @@ env:
     const launchCall = driver.calls.find((c) => c.method === "launchApp");
     assert.equal(launchCall?.args[0], "com.hello");
   });
+
+  it("externalEnv overrides both the scenario env and the child script's inline env", async () => {
+    const { orchestra, clock, logger, driver } = buildOrchestra();
+    const yaml = `
+appId: com.\${GREETING}
+name: Env test
+env:
+  GREETING: hello
+---
+- launchApp
+`;
+    const runner = new ScenarioRunner({
+      orchestra,
+      clock,
+      logger,
+      loadScript: memoryScriptLoader({ "a.yml": yaml }),
+      externalEnv: { GREETING: "cli" },
+    });
+    const result = await runner.run({
+      name: "Env",
+      scripts: ["a.yml"],
+      env: { GREETING: "scenario" },
+    });
+    assert.equal(result.ok, true);
+    const launchCall = driver.calls.find((c) => c.method === "launchApp");
+    assert.equal(launchCall?.args[0], "com.cli");
+  });
 });

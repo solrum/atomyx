@@ -71,6 +71,14 @@ export interface ScenarioRunnerDeps {
    */
   readonly loadScript: (path: string) => string | Promise<string>;
   /**
+   * Variables supplied by the host process (for example a CLI's
+   * `--env` / `--env-file` flags). These win over both the scenario's
+   * own `env` and every child script's inline `env` block: the merge
+   * order for a child script is its own `env`, then the scenario
+   * `env`, then this value.
+   */
+  readonly externalEnv?: Readonly<Record<string, string>>;
+  /**
    * Forwarded to every child `ScriptRunner` so the host can stream
    * step events alongside scenario-level events. Each event also
    * receives a `scriptIndex` field bookended by `scriptStarted` /
@@ -96,10 +104,11 @@ export interface ScenarioRunnerDeps {
  * still surfaces an aggregate `ok: false` but lets every script
  * run so a regression sweep reports all failures together.
  *
- * Env merge: scenario `env` overrides a child script's own `env`
- * per-key, so the scenario can pin a value for every child script
- * without editing each one. A child script still runs standalone
- * with its own defaults for any key the scenario does not supply.
+ * Env merge, highest precedence last: a child script's own `env`,
+ * then the scenario's `env`, then the host-supplied `externalEnv`.
+ * This lets the scenario pin a value for every child script without
+ * editing each one, while still letting the host (for example a
+ * CLI's `--env` flag) override both when it needs to.
  */
 export class ScenarioRunner {
   constructor(private readonly deps: ScenarioRunnerDeps) {}
@@ -117,7 +126,10 @@ export class ScenarioRunner {
   async run(scenario: ScenarioDefinition): Promise<ScenarioResult> {
     const startedAt = this.deps.clock.now();
     const onFailure = scenario.onFailure ?? "stop";
-    const scenarioEnv = scenario.env ?? {};
+    const childEnv: Record<string, string> = {
+      ...(scenario.env ?? {}),
+      ...(this.deps.externalEnv ?? {}),
+    };
     const total = scenario.scripts.length;
 
     this.emit({
@@ -156,7 +168,7 @@ export class ScenarioRunner {
 
       try {
         const yaml = await this.deps.loadScript(scriptPath);
-        const script = parseScript(yaml, scenarioEnv);
+        const script = parseScript(yaml, childEnv);
         const runner = new ScriptRunner({
           orchestra: this.deps.orchestra,
           clock: this.deps.clock,
