@@ -172,6 +172,19 @@ const NORMALIZERS: Record<string, StepNormalizer> = {
     return step as ScriptStep;
   },
 
+  assert: (value): ScriptStep => {
+    if (typeof value !== "object" || value === null) {
+      throw new ScriptParseError(
+        "assert: expected an object with `expr`",
+      );
+    }
+    const obj = value as Record<string, unknown>;
+    return {
+      command: "assert",
+      expr: String(obj.expr ?? ""),
+    };
+  },
+
   handle: (value): ScriptStep => {
     const arr = value as Array<Record<string, unknown>>;
     const branches: Array<{

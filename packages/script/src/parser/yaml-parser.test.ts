@@ -214,6 +214,24 @@ appId: com.test
     );
   });
 
+  it("handles assert command with an object expr", () => {
+    const yaml = `
+appId: com.test
+---
+- assert: { expr: "a == 1" }
+`;
+    const script = parseScript(yaml);
+    const step = script.steps[0] as { command: "assert"; expr: string };
+    assert.equal(step.expr, "a == 1");
+  });
+
+  it("rejects an empty assert expr at the schema level", () => {
+    assert.throws(
+      () => validateStep({ command: "assert", expr: "" }),
+      ScriptParseError,
+    );
+  });
+
   it("throws on empty script", () => {
     assert.throws(() => parseScript(""), ScriptParseError);
   });

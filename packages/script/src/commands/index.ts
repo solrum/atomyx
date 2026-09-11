@@ -14,6 +14,7 @@ import { captureCommand } from "./capture.command.js";
 import { assertApiCommand } from "./assert-api.command.js";
 import { extractCommand } from "./extract.command.js";
 import { readCommand } from "./read.command.js";
+import { assertCommand } from "./assert.command.js";
 import { handleCommand } from "./handle.command.js";
 import { branchCommand } from "./branch.command.js";
 import { runFlowCommand } from "./run-flow.command.js";
@@ -44,6 +45,7 @@ export const DEFAULT_COMMANDS: readonly AnyCommandDefinition[] = [
   assertApiCommand as AnyCommandDefinition,
   extractCommand as AnyCommandDefinition,
   readCommand as AnyCommandDefinition,
+  assertCommand as AnyCommandDefinition,
   handleCommand as AnyCommandDefinition,
   branchCommand as AnyCommandDefinition,
   runFlowCommand as AnyCommandDefinition,
@@ -66,6 +68,7 @@ export {
   assertApiCommand,
   extractCommand,
   readCommand,
+  assertCommand,
   handleCommand,
   branchCommand,
   runFlowCommand,

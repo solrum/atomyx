@@ -680,6 +680,107 @@ describe("read", () => {
 });
 
 // ===================================================================
+// assert (boolean expression over runtime variables)
+// ===================================================================
+
+describe("assert", () => {
+  it("passes when the expression is true", async () => {
+    const { runner } = buildRunner();
+    const result = await runner.run(script([
+      { command: "seedVariable", name: "a", value: 5 },
+      { command: "assert", expr: "a == 5" },
+    ]));
+    assert.equal(result.ok, true);
+    assert.match(result.steps[1]!.detail!, /Assertion passed/);
+  });
+
+  it("fails (ok false) when the expression is false, and the detail includes the expression text", async () => {
+    const { runner } = buildRunner();
+    const result = await runner.run(script([
+      { command: "seedVariable", name: "a", value: 5 },
+      { command: "assert", expr: "a == 6" },
+    ]));
+    assert.equal(result.ok, false);
+    assert.match(result.steps[1]!.detail!, /a == 6/);
+  });
+
+  it("fails when the expression evaluates to a non-boolean", async () => {
+    const { runner } = buildRunner();
+    const result = await runner.run(script([
+      { command: "assert", expr: "1 + 1" },
+    ]));
+    assert.equal(result.ok, false);
+    assert.match(result.steps[0]!.detail!, /must evaluate to a boolean/);
+  });
+
+  it("fails with the engine's message when a variable is undefined", async () => {
+    const { runner } = buildRunner();
+    const result = await runner.run(script([
+      { command: "assert", expr: "neverSeeded == 1" },
+    ]));
+    assert.equal(result.ok, false);
+    assert.match(result.steps[0]!.detail!, /neverSeeded/);
+    assert.match(result.steps[0]!.detail!, /not defined/);
+  });
+
+  it("fails on a malformed expression instead of throwing", async () => {
+    const { runner } = buildRunner();
+    const result = await runner.run(script([
+      { command: "assert", expr: "a ==" },
+    ]));
+    assert.equal(result.ok, false);
+    assert.match(result.steps[0]!.detail!, /Cannot evaluate assertion/);
+  });
+
+  it("a bare-name expression survives the parse path untouched", async () => {
+    // resolveVariables only substitutes the ${name} interpolation
+    // form, so a bare identifier like "a" in an expression must
+    // reach the command unchanged and resolve against ctx.variables.
+    const { runner } = buildRunner();
+    const result = await runner.run(script([
+      { command: "seedVariable", name: "a", value: true },
+      { command: "assert", expr: "a" },
+    ]));
+    assert.equal(result.ok, true);
+  });
+
+  describe("read-then-assert delta pipeline", () => {
+    function qtyTree(before: string, after: string) {
+      return node({
+        id: "root",
+        bounds: "0,0,430,932",
+        role: "container",
+        children: [
+          node({ id: "qty_before", value: before, role: "text-field", bounds: "50,100,380,150" }),
+          node({ id: "qty_after", value: after, role: "text-field", bounds: "50,200,380,250" }),
+        ],
+      });
+    }
+
+    it("passes when qtyAfter is exactly 5 more than qtyBefore (10 to 15)", async () => {
+      const { runner } = buildRunner(qtyTree("10", "15"));
+      const result = await runner.run(script([
+        { command: "read", selector: { id: "qty_before" }, as: "qtyBefore" },
+        { command: "read", selector: { id: "qty_after" }, as: "qtyAfter" },
+        { command: "assert", expr: "number(qtyAfter) == number(qtyBefore) + 5" },
+      ]));
+      assert.equal(result.ok, true);
+    });
+
+    it("fails when the delta between qtyBefore and qtyAfter is wrong", async () => {
+      const { runner } = buildRunner(qtyTree("10", "14"));
+      const result = await runner.run(script([
+        { command: "read", selector: { id: "qty_before" }, as: "qtyBefore" },
+        { command: "read", selector: { id: "qty_after" }, as: "qtyAfter" },
+        { command: "assert", expr: "number(qtyAfter) == number(qtyBefore) + 5" },
+      ]));
+      assert.equal(result.ok, false);
+      assert.match(result.steps[2]!.detail!, /number\(qtyAfter\) == number\(qtyBefore\) \+ 5/);
+    });
+  });
+});
+
+// ===================================================================
 // handle (UI branching)
 // ===================================================================
 

@@ -486,6 +486,34 @@ const ReadSchema = z
       "```",
   );
 
+const AssertSchema = z
+  .object({
+    command: z.literal("assert"),
+    expr: z
+      .string()
+      .min(1)
+      .describe(
+        "Boolean expression evaluated against the script's runtime " +
+          "variables. Reference a variable by its bare name, for " +
+          "example `qty == 5` or `number(qtyAfter) == number(qtyBefore) + 5`, " +
+          "not the `${qty}` interpolation form, because the expression " +
+          "engine resolves each name against the variable map itself " +
+          "at evaluation time. The step fails when the expression " +
+          "evaluates to `false` or to anything other than a boolean.",
+      ),
+  })
+  .strict()
+  .describe(
+    "Assert a boolean expression over runtime variables. Fails the " +
+      "step when the expression evaluates to `false`, to a non-" +
+      "boolean, or when it cannot be evaluated (an undefined variable " +
+      "or a malformed expression).\n\n" +
+      "```yaml\n" +
+      "- assert: { expr: \"qty == 5\" }\n" +
+      "- assert: { expr: \"number(qtyAfter) == number(qtyBefore) + 5\" }\n" +
+      "```",
+  );
+
 const HandleConditionSchema = z
   .object({
     visible: z
@@ -1024,6 +1052,7 @@ export const ScriptStepSchema: z.ZodType<ScriptStep> = z.lazy(() =>
       AssertApiSchema,
       ExtractSchema,
       ReadSchema,
+      AssertSchema,
       HandleSchema,
       BranchSchema,
       RunFlowSchema,
@@ -1208,6 +1237,7 @@ export type CaptureStep = z.infer<typeof CaptureSchema>;
 export type AssertApiStep = z.infer<typeof AssertApiSchema>;
 export type ExtractStep = z.infer<typeof ExtractSchema>;
 export type ReadStep = z.infer<typeof ReadSchema>;
+export type AssertStep = z.infer<typeof AssertSchema>;
 export type RunFlowStep = z.infer<typeof RunFlowSchema>;
 
 export type HandleCondition = z.infer<typeof HandleConditionSchema>;
@@ -1274,6 +1304,7 @@ export type ScriptStep =
   | AssertApiStep
   | ExtractStep
   | ReadStep
+  | AssertStep
   | HandleStep
   | BranchStep
   | RunFlowStep
