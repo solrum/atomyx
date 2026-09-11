@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import type { AddressInfo } from "node:net";
-import { IosDriver } from "./ios.driver.js";
+import { IosDriver, isAppNotInstalledError } from "./ios.driver.js";
 
 /**
  * IosDriver tests run against a fake TCP server that speaks the
@@ -487,5 +487,46 @@ describe("IosDriver.hideKeyboard", () => {
     } finally {
       await close();
     }
+  });
+});
+
+describe("isAppNotInstalledError", () => {
+  it("matches simctl/devicectl phrasing for a missing bundle id", () => {
+    assert.equal(
+      isAppNotInstalledError(new Error("Failed to find bundle identifier 'com.x'")),
+      true,
+    );
+    assert.equal(isAppNotInstalledError(new Error("No such file or directory")), true);
+    assert.equal(isAppNotInstalledError(new Error("App is not installed")), true);
+    assert.equal(
+      isAppNotInstalledError(new Error("no matching application bundle found")),
+      true,
+    );
+  });
+
+  it("checks the stderr field, not only the message", () => {
+    const err = Object.assign(new Error("Command failed with exit code 3"), {
+      stderr: "Failed to find bundle identifier 'com.x' in installed applications",
+    });
+    assert.equal(isAppNotInstalledError(err), true);
+  });
+
+  it("does not match unrelated command failures", () => {
+    assert.equal(isAppNotInstalledError(new Error("xcrun: command not found")), false);
+    assert.equal(
+      isAppNotInstalledError(new Error("Unable to boot device in current state: Shutdown")),
+      false,
+    );
+    assert.equal(isAppNotInstalledError(new Error("connect ECONNREFUSED")), false);
+  });
+
+  it("does not match an AbortError", () => {
+    const abort = new DOMException("aborted", "AbortError");
+    assert.equal(isAppNotInstalledError(abort), false);
+  });
+
+  it("coerces non-Error values without throwing", () => {
+    assert.equal(isAppNotInstalledError("plain string failure"), false);
+    assert.equal(isAppNotInstalledError(undefined), false);
   });
 });

@@ -33,6 +33,45 @@ const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 /**
+ * Substrings simctl and devicectl are known to include when a
+ * command fails because the given bundle id has no matching
+ * installed app, as opposed to a transport, daemon, or device
+ * failure. Used to decide whether an app-lifecycle command failure
+ * means "confirmed not installed" (safe to read as `false` or to
+ * treat as a no-op precondition) or a genuine error that callers
+ * must see.
+ */
+const APP_NOT_INSTALLED_PATTERNS = [
+  /failed to find/i,
+  /no such file or directory/i,
+  /does not contain/i,
+  /is not installed/i,
+  /no matching application/i,
+];
+
+/**
+ * True when `err` looks like a simctl or devicectl failure caused by
+ * the bundle id not being installed, based on the message text those
+ * tools are known to emit for that case. Any other failure (missing
+ * `xcrun`, a daemon that is not reachable, a disconnected device)
+ * does not match and must be treated as a genuine error by the
+ * caller.
+ */
+export function isAppNotInstalledError(err: unknown): boolean {
+  let text = String(err);
+  if (err instanceof Error) {
+    const stderr = (err as unknown as { stderr?: unknown }).stderr;
+    text = `${err.message} ${typeof stderr === "string" ? stderr : ""}`;
+  }
+  return APP_NOT_INSTALLED_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+/** True when `err` is the standard AbortError raised for an aborted `CallOptions.signal`. */
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+/**
  * Atomyx iOS Driver — implements the `Driver` port from
  * `@atomyx/core` over the Swift XCUITest runner's TCP+JSON
  * protocol.
@@ -566,29 +605,42 @@ export class IosDriver implements Driver {
 
   private async listAppsDevice(): Promise<readonly InstalledApp[]> {
     try {
-      const { stdout } = await execAsync(
-        `xcrun devicectl device info apps --device '${this.opts.udid}' --json-output -`,
-      );
-      const parsed = JSON.parse(stdout) as {
-        result?: {
-          apps?: Array<{
-            bundleIdentifier?: string;
-            name?: string;
-          }>;
-        };
-      };
-      return (parsed.result?.apps ?? [])
-        .filter(
-          (a): a is { bundleIdentifier: string; name?: string } =>
-            typeof a.bundleIdentifier === "string",
-        )
-        .map((a) => ({
-          bundleId: a.bundleIdentifier,
-          displayName: a.name ?? a.bundleIdentifier,
-        }));
+      return await this.fetchDeviceApps();
     } catch {
       return [];
     }
+  }
+
+  /**
+   * Runs `devicectl device info apps` and parses its app list.
+   * Unlike `listAppsDevice`, this lets a command failure propagate
+   * so callers that need to distinguish "confirmed empty result"
+   * from "the query itself failed" (see `isAppInstalledDevice`) can
+   * do so.
+   */
+  private async fetchDeviceApps(opts?: CallOptions): Promise<readonly InstalledApp[]> {
+    const { stdout } = await execFileAsync(
+      "xcrun",
+      ["devicectl", "device", "info", "apps", "--device", this.opts.udid, "--json-output", "-"],
+      { signal: opts?.signal },
+    );
+    const parsed = JSON.parse(stdout) as {
+      result?: {
+        apps?: Array<{
+          bundleIdentifier?: string;
+          name?: string;
+        }>;
+      };
+    };
+    return (parsed.result?.apps ?? [])
+      .filter(
+        (a): a is { bundleIdentifier: string; name?: string } =>
+          typeof a.bundleIdentifier === "string",
+      )
+      .map((a) => ({
+        bundleId: a.bundleIdentifier,
+        displayName: a.name ?? a.bundleIdentifier,
+      }));
   }
 
   // ── App lifecycle: install / uninstall / clear data ─────────
@@ -633,9 +685,11 @@ export class IosDriver implements Driver {
    * The only path to a clean state is uninstall then reinstall from
    * the artifact, so `opts.source` is required. This throws a clear
    * error when it is absent, instead of silently no-op-ing. The
-   * uninstall step's failure is swallowed, because a device that
-   * never had the app installed is already in the target "no app
-   * data" state, and the following install still needs to run.
+   * uninstall step tolerates only a confirmed "not installed"
+   * failure, because a device that never had the app installed is
+   * already in the target "no app data" state and the following
+   * install still needs to run; any other uninstall failure,
+   * including an aborted signal, is rethrown instead of masked.
    */
   async clearAppData(appId: string, opts?: ClearAppDataOptions): Promise<void> {
     if (!opts?.source) {
@@ -645,14 +699,67 @@ export class IosDriver implements Driver {
           `app artifact. Pass opts.source with the installable artifact path.`,
       );
     }
-    await this.uninstallApp(appId, opts).catch(() => {
-      // Not installed yet, so there is nothing to clear. Fall through to install.
-    });
+    try {
+      await this.uninstallApp(appId, opts);
+    } catch (err) {
+      if (isAbortError(err) || !isAppNotInstalledError(err)) {
+        throw err;
+      }
+      // App was never installed, so it is already in the target "no data" state. Fall through to install.
+    }
     await this.installApp(opts.source, opts);
   }
 
   async isAppInstalled(appId: string, opts?: CallOptions): Promise<boolean> {
-    const apps = await this.listApps(opts);
+    if (this.opts.kind === "simulator") {
+      return this.isAppInstalledSimulator(appId, opts);
+    }
+    return this.isAppInstalledDevice(appId, opts);
+  }
+
+  /**
+   * Queries the app's container path directly with `simctl
+   * get_app_container` instead of delegating to `listApps`, so a
+   * transient simctl failure (CoreSimulatorService down, simulator
+   * not booted) surfaces as a thrown error instead of a false "not
+   * installed" result. Returns `false` only when the failure
+   * matches simctl's known "no such bundle" phrasing; anything else,
+   * including an aborted signal, is rethrown.
+   */
+  private async isAppInstalledSimulator(
+    appId: string,
+    opts?: CallOptions,
+  ): Promise<boolean> {
+    try {
+      await execFileAsync(
+        "xcrun",
+        ["simctl", "get_app_container", this.opts.udid, appId, "app"],
+        { signal: opts?.signal },
+      );
+      return true;
+    } catch (err) {
+      if (isAbortError(err)) {
+        throw err;
+      }
+      if (isAppNotInstalledError(err)) {
+        return false;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * devicectl has no per-bundle lookup, so this reuses the full app
+   * listing query. Unlike `listApps`, a command failure here
+   * propagates instead of being read as "not installed", so a
+   * disconnected device surfaces as an error rather than a false
+   * negative.
+   */
+  private async isAppInstalledDevice(
+    appId: string,
+    opts?: CallOptions,
+  ): Promise<boolean> {
+    const apps = await this.fetchDeviceApps(opts);
     return apps.some((a) => a.bundleId === appId);
   }
 
