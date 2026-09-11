@@ -1,5 +1,6 @@
 import type {
   CallOptions,
+  ClearAppDataOptions,
   Driver,
   Gesture,
   KeyCode,
@@ -444,6 +445,33 @@ export class Orchestra {
     opts?: CallOptions,
   ): Promise<import("../driver/driver.port.js").ForegroundInfo> {
     return this.driver.currentForeground(opts);
+  }
+
+  /** Install the app artifact at `source` onto the current device. */
+  async installApp(source: string, opts?: CallOptions): Promise<void> {
+    await this.driver.installApp(source, opts);
+  }
+
+  /** Uninstall `appId` from the current device. */
+  async uninstallApp(appId: string, opts?: CallOptions): Promise<void> {
+    await this.driver.uninstallApp(appId, opts);
+  }
+
+  /**
+   * Reset `appId` to a clean data state. See the platform notes on
+   * `Driver.clearAppData`:
+   *
+   *   - Android clears in place and ignores `opts.source`.
+   *   - iOS uninstalls then reinstalls from `opts.source`, and
+   *     throws when it is absent.
+   */
+  async clearAppData(appId: string, opts?: ClearAppDataOptions): Promise<void> {
+    await this.driver.clearAppData(appId, opts);
+  }
+
+  /** True when `appId` is currently installed on the device. */
+  async isAppInstalled(appId: string, opts?: CallOptions): Promise<boolean> {
+    return this.driver.isAppInstalled(appId, opts);
   }
 
   /** Device info (platform, version, model, udid, kind). */

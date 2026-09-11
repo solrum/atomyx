@@ -130,6 +130,41 @@ export interface Driver {
 
   listApps(opts?: CallOptions): Promise<readonly InstalledApp[]>;
 
+  /**
+   * Install the app artifact at `source` (a local file path, for
+   * example an APK on Android or a `.app` or `.ipa` on iOS) onto
+   * the current device. `source` MUST be a path reachable from the
+   * host running this driver, not a device-side path.
+   */
+  installApp(source: string, opts?: CallOptions): Promise<void>;
+
+  /**
+   * Uninstall `appId` from the current device. Whether uninstalling
+   * an app that is not installed throws or succeeds silently is
+   * platform-specific. Callers that need to know first should check
+   * `isAppInstalled`.
+   */
+  uninstallApp(appId: string, opts?: CallOptions): Promise<void>;
+
+  /**
+   * Reset `appId` to a clean data state.
+   *
+   * Platform notes (expand this list when adding support):
+   *
+   *   - Android: clears data in place via the platform's native
+   *     clear primitive. The app stays installed. `opts.source` is
+   *     ignored.
+   *   - iOS: has no direct data-clear primitive reachable from the
+   *     host. The driver uninstalls the app, then reinstalls it from
+   *     `opts.source`. Throws when `opts.source` is absent, because
+   *     there is no way to reach a clean state on iOS without the
+   *     artifact to reinstall from.
+   */
+  clearAppData(appId: string, opts?: ClearAppDataOptions): Promise<void>;
+
+  /** True when `appId` is currently installed on the device. */
+  isAppInstalled(appId: string, opts?: CallOptions): Promise<boolean>;
+
   // ── Media & device info ─────────────────────────────────────
 
   /** PNG-encoded screenshot of the current screen. */
@@ -158,6 +193,16 @@ export interface Driver {
  */
 export interface CallOptions {
   readonly signal?: AbortSignal;
+}
+
+/**
+ * Options for `Driver.clearAppData`. Extends `CallOptions` with the
+ * `source` artifact path a platform needs when it has no direct
+ * clear primitive and must reinstall to reach a clean state (see
+ * the platform notes on `clearAppData` itself).
+ */
+export interface ClearAppDataOptions extends CallOptions {
+  readonly source?: string;
 }
 
 /**

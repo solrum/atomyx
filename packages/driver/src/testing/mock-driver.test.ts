@@ -135,3 +135,52 @@ describe("MockDriver: launch modes", () => {
     assert.equal(driver.runningApp, "com.example.app");
   });
 });
+
+describe("MockDriver: app lifecycle", () => {
+  it("installApp adds the given identifier to installedApps", async () => {
+    const driver = new MockDriver();
+
+    await driver.installApp("/path/to/app.apk");
+
+    assert.ok(driver.installedApps.has("/path/to/app.apk"));
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["installApp"],
+    );
+  });
+
+  it("uninstallApp removes the given app id from installedApps", async () => {
+    const driver = new MockDriver();
+    driver.installedApps.add("com.example.app");
+
+    await driver.uninstallApp("com.example.app");
+
+    assert.equal(driver.installedApps.has("com.example.app"), false);
+    assert.deepEqual(
+      driver.calls.map((c) => c.method),
+      ["uninstallApp"],
+    );
+  });
+
+  it("isAppInstalled reflects installedApps membership", async () => {
+    const driver = new MockDriver();
+
+    assert.equal(await driver.isAppInstalled("com.example.app"), false);
+
+    driver.installedApps.add("com.example.app");
+    assert.equal(await driver.isAppInstalled("com.example.app"), true);
+  });
+
+  it("clearAppData records the app id and source in call order", async () => {
+    const driver = new MockDriver();
+
+    await driver.clearAppData("com.example.app", { source: "/path/to/app.apk" });
+    await driver.clearAppData("com.example.other");
+
+    assert.deepEqual(driver.clearedApps, ["com.example.app", "com.example.other"]);
+    assert.deepEqual(
+      driver.calls.map((c) => c.args),
+      [["com.example.app", "/path/to/app.apk"], ["com.example.other", undefined]],
+    );
+  });
+});

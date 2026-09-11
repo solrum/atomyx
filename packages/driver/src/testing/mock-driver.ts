@@ -1,6 +1,7 @@
 import type {
   CallOptions,
   Capabilities,
+  ClearAppDataOptions,
   DeviceInfo,
   Driver,
   ForegroundInfo,
@@ -119,6 +120,24 @@ export class MockDriver implements Driver {
 
   /** Invoked AFTER each swipe — tests use to advance state. */
   public onSwipe: ((from: Point, to: Point) => void) | null = null;
+
+  /**
+   * App ids the mock currently considers installed:
+   *
+   *   - `installApp` adds whatever string it was called with.
+   *   - `uninstallApp` removes it.
+   *   - `isAppInstalled` checks membership.
+   *
+   * The mock does not parse artifacts, so `installApp(source)` and
+   * `uninstallApp(appId)` and `isAppInstalled(appId)` share this one
+   * namespace. A test that cares about the distinction between a
+   * source path and an app id passes the same string to both, or
+   * seeds this set directly.
+   */
+  public installedApps = new Set<string>();
+
+  /** App ids passed to `clearAppData`, in call order. */
+  public clearedApps: string[] = [];
 
   // ── Test setup helpers ─────────────────────────────────────
 
@@ -283,6 +302,30 @@ export class MockDriver implements Driver {
   async listApps(opts?: CallOptions): Promise<readonly InstalledApp[]> {
     checkAborted(opts);
     return [];
+  }
+
+  async installApp(source: string, opts?: CallOptions): Promise<void> {
+    checkAborted(opts);
+    this.calls.push({ method: "installApp", args: [source] });
+    this.installedApps.add(source);
+  }
+
+  async uninstallApp(appId: string, opts?: CallOptions): Promise<void> {
+    checkAborted(opts);
+    this.calls.push({ method: "uninstallApp", args: [appId] });
+    this.installedApps.delete(appId);
+  }
+
+  async clearAppData(appId: string, opts?: ClearAppDataOptions): Promise<void> {
+    checkAborted(opts);
+    this.calls.push({ method: "clearAppData", args: [appId, opts?.source] });
+    this.clearedApps.push(appId);
+  }
+
+  async isAppInstalled(appId: string, opts?: CallOptions): Promise<boolean> {
+    checkAborted(opts);
+    this.calls.push({ method: "isAppInstalled", args: [appId] });
+    return this.installedApps.has(appId);
   }
 
   async screenshot(opts?: CallOptions): Promise<Uint8Array> {
