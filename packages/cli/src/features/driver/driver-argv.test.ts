@@ -34,10 +34,10 @@ describe("parseArgv — commands", () => {
     assert.throws(() => parseArgv(["nonsense"]), ArgvError);
   });
 
-  it("unknown command error points at atomyx mcp for MCP use case", () => {
+  it("unknown command error points at atomyx-mcp for MCP use case", () => {
     assert.throws(
       () => parseArgv(["mcp", "--platform", "android"]),
-      /atomyx mcp/,
+      /atomyx-mcp/,
     );
   });
 
@@ -241,6 +241,44 @@ describe("parseArgv — suite command", () => {
 
   it("suite rejects --platform, which is not part of the suite surface", () => {
     assert.throws(() => parseArgv(["suite", "--platform", "ios"]), ArgvError);
+  });
+});
+
+describe("parseArgv — per-command --help", () => {
+  it("run --help sets help:true instead of throwing", () => {
+    const result = parseArgv(["run", "--help"]);
+    assert.equal(result.command, "run");
+    assert.equal(result.help, true);
+  });
+
+  it("run -h sets help:true instead of throwing", () => {
+    const result = parseArgv(["run", "-h"]);
+    assert.equal(result.command, "run");
+    assert.equal(result.help, true);
+  });
+
+  it("suite --help sets help:true instead of throwing", () => {
+    const result = parseArgv(["suite", "--help"]);
+    assert.equal(result.command, "suite");
+    assert.equal(result.help, true);
+  });
+
+  it("suite <name> --help sets help:true alongside the positional", () => {
+    const result = parseArgv(["suite", "smoke", "--help"]);
+    assert.equal(result.command, "suite");
+    assert.equal(result.positional, "smoke");
+    assert.equal(result.help, true);
+  });
+
+  it("list-devices --help sets help:true instead of throwing", () => {
+    const result = parseArgv(["list-devices", "--help"]);
+    assert.equal(result.command, "list-devices");
+    assert.equal(result.help, true);
+  });
+
+  it("run without --help leaves help:false", () => {
+    const result = parseArgv(["run", "--file", "x.yml"]);
+    assert.equal(result.help, false);
   });
 });
 

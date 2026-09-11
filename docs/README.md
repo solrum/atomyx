@@ -23,9 +23,14 @@ agents working ON Atomyx find the deeper context in `.claude/`.
 - **CI Pipeline Engineer** — wiring Atomyx into headless test
   runs and result reporting.
 
+## Available now
+
+- [`cli.md`](./cli.md): reference for every `atomyx` CLI command
+  and its flags.
+
 ## Planned content
 
-When real user documentation lands, it slots in here:
+The rest of this directory's content is not written yet:
 
 - `getting-started.md` — install, first run, hello-world MCP
   session
@@ -35,7 +40,7 @@ When real user documentation lands, it slots in here:
   Continue, or other MCP clients
 - `tools/` — user-facing reference for each MCP tool (the
   agent's view, not the implementer's)
-- `selectors.md` — selector patterns + priority broadening
+- `selectors.md` — selector patterns and priority broadening
   from a user perspective
 - `device-setup/`
   - `android.md` — installing the Atomyx Android APK,
@@ -45,9 +50,7 @@ When real user documentation lands, it slots in here:
 - `recipes/` — common test patterns (login flow, payment,
   scroll-to-element, etc.)
 - `troubleshooting.md` — common errors with fixes
-- `cli.md` — `atomyx driver` command reference
 
-Currently empty pending real content. See
-[architecture.md](../.claude/docs/architecture.md) for the high-level
-contract and [`.claude/docs/`](../.claude/docs/) for the
-contributor view.
+See [architecture.md](../.claude/docs/architecture.md) for the
+high-level contract and [`.claude/docs/`](../.claude/docs/) for
+the contributor view.

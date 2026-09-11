@@ -10,6 +10,8 @@ export interface ParsedArgv {
   readonly flags: Readonly<Record<string, string | boolean | string[]>>;
   /** The leading positional argument, for commands that accept one (currently `suite`). */
   readonly positional?: string;
+  /** True when `--help` or `-h` was passed after the command name. */
+  readonly help: boolean;
 }
 
 const VALID_COMMANDS = new Set(["list-devices", "run", "suite", "version", "help"]);
@@ -29,7 +31,11 @@ const COMMANDS_WITH_POSITIONAL = new Set(["suite"]);
 type FlagKind = "boolean" | "value" | "repeatable";
 
 const COMMAND_FLAGS: Record<string, Record<string, FlagKind>> = {
-  "list-devices": { "--json": "boolean" },
+  "list-devices": {
+    "--json": "boolean",
+    "--help": "boolean",
+    "-h": "boolean",
+  },
   run: {
     "--file": "value",
     "--platform": "value",
@@ -42,6 +48,8 @@ const COMMAND_FLAGS: Record<string, Record<string, FlagKind>> = {
     "--env": "value",
     "--preconditions": "value",
     "--skip-preconditions": "boolean",
+    "--help": "boolean",
+    "-h": "boolean",
   },
   suite: {
     "--tag": "repeatable",
@@ -52,26 +60,27 @@ const COMMAND_FLAGS: Record<string, Record<string, FlagKind>> = {
     "--var-file": "value",
     "--preconditions": "value",
     "--skip-preconditions": "boolean",
+    "--help": "boolean",
+    "-h": "boolean",
   },
 };
 
 export function parseArgv(args: readonly string[]): ParsedArgv {
   if (args.length === 0) {
-    return { command: "help", flags: {} };
+    return { command: "help", flags: {}, help: true };
   }
 
   const first = args[0]!;
   if (first === "--help" || first === "-h") {
-    return { command: "help", flags: {} };
+    return { command: "help", flags: {}, help: true };
   }
   if (first === "--version" || first === "-v") {
-    return { command: "version", flags: {} };
+    return { command: "version", flags: {}, help: false };
   }
   if (!VALID_COMMANDS.has(first)) {
     throw new ArgvError(
       `Unknown command "${first}". Valid commands: ${[...VALID_COMMANDS].join(", ")}. ` +
-        `For the MCP server, run \`atomyx mcp\` — see ` +
-        `@atomyx/mcp package.`,
+        `The MCP server is a separate command named atomyx-mcp.`,
     );
   }
 
@@ -126,7 +135,8 @@ export function parseArgv(args: readonly string[]): ParsedArgv {
     }
   }
 
-  return { command, flags, positional };
+  const help = !!(flags["--help"] || flags["-h"]);
+  return { command, flags, positional, help };
 }
 
 function setFlag(
@@ -147,97 +157,3 @@ function setFlag(
   }
 }
 
-export function printHelp(
-  write: (s: string) => void = (s) => process.stderr.write(s),
-): void {
-  write(`atomyx driver — device-interaction subcommands
-
-USAGE
-  atomyx driver <command> [flags]
-
-COMMANDS
-  list-devices [--json]    Enumerate connected devices.
-  run [flags]              Run a YML test script.
-  suite [name] [flags]     Run a named suite from the project config, or an
-                           ad-hoc suite selected by --tag or --glob.
-  version                  Print version and exit.
-  help                     Print this usage and exit.
-
-RUN FLAGS
-  --file <path>            Path to the YML test script (required).
-  --platform <ios|android> Target platform.
-  --device <id>            Device identifier as reported by list-devices.
-  --proxy <type:path>      Network capture (e.g. "file:/tmp/capture.jsonl").
-                           Defaults to the selected config environment's
-                           proxy, when one is configured.
-  --config <path>          Path to an Atomyx project config file. When
-                           omitted, the CLI looks for atomyx.config.yaml
-                           or atomyx.config.yml starting at the current
-                           directory and walking up.
-  --env <name>             Select a named environment from the project
-                           config. Not needed when the config declares
-                           exactly one environment, which is applied
-                           automatically. When the config declares zero
-                           or several environments, omitting --env runs
-                           with CLI flags alone.
-  --var <KEY=VALUE>        Inject a variable, available to the script as
-                           \${KEY}. Repeatable. Overrides the same key
-                           from --var-file, from the selected config
-                           environment's variables, and from the
-                           script's own env.
-  --var-file <path>        JSON file of flat key-value string variables,
-                           merged in before --var is applied.
-  --preconditions <skip|force>
-                           Override every precondition's own policy for
-                           this run. "skip" does nothing for every
-                           precondition, and "force" runs every
-                           precondition's setup unconditionally. Takes
-                           precedence over the scenario's and the
-                           project config's preconditions field.
-  --skip-preconditions     Shorthand for --preconditions skip.
-  --json                   Output results as JSON.
-
-SUITE FLAGS
-  atomyx driver suite [name] [flags]
-
-  A suite name selects config.suites.<name> from the project config.
-  Omit the name and pass --tag or --glob instead to select an ad-hoc suite.
-  A name and --tag or --glob cannot be combined.
-
-  --tag <name>             Select flows carrying this tag. Repeatable; a
-                           flow matches when it carries at least one of the
-                           given tags.
-  --glob <pattern>         Select flows whose path matches this glob,
-                           resolved against each testRoots directory in the
-                           project config, or against the current directory
-                           when testRoots is not set. Repeatable; a flow
-                           matches when it matches at least one glob.
-  --config <path>          Path to an Atomyx project config file. Same
-                           discovery rule as the run command.
-  --env <name>             Select a named environment from the project
-                           config. Same selection rule as the run command.
-  --var <KEY=VALUE>        Inject a variable, available to every flow in
-                           the suite. Repeatable. Same precedence rule as
-                           the run command.
-  --var-file <path>        JSON file of flat key-value string variables,
-                           merged in before --var is applied.
-  --preconditions <skip|force>
-                           Override every precondition's own policy for
-                           every flow in the suite.
-  --skip-preconditions     Shorthand for --preconditions skip.
-
-  Selecting by tag alone requires testRoots in the project config, or a
-  --glob to narrow the search, because a tag-only selector has no other
-  way to bound which directory to scan.
-
-  Exit codes: 0 when every flow passed, 1 when the suite ran and at least
-  one flow failed, 2 when the selector matched no flows or the command was
-  misused (same code as every other usage or config error).
-
-MCP STDIO SERVER
-  The MCP server ships as a separate binary — run \`atomyx mcp\`.
-
-SEE ALSO
-  https://atomyx.dev — documentation
-`);
-}
