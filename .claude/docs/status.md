@@ -14,10 +14,13 @@ branch, how many tests, what's out of scope for now?"
 ## Current version
 
 - **Released**: `v0.1.0` on `main`.
-- **Active branch**: `feature/v0.1.0-foundation-1` (HEAD `c2860e9`).
-  Carries the Studio foundation, `@atomyx/skills` distribution
-  package, CLI `init` / `update-skills` subcommands, and MCP
-  instructions hook.
+- **Active branch**: `develop` (HEAD `cdf81ad`), 43 commits ahead of
+  `origin/develop` and not yet pushed. Carries the v1.0 run-pipeline
+  work: the project config manifest and CLI config loader, launch
+  modes, app lifecycle (install, uninstall, clear data), guard-based
+  preconditions, suite selection, the per-run report bundle, and the
+  value-capture script commands (typed variables, the expression
+  engine, `read`, and `assertExpr`).
 - **Next milestone**: `v1.0.0` (sidecar-backed run pipeline, tool
   surface, script engine major release).
 
@@ -25,21 +28,25 @@ branch, how many tests, what's out of scope for now?"
 
 | Package | Tests |
 |---|---|
-| `@atomyx/shared` | 22 |
+| `@atomyx/shared` | 57 |
 | `@atomyx/core` | 25 |
-| `@atomyx/driver` | 141 |
+| `@atomyx/driver` | 173 |
 | `@atomyx/driver-wire` | 17 |
-| `@atomyx/android-driver` | 51 |
-| `@atomyx/ios-driver` | 47 |
-| `@atomyx/mcp` | 90 |
-| `@atomyx/script` | 123 |
-| `@atomyx/cli` | 37 |
-| `@atomyx/skills` | 6 |
-| `@atomyx/studio` | 54 |
-| **Total** | **613** (0 failures) |
+| `@atomyx/android-driver` | 71 |
+| `@atomyx/ios-driver` | 82 |
+| `@atomyx/mcp` | not measured here |
+| `@atomyx/script` | 304 |
+| `@atomyx/cli` | 197 |
+| `@atomyx/skills` | 17 |
+| `@atomyx/studio` | 256 |
+| **Total** | **1199** across the measured packages (0 failures) |
 
-Recompute the totals when a PR adds or removes tests. Keep this table
-honest — a stale count is worse than no count.
+The `@atomyx/mcp` suite is excluded from the count because one of its
+tests loads the server entry point, which opens a stdio transport at
+module load and does not exit under a plain non-interactive run. Run
+it interactively to measure it. Recompute the totals when a PR adds or
+removes tests. Keep this table honest, because a stale count is worse
+than no count.
 
 ## Packages
 
@@ -82,8 +89,8 @@ Two subcommands live at `packages/cli/src/skills/`:
   against `currentVersion`; replaces in place when the versions
   differ.
 
-The module follows the same `execute.ts` dispatcher + per-command
-file shape as the `driver/` module in the CLI.
+The module follows the same dispatcher and per-command file shape
+used by the CLI's other feature modules under `packages/cli/src/features/`.
 
 ### `@atomyx/mcp` — instructions hook
 
