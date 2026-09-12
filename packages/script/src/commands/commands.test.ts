@@ -680,15 +680,15 @@ describe("read", () => {
 });
 
 // ===================================================================
-// assert (boolean expression over runtime variables)
+// assertExpr (boolean expression over runtime variables)
 // ===================================================================
 
-describe("assert", () => {
+describe("assertExpr", () => {
   it("passes when the expression is true", async () => {
     const { runner } = buildRunner();
     const result = await runner.run(script([
       { command: "seedVariable", name: "a", value: 5 },
-      { command: "assert", expr: "a == 5" },
+      { command: "assertExpr", expr: "a == 5" },
     ]));
     assert.equal(result.ok, true);
     assert.match(result.steps[1]!.detail!, /Assertion passed/);
@@ -698,7 +698,7 @@ describe("assert", () => {
     const { runner } = buildRunner();
     const result = await runner.run(script([
       { command: "seedVariable", name: "a", value: 5 },
-      { command: "assert", expr: "a == 6" },
+      { command: "assertExpr", expr: "a == 6" },
     ]));
     assert.equal(result.ok, false);
     assert.match(result.steps[1]!.detail!, /a == 6/);
@@ -707,7 +707,7 @@ describe("assert", () => {
   it("fails when the expression evaluates to a non-boolean", async () => {
     const { runner } = buildRunner();
     const result = await runner.run(script([
-      { command: "assert", expr: "1 + 1" },
+      { command: "assertExpr", expr: "1 + 1" },
     ]));
     assert.equal(result.ok, false);
     assert.match(result.steps[0]!.detail!, /must evaluate to a boolean/);
@@ -716,7 +716,7 @@ describe("assert", () => {
   it("fails with the engine's message when a variable is undefined", async () => {
     const { runner } = buildRunner();
     const result = await runner.run(script([
-      { command: "assert", expr: "neverSeeded == 1" },
+      { command: "assertExpr", expr: "neverSeeded == 1" },
     ]));
     assert.equal(result.ok, false);
     assert.match(result.steps[0]!.detail!, /neverSeeded/);
@@ -726,7 +726,7 @@ describe("assert", () => {
   it("fails on a malformed expression instead of throwing", async () => {
     const { runner } = buildRunner();
     const result = await runner.run(script([
-      { command: "assert", expr: "a ==" },
+      { command: "assertExpr", expr: "a ==" },
     ]));
     assert.equal(result.ok, false);
     assert.match(result.steps[0]!.detail!, /Cannot evaluate assertion/);
@@ -739,7 +739,7 @@ describe("assert", () => {
     const { runner } = buildRunner();
     const result = await runner.run(script([
       { command: "seedVariable", name: "a", value: true },
-      { command: "assert", expr: "a" },
+      { command: "assertExpr", expr: "a" },
     ]));
     assert.equal(result.ok, true);
   });
@@ -762,7 +762,7 @@ describe("assert", () => {
       const result = await runner.run(script([
         { command: "read", selector: { id: "qty_before" }, as: "qtyBefore" },
         { command: "read", selector: { id: "qty_after" }, as: "qtyAfter" },
-        { command: "assert", expr: "number(qtyAfter) == number(qtyBefore) + 5" },
+        { command: "assertExpr", expr: "number(qtyAfter) == number(qtyBefore) + 5" },
       ]));
       assert.equal(result.ok, true);
     });
@@ -772,7 +772,7 @@ describe("assert", () => {
       const result = await runner.run(script([
         { command: "read", selector: { id: "qty_before" }, as: "qtyBefore" },
         { command: "read", selector: { id: "qty_after" }, as: "qtyAfter" },
-        { command: "assert", expr: "number(qtyAfter) == number(qtyBefore) + 5" },
+        { command: "assertExpr", expr: "number(qtyAfter) == number(qtyBefore) + 5" },
       ]));
       assert.equal(result.ok, false);
       assert.match(result.steps[2]!.detail!, /number\(qtyAfter\) == number\(qtyBefore\) \+ 5/);

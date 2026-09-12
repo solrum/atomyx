@@ -329,9 +329,11 @@ const CaptureVarSchema = z
     "variable names must match /^[A-Za-z_][A-Za-z0-9_]*$/",
   )
   .describe(
-    "Variable name to bind the captured request to. Referenceable " +
-      "later via `${name}` and by `from:` in `assertApi`/`extract`/" +
-      "`branch`.",
+    "Variable name to bind the captured request to. Bound at run " +
+      "time, so reference it later by `from:` in `assertApi`, " +
+      "`extract`, or `branch`, or by bare name in an `assertExpr` " +
+      "expression. It reaches the `${name}` interpolation form only " +
+      "once passed into a nested flow's env.",
   );
 
 const CaptureSchema = z
@@ -466,8 +468,10 @@ const ReadSchema = z
       ),
     as: CaptureVarSchema.describe(
       "Variable name to bind the read value to, keeping its real " +
-        "type — a string for an attribute field, a boolean for a " +
-        "state field. Referenceable later via `${name}`.",
+        "type, a string for an attribute field, a boolean for a " +
+        "state field. Bound at run time. Reference it later by bare " +
+        "name in an assertExpr expression, or via ${name} once it " +
+        "is passed into a nested flow's env.",
     ),
   })
   .strict()
@@ -486,9 +490,9 @@ const ReadSchema = z
       "```",
   );
 
-const AssertSchema = z
+const AssertExprSchema = z
   .object({
-    command: z.literal("assert"),
+    command: z.literal("assertExpr"),
     expr: z
       .string()
       .min(1)
@@ -509,8 +513,8 @@ const AssertSchema = z
       "boolean, or when it cannot be evaluated (an undefined variable " +
       "or a malformed expression).\n\n" +
       "```yaml\n" +
-      "- assert: { expr: \"qty == 5\" }\n" +
-      "- assert: { expr: \"number(qtyAfter) == number(qtyBefore) + 5\" }\n" +
+      "- assertExpr: { expr: \"qty == 5\" }\n" +
+      "- assertExpr: { expr: \"number(qtyAfter) == number(qtyBefore) + 5\" }\n" +
       "```",
   );
 
@@ -1052,7 +1056,7 @@ export const ScriptStepSchema: z.ZodType<ScriptStep> = z.lazy(() =>
       AssertApiSchema,
       ExtractSchema,
       ReadSchema,
-      AssertSchema,
+      AssertExprSchema,
       HandleSchema,
       BranchSchema,
       RunFlowSchema,
@@ -1237,7 +1241,7 @@ export type CaptureStep = z.infer<typeof CaptureSchema>;
 export type AssertApiStep = z.infer<typeof AssertApiSchema>;
 export type ExtractStep = z.infer<typeof ExtractSchema>;
 export type ReadStep = z.infer<typeof ReadSchema>;
-export type AssertStep = z.infer<typeof AssertSchema>;
+export type AssertExprStep = z.infer<typeof AssertExprSchema>;
 export type RunFlowStep = z.infer<typeof RunFlowSchema>;
 
 export type HandleCondition = z.infer<typeof HandleConditionSchema>;
@@ -1304,7 +1308,7 @@ export type ScriptStep =
   | AssertApiStep
   | ExtractStep
   | ReadStep
-  | AssertStep
+  | AssertExprStep
   | HandleStep
   | BranchStep
   | RunFlowStep

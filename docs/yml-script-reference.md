@@ -111,7 +111,7 @@ Variables can also come from:
 - Parent script (when used as sub-flow)
 
 The `read` command binds typed variables (string or boolean) into this
-same set, and `assert` reads them by bare name in expressions. The
+same set, and `assertExpr` reads them by bare name in expressions. The
 `${name}` form above stays textual interpolation, applied once when
 the script is parsed.
 
@@ -119,7 +119,7 @@ the script is parsed.
 
 ## Expression Syntax
 
-The expression language used by `assert` evaluates a boolean
+The expression language used by `assertExpr` evaluates a boolean
 expression against the script's runtime variables.
 
 Values are string, number, or boolean. A variable keeps the type its
@@ -298,11 +298,12 @@ Attribute fields (`id`, `text`, `label`, `hint`, `value`, `role`,
 `class`, `package`, `bounds`) bind as strings. State fields
 (`clickable`, `enabled`, `focused`, `selected`, `checked`, `visible`)
 bind as booleans. `field` defaults to `value`. The command waits for
-the element the same way `assertVisible` does. An absent attribute or
+the element up to a fixed default timeout of 5000 ms, then fails the
+step if the element has not appeared by then. An absent attribute or
 an unreported state field fails the step. A present empty string
 binds an empty string.
 
-### assert
+### assertExpr
 
 Assert a boolean expression over variables read earlier.
 
@@ -314,7 +315,7 @@ Assert a boolean expression over variables read earlier.
 - read:
     selector: { id: "qty_field" }
     as: qtyAfter
-- assert:
+- assertExpr:
     expr: "number(qtyAfter) == number(qtyBefore) + 5"
     # asserts a runtime relation without hardcoding an absolute value
 ```

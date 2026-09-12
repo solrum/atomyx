@@ -1,13 +1,13 @@
 import { defineCommand, type CommandResult } from "@atomyx/driver/script";
-import type { AssertStep } from "@atomyx/shared/script";
+import type { AssertExprStep } from "@atomyx/shared/script";
 import {
   evaluateExpression,
   ExpressionEvalError,
   ExpressionParseError,
 } from "../expression/index.js";
 
-export const assertCommand = defineCommand<AssertStep>({
-  command: "assert",
+export const assertExprCommand = defineCommand<AssertExprStep>({
+  command: "assertExpr",
   async execute(args, ctx): Promise<CommandResult> {
     let result: unknown;
     try {
