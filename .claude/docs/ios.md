@@ -105,7 +105,7 @@ runner never sees a selector: it only receives coordinates and, for
 | `DispatchGesture()` | `dispatchPointer` | `DispatchPointerCommand` | Routes through the active `EventSynthesizer`. Rejects multi-pointer or pressure waypoints host-side first when the runner's capabilities don't support them. |
 | `LaunchApp()` | `launchApp` | `LaunchAppCommand` | Updates `DriverState.currentApp` / `currentBundleId`. Sets `launchArguments` and `launchEnvironment` on the application before it starts. The host sends each launch argument `name: value` as the environment entry `name=value` and as the argument pair `-name value`, which the app reads from its standard user defaults. Explicit environment entries win over an argument of the same name, and explicit arguments follow the derived pairs. |
 | `StopApp()` / `KillApp()` | `forceStopApp` | `ForceStopAppCommand` | Clears the tracked `currentApp` when it matches. |
-| `OpenLink()` | `openLink` | `OpenLinkCommand` | Sends the `url` and an optional `bundleId`. Without a bundle id the runner opens the link through `XCUIDevice.shared.system.open` and the tracked app does not change. With one it opens the link through `XCUIApplication.open`, which launches that app on the link, and tracks the app as the app under test. Both calls exist from iOS 16.4. On an older OS the runner replies `opened: false` with `reason: unsupported-os`, which the host returns as `LINK_UNSUPPORTED`. A simulator uses the same runner command as a device. |
+| `OpenLink()` | `openLink` | `OpenLinkCommand` | Sends the `url` and an optional `bundleId`. Without a bundle id the runner opens the link through `XCUIDevice.shared.system.open` and the tracked app does not change. With one it opens the link through `XCUIApplication.open`, which launches that app on the link, and tracks the app as the app under test. Without one the host also sends the installed bundle ids as `bundleIdCandidates`, which the runner remembers to find the handler once it is in front (see the foreground app contract under Platform-specific quirks). Both calls exist from iOS 16.4. On an older OS the runner replies `opened: false` with `reason: unsupported-os`, which the host returns as `LINK_UNSUPPORTED`. A simulator uses the same runner command as a device. |
 | `SetPermissions()` | none (host `xcrun simctl privacy <udid> grant\|revoke <service> <bundle id>`) | the host | Runs through the host process runner and is offered only when the driver targets a simulator (`CanSetPermissions`). Services: location, microphone, photos, contacts, calendar. The simulator has no camera and no control over notification authorization, so those two names fail with `PERMISSIONS_UNSUPPORTED` before any change. A physical device offers no way to change an app's permissions from outside the app, so every call there fails with `PERMISSIONS_UNSUPPORTED`. The simulator adapter delegates to this path. |
 | `SetOrientation()` | `setOrientation` | `SetOrientationCommand` | Sends the `orientation` name. The runner sets the system device orientation and records it in a cache that the event-record gesture synthesizer reads, so frame coordinates from the hierarchy are mapped into portrait device space and land correctly in landscape. The cache is seeded once on the main queue when serving begins, because `XCUIDevice.orientation` only allows main-thread access. A rotation made by hand is not observed until the next `setOrientation`. The host then reads `ScreenSize` until it reflects the layout and returns `ORIENTATION_NOT_SET` when the foreground app keeps another layout. The simulator wrapper drops its cached screen size after the call. The orchestration layer then waits for the screen to settle, bounded by `OrientationIdleTimeoutMs`, so the step returns with the layout at rest. |
 | `SetLocation()` | `setLocation` on a physical device, none on a simulator (host `xcrun simctl location <udid> set <latitude>,<longitude>`) | `SetLocationCommand` on a device, the host on a simulator | Offered for both kinds (`CanSetLocation`). A simulator runs the host command, which works without the runner. A physical device sends `latitude` and `longitude` to the runner, which sets `XCUIDevice.shared.location` on the main thread, the default threading of a command. The API exists from iOS 16.4. On an older OS the runner replies `set: false` with `reason: unsupported-os`, which the host returns as `LOCATION_UNSUPPORTED`, and any other refusal returns `LOCATION_NOT_SET`. A failing simulator command returns `LOCATION_NOT_SET`. The position persists on the target until changed. The simulator wrapper delegates to this path. |
@@ -114,7 +114,7 @@ runner never sees a selector: it only receives coordinates and, for
 | `PressKey()` | `pressKey` | `PressKeyCommand` plus `PressKey/*` | Returns whether a verifiable affordance was used. |
 | `HideKeyboard()` | `hideKeyboard` | `HideKeyboardCommand` | |
 | `Screenshot()` | `screenshot` | `ScreenshotCommand` | PNG, base64-encoded. |
-| `ScreenSize()` | `getScreenSize` | `GetScreenSizeCommand` | Points, not pixels. Falls back to the Springboard proxy's frame when no app is tracked or the tracked app is not running. |
+| `ScreenSize()` | `getScreenSize` | `GetScreenSizeCommand` | Points, not pixels. Reads the foreground app's frame, resolved as described under tracked app liveness, and falls back to the Springboard proxy's frame when no app is found in front. |
 | `CurrentForeground()` | none | none | Always returns a typed unsupported error, see quirks below. |
 | `ListApps()` / `InstallApp()` / `UninstallApp()` / `ClearAppData()` / `IsAppInstalled()` | none (host-only) | none | `xcrun simctl` (simulator) or `xcrun devicectl` (device), invoked directly by the Go adapter. |
 | `WaitForIdle()` | none | none | Always reports `true` without waiting, so a caller must fall back to tree-diff polling. |
@@ -710,17 +710,27 @@ cleared by `forceStopApp`), and the Go side mirrors this in
 `diag.CodeForegroundUnsupported` error rather than a possibly-stale
 tracked value, because there is no way to truthfully answer it
 without a private API. Cross-app navigation via deep link or user
-gesture desyncs the tracked state. A following `Hierarchy` call on a
-simulator can recover by probing candidate bundle ids currently in
-`.runningForeground`, passed by the host as `bundleIdCandidates`.
+gesture desyncs the tracked state. The host sends candidate bundle
+ids as `bundleIdCandidates` with `dumpRawTree` while no app is tracked
+(running apps on a simulator, installed apps on a device) and with
+`openLink` without a bundle id (installed apps on both). The runner
+remembers the latest list. When the tracked app is not in the
+foreground, `dumpRawTree` probes the list it received, and
+`getScreenSize` and the gesture orientation read probe the remembered
+list. Each probe reads `XCUIApplication.state`, the most recently
+launched, opened, or bound app first, and binds the first one in
+`.runningForeground` as the tracked app. Only when none is in front
+do they read Springboard, whose frame stays portrait while another app
+is landscape.
 
 **Tracked app liveness.** Each command reads the tracked app's
 process state once, through `XCUIBridge.appState`. The tracked
 reference is never cleared by that check, so a crash, an uninstall, or
 an external termination leaves it in place. The contract per command:
 
-- `getScreenSize` uses the tracked app while it is `.runningForeground`
-  or `.runningBackground`, and the Springboard proxy otherwise.
+- `getScreenSize` uses the tracked app while it is `.runningForeground`,
+  then the first remembered candidate in the foreground, and the
+  Springboard proxy otherwise.
 - `dumpRawTree` binds the tracked app only while it is
   `.runningForeground`, because a backgrounded process cannot be
   snapshotted. Otherwise it tries `bundleIdCandidates` first, then the
