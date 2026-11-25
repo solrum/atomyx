@@ -19,9 +19,11 @@ final class SetOrientationCommand: CommandHandler {
     let type = "setOrientation"
 
     private let tracker: DeviceOrientationTracker
+    private let interfaceOrientationCache: InterfaceOrientationInvalidating
 
-    init(tracker: DeviceOrientationTracker) {
+    init(tracker: DeviceOrientationTracker, interfaceOrientationCache: InterfaceOrientationInvalidating) {
         self.tracker = tracker
+        self.interfaceOrientationCache = interfaceOrientationCache
     }
 
     func handle(_ request: Request, bridge: XCUIBridge, state: DriverState) -> Response {
@@ -33,6 +35,7 @@ final class SetOrientationCommand: CommandHandler {
         }
         bridge.setDeviceOrientation(orientation)
         tracker.record(orientation)
+        interfaceOrientationCache.invalidate()
         return .ok(id: request.id, data: ["orientation": orientation.rawValue])
     }
 }

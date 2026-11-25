@@ -14,6 +14,7 @@ final class ForceStopAppCommand: CommandHandler {
             return .error(id: request.id, message: "missing bundleId")
         }
         bridge.terminateApp(bundleId: bundleId)
+        state.noteForegroundChange()
         if state.currentBundleId == bundleId {
             state.currentApp = nil
             state.currentBundleId = ""

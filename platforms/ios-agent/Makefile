@@ -230,6 +230,7 @@ test: check-udid $(PROJECT)
 		-derivedDataPath $(DERIVED) \
 		-only-testing:AtomyxDriverAgent/CommandHandlerUnitTests \
 		-only-testing:AtomyxDriverAgent/DeviceOrientationTests \
+		-only-testing:AtomyxDriverAgent/CachedInterfaceOrientationTests \
 		-only-testing:AtomyxDriverAgent/KeyboardSpaceTests
 
 # build-for-testing output for the simulator destination. A fresh
@@ -334,6 +335,7 @@ test-device: check-device $(PROJECT)
 		-derivedDataPath $(DERIVED) \
 		-only-testing:AtomyxDriverAgent/CommandHandlerUnitTests \
 		-only-testing:AtomyxDriverAgent/DeviceOrientationTests \
+		-only-testing:AtomyxDriverAgent/CachedInterfaceOrientationTests \
 		-only-testing:AtomyxDriverAgent/KeyboardSpaceTests \
 		$(SIGN_OVERRIDES)
 

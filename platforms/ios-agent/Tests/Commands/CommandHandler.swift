@@ -15,8 +15,22 @@ import XCTest
 /// `CommandServer` is ever changed to fan out work to multiple queues,
 /// this class must gain a lock or be refactored into an actor.
 final class DriverState {
-    var currentApp: XCUIApplication?
+    var currentApp: XCUIApplication? {
+        didSet { onForegroundChange() }
+    }
     var currentBundleId: String = ""
+
+    /// Runs whenever the tracked app changes or a command reports that the
+    /// app on screen may have changed. The composition root sets it once,
+    /// before serving, to drop facts cached about the screen.
+    var onForegroundChange: () -> Void = {}
+
+    /// Reports an action that can change the app on screen without
+    /// changing the tracked app, such as terminating an app or pressing
+    /// home.
+    func noteForegroundChange() {
+        onForegroundChange()
+    }
 }
 
 /// One per command. Analogue of Android's `Route` protocol.

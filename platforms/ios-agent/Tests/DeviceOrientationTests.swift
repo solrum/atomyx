@@ -113,7 +113,7 @@ final class DeviceOrientationTests: XCTestCase {
     func testSetOrientationAppliesAndRecordsTheOrientation() {
         let tracker = DeviceOrientationTracker()
         let bridge = MockXCUIBridge()
-        let cmd = SetOrientationCommand(tracker: tracker)
+        let cmd = SetOrientationCommand(tracker: tracker, interfaceOrientationCache: CachedInterfaceOrientation(source: tracker))
 
         let resp = cmd.handle(
             Request(id: 1, type: "setOrientation", args: ["orientation": "landscapeLeft"]),
@@ -130,7 +130,7 @@ final class DeviceOrientationTests: XCTestCase {
     func testSetOrientationRotatesBackToPortrait() {
         let tracker = DeviceOrientationTracker()
         let bridge = MockXCUIBridge()
-        let cmd = SetOrientationCommand(tracker: tracker)
+        let cmd = SetOrientationCommand(tracker: tracker, interfaceOrientationCache: CachedInterfaceOrientation(source: tracker))
 
         for name in ["landscapeRight", "portrait"] {
             let resp = cmd.handle(
@@ -147,7 +147,10 @@ final class DeviceOrientationTests: XCTestCase {
 
     func testSetOrientationRejectsAMissingName() {
         let bridge = MockXCUIBridge()
-        let cmd = SetOrientationCommand(tracker: DeviceOrientationTracker())
+        let cmd = SetOrientationCommand(
+            tracker: DeviceOrientationTracker(),
+            interfaceOrientationCache: CachedInterfaceOrientation(source: DeviceOrientationTracker())
+        )
 
         let missing = cmd.handle(Request(id: 1, type: "setOrientation", args: [:]), bridge: bridge, state: DriverState())
         let empty = cmd.handle(Request(id: 2, type: "setOrientation", args: ["orientation": ""]), bridge: bridge, state: DriverState())
@@ -161,7 +164,7 @@ final class DeviceOrientationTests: XCTestCase {
     func testSetOrientationRejectsAnUnknownNameWithoutChangingAnything() {
         let tracker = DeviceOrientationTracker()
         let bridge = MockXCUIBridge()
-        let cmd = SetOrientationCommand(tracker: tracker)
+        let cmd = SetOrientationCommand(tracker: tracker, interfaceOrientationCache: CachedInterfaceOrientation(source: tracker))
 
         let resp = cmd.handle(
             Request(id: 1, type: "setOrientation", args: ["orientation": "sideways"]),
@@ -308,7 +311,7 @@ final class DeviceOrientationTests: XCTestCase {
 
     func testRunnerSetOrientationDrivesTheMappingWhenTheAppRotates() {
         let tracker = seededTracker(deviceOrientationRaw: 1)
-        let cmd = SetOrientationCommand(tracker: tracker)
+        let cmd = SetOrientationCommand(tracker: tracker, interfaceOrientationCache: CachedInterfaceOrientation(source: tracker))
         let resp = cmd.handle(
             Request(id: 1, type: "setOrientation", args: ["orientation": "landscapeRight"]),
             bridge: MockXCUIBridge(),

@@ -45,6 +45,8 @@ final class PressKeyCommand: CommandHandler {
         }
 
         let result = strategy.execute(key: key, app: app)
+        // A key such as home can put another app in front.
+        state.noteForegroundChange()
         return .ok(id: request.id, data: [
             "key": key,
             "affordanceFound": result.affordanceFound,

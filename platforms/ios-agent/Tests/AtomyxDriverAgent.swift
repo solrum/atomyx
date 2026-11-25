@@ -48,10 +48,12 @@ final class AtomyxDriverAgent: XCTestCase {
         let environment = RunnerEnvironment()
         let orientation = DeviceOrientationTracker()
         let state = DriverState()
-        let interfaceOrientation = ForegroundInterfaceOrientation(cached: orientation) {
+        let foregroundOrientation = ForegroundInterfaceOrientation(cached: orientation) {
             guard let app = state.currentApp, app.state == .runningForeground else { return nil }
             return app.frame.size
         }
+        let interfaceOrientation = CachedInterfaceOrientation(source: foregroundOrientation)
+        state.onForegroundChange = { [weak interfaceOrientation] in interfaceOrientation?.invalidate() }
         let bridge = DefaultXCUIBridge(orientationSource: interfaceOrientation)
 
         // The factory probes for the multi-pointer-capable backend
@@ -75,7 +77,7 @@ final class AtomyxDriverAgent: XCTestCase {
         registry.register(ForceStopAppCommand())
         registry.register(OpenLinkCommand())
         registry.register(SetLocationCommand())
-        registry.register(SetOrientationCommand(tracker: orientation))
+        registry.register(SetOrientationCommand(tracker: orientation, interfaceOrientationCache: interfaceOrientation))
         registry.register(TapAtCommand(synthesizer: synthesizer))
         registry.register(LongPressAtCommand(synthesizer: synthesizer))
         registry.register(SwipeCommand(synthesizer: synthesizer))

@@ -32,6 +32,7 @@ final class OpenLinkCommand: CommandHandler {
         case .unsupported:
             return .ok(id: request.id, data: ["opened": false, "reason": "unsupported-os"])
         case .opened(let app):
+            state.noteForegroundChange()
             if let app = app, let bundleId = bundleId {
                 state.currentApp = app
                 state.currentBundleId = bundleId
