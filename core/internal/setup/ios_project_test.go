@@ -98,6 +98,8 @@ func TestHostAppBundleIDs(t *testing.T) {
 func TestIOSProjectStepCheck(t *testing.T) {
 	withXcodegen := fakeLocator{"xcodegen": "/opt/bin/xcodegen"}
 	generated := map[string]string{pbxprojPath: pbxproj(DefaultIOSBundleID, DefaultIOSBundleID)}
+	mine := map[string]string{pbxprojPath: pbxproj("com.example.mine", "com.example.mine")}
+	twoIDs := map[string]string{pbxprojPath: pbxproj("a.one", "x") + pbxproj("b.two", "x")}
 	cases := []struct {
 		name     string
 		cfg      IOSProjectConfig
@@ -116,6 +118,10 @@ func TestIOSProjectStepCheck(t *testing.T) {
 		{"another id and no xcodegen", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, fakeLocator{}, &fakeProjectFiles{files: generated}, StatusManual, []string{"brew install xcodegen"}},
 		{"bundle id unreadable", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{files: map[string]string{pbxprojPath: "{}"}}, StatusManual, []string{"could not be read"}},
 		{"read error", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{err: errors.New("permission denied")}, StatusFailed, []string{"permission denied", "is readable"}},
+		{"requested id matches", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, fakeLocator{}, &fakeProjectFiles{files: mine}, StatusOK, []string{"com.example.mine"}},
+		{"none requested keeps another id", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{files: mine}, StatusOK, []string{"generated for the bundle id com.example.mine", "is kept", "export ATOMYX_BUNDLE_ID="}},
+		{"blank request counts as none", IOSProjectConfig{ProjectDir: projectDir, BundleID: "  "}, withXcodegen, &fakeProjectFiles{files: mine}, StatusOK, []string{"is kept"}},
+		{"none requested and two ids", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{files: twoIDs}, StatusManual, []string{"a.one, b.two", DefaultIOSBundleID + " is requested"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -135,25 +141,36 @@ func TestIOSProjectStepFix(t *testing.T) {
 		name     string
 		cfg      IOSProjectConfig
 		tools    fakeLocator
+		existing string
 		gen      fakeGenerator
 		status   Status
 		command  string
 		contains []string
 	}{
-		{"generates with the default id", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, fakeGenerator{}, StatusFixed, "make -C " + projectDir + " generate BUNDLE_ID=" + DefaultIOSBundleID, []string{"generated", DefaultIOSBundleID}},
-		{"passes the requested id and team", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine", DevTeam: "TTTTT11111"}, withXcodegen, fakeGenerator{}, StatusFixed, "make -C " + projectDir + " generate BUNDLE_ID=com.example.mine DEV_TEAM=TTTTT11111", []string{"com.example.mine"}},
-		{"no xcodegen installs nothing", IOSProjectConfig{ProjectDir: projectDir}, fakeLocator{}, fakeGenerator{}, StatusManual, "", []string{"brew install xcodegen"}},
-		{"directory not found", IOSProjectConfig{}, withXcodegen, fakeGenerator{}, StatusManual, "", []string{"ATOMYX_IOS_DRIVER_DIR"}},
-		{"generator fails", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, fakeGenerator{output: "Generating project\nSpec validation error: bad target\n", err: errors.New("exit status 2")}, StatusFailed, "make -C " + projectDir + " generate BUNDLE_ID=" + DefaultIOSBundleID, []string{"exit status 2", "Spec validation error: bad target"}},
-		{"generated project carries another id", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, withXcodegen, fakeGenerator{writeID: "com.example.other"}, StatusFailed, "make -C " + projectDir + " generate BUNDLE_ID=com.example.mine", []string{"com.example.other"}},
+		{"generates with the default id", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, "", fakeGenerator{}, StatusFixed, "make -C " + projectDir + " generate BUNDLE_ID=" + DefaultIOSBundleID, []string{"generated", DefaultIOSBundleID}},
+		{"passes the requested id and team", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine", DevTeam: "TTTTT11111"}, withXcodegen, "", fakeGenerator{}, StatusFixed, "make -C " + projectDir + " generate BUNDLE_ID=com.example.mine DEV_TEAM=TTTTT11111", []string{"com.example.mine"}},
+		{"no xcodegen installs nothing", IOSProjectConfig{ProjectDir: projectDir}, fakeLocator{}, "", fakeGenerator{}, StatusManual, "", []string{"brew install xcodegen"}},
+		{"directory not found", IOSProjectConfig{}, withXcodegen, "", fakeGenerator{}, StatusManual, "", []string{"ATOMYX_IOS_DRIVER_DIR"}},
+		{"generator fails", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, "", fakeGenerator{output: "Generating project\nSpec validation error: bad target\n", err: errors.New("exit status 2")}, StatusFailed, "make -C " + projectDir + " generate BUNDLE_ID=" + DefaultIOSBundleID, []string{"exit status 2", "Spec validation error: bad target"}},
+		{"generated project carries another id", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, withXcodegen, "", fakeGenerator{writeID: "com.example.other"}, StatusFailed, "make -C " + projectDir + " generate BUNDLE_ID=com.example.mine", []string{"com.example.other"}},
+		{"requested id regenerates a project for another id", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, withXcodegen, DefaultIOSBundleID, fakeGenerator{}, StatusFixed, "make -C " + projectDir + " generate BUNDLE_ID=com.example.mine", []string{"com.example.mine"}},
+		{"none requested never overwrites another id", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, "com.example.team", fakeGenerator{}, StatusOK, "", []string{"com.example.team", "is kept", "export ATOMYX_BUNDLE_ID="}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			files := &fakeProjectFiles{}
+			if tc.existing != "" {
+				files.files = map[string]string{pbxprojPath: pbxproj(tc.existing, tc.existing)}
+			}
 			gen := tc.gen
 			gen.files = files
 			got := NewIOSProjectStep(tc.cfg, tc.tools, files, &gen).Fix(context.Background())
 			assertResult(t, got, tc.status, tc.contains)
+			if tc.existing != "" && tc.command == "" {
+				if kept := HostAppBundleIDs(files.files[pbxprojPath]); !reflect.DeepEqual(kept, []string{tc.existing}) {
+					t.Errorf("project bundle ids = %v, want %s kept", kept, tc.existing)
+				}
+			}
 			want := []string(nil)
 			if tc.command != "" {
 				want = []string{tc.command}

@@ -239,6 +239,22 @@ func TestIOSSetupCheckReportsAProjectGeneratedForAnotherBundleID(t *testing.T) {
 	}
 }
 
+func TestIOSSetupKeepsAProjectGeneratedForAnotherBundleIDWhenNoneIsRequested(t *testing.T) {
+	dir := useIOSProject(t, "com.example.team")
+	t.Setenv("ATOMYX_DEV_TEAM", "")
+	var invocations []string
+	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "xcodegen": "/opt/bin/xcodegen"}
+	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "SIM-1"}, tools, generatingHost(t, dir, &invocations))
+
+	project := report.Steps[1]
+	if code != 0 || project.Status != "ok" || !strings.Contains(project.Message, "com.example.team") || !strings.Contains(project.Remedy, "export ATOMYX_BUNDLE_ID=") {
+		t.Errorf("code = %d, project step = %+v", code, project)
+	}
+	if len(invocations) != 0 {
+		t.Errorf("setup regenerated the project with %v", invocations)
+	}
+}
+
 func TestIOSSetupManualSigningWithoutAProfileIsManual(t *testing.T) {
 	useIOSProject(t, "dev.atomyx.driver.host")
 	t.Setenv("ATOMYX_DEV_TEAM", fakeTeam)

@@ -131,7 +131,8 @@ core/bin/atomyx setup --platform ios --device <UDID>
 1. `ios-xcode` checks the Xcode command line tools.
 2. `ios-project` generates the driver's Xcode project with the bundle id
    in `ATOMYX_BUNDLE_ID`. Running setup again after changing the bundle
-   id regenerates the project.
+   id regenerates the project. With `ATOMYX_BUNDLE_ID` unset, an
+   existing project keeps the bundle id it was generated with.
 3. `ios-iproxy` checks `iproxy`.
 4. `ios-signing-team` checks the signing team and prints the exact
    `export ATOMYX_DEV_TEAM=<id>` line when it finds one team.
