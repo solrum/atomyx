@@ -16,7 +16,6 @@ current code or docs.
 ## Summary
 
 - [Obscurement check can flag a dialog's backdrop as blocking the dialog's own button](#obscurement-check-can-flag-a-dialogs-backdrop-as-blocking-the-dialogs-own-button)
-- [YAML selectors cannot express a regex, so a merged accessibility label defeats a short match](#yaml-selectors-cannot-express-a-regex-so-a-merged-accessibility-label-defeats-a-short-match)
 - [iOS press_key types an unsupported key as literal text instead of pressing it](#ios-press_key-types-an-unsupported-key-as-literal-text-instead-of-pressing-it)
 - [Typing can fail on the iOS Simulator when a field never reports focus or a keyboard](#typing-can-fail-on-the-ios-simulator-when-a-field-never-reports-focus-or-a-keyboard)
 - [A misplaced otherwise in a handle step is silently ignored](#a-misplaced-otherwise-in-a-handle-step-is-silently-ignored)
@@ -61,27 +60,6 @@ actually paints on top of it.
 `find_element` or `wait_for_element` returns, instead of tapping by
 selector. The coordinate path dispatches the tap directly to the
 device and skips scrolling and the obscurement check entirely.
-
-## YAML selectors cannot express a regex, so a merged accessibility label defeats a short match
-
-**Symptom**: a `text` or `label` selector for an element's visible
-short title, for example `"Products"`, never matches, because the
-element's actual label attribute is longer. Flutter Semantics
-commonly merges a title and a subtitle into one label, for example
-`"Products\nBrowse our catalog"`, newline included.
-
-**Where**: any YAML script selector field (`text`, `id`, `label`,
-`hint`). The MCP tool surface is not affected, because it accepts a
-regex pattern there.
-
-**Workaround**: in a YAML script, give the full merged value,
-including the newline, as a double-quoted string, for example
-`"Products\nBrowse our catalog"`. A double-quoted YAML string decodes
-`\n` to a real newline character before Atomyx compares it against
-the label. Over MCP, pass a regex pattern instead, for example
-`{"label": {"regex": "^Products"}}`, which matches the prefix
-regardless of what follows it. See `yml-script-reference.md`'s
-selector matching section for the full explanation.
 
 ## iOS press_key types an unsupported key as literal text instead of pressing it
 

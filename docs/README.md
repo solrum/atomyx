@@ -42,8 +42,8 @@ against one.
 - **Device maintainer**: installing and troubleshooting the Android
   and iOS agents.
 
-A separate desktop IDE, Atomyx Studio, is under development and is
-not covered by this directory.
+A separate desktop IDE, Atomyx Studio, is a developer preview with
+feature work paused, and is not covered by this directory.
 
 See [`../.claude/docs/architecture.md`](../.claude/docs/architecture.md)
 for the system's design contract, and

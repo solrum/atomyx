@@ -19,7 +19,7 @@ This doc does not cover:
 | Module | Location | What it does today | Checked by |
 |---|---|---|---|
 | `atomyx` CLI | `core/cmd/atomyx`, `core/internal/cli`, `core/internal/config` | Runs a script or suite against a device, lists devices, loads project config | `cd core && go test ./internal/cli/... ./internal/config/...` |
-| `atomyx-mcp` server | `core/cmd/atomyx-mcp`, `core/internal/mcp` | Exposes 28 registered tools over stdio MCP for device, app, UI, run, and script control | `cd core && go test ./internal/mcp/...` |
+| `atomyx-mcp` server | `core/cmd/atomyx-mcp`, `core/internal/mcp` | Exposes 29 registered tools over stdio MCP for device, app, UI, run, and script control | `cd core && go test ./internal/mcp/...` |
 | Script engine | `core/internal/script`, `core/internal/runner` | Parses and runs YAML scripts: commands, preconditions, flows, expressions, gestures | `cd core && go test ./internal/script/... ./internal/runner/...` |
 | Orchestra | `core/internal/orchestra` | Selector resolution, priority broadening, scroll-into-view, obscurement, waits | `cd core && go test ./internal/orchestra/...` |
 | Driver adapters | `core/internal/driver`, `androiddriver`, `iosdriver`, `iossimdriver` | One `Driver` port implemented against a mock, Android, iOS device, and iOS simulator | `cd core && go test ./internal/conformance/...` |
@@ -44,7 +44,7 @@ This doc does not cover:
 
 ## atomyx-mcp server
 
-- Registers 28 tools in `core/internal/mcp/server.go`, covering device and
+- Registers 29 tools in `core/internal/mcp/server.go`, covering device and
   app lifecycle, UI inspection, tap and gesture actions, waits, run and bug
   reporting, case studies, and script execution. Count this from the
   registration list in that file rather than trusting a number in prose.
@@ -73,10 +73,8 @@ This doc does not cover:
 - Verify: `cd core && go test ./internal/script/... ./internal/runner/...`,
   and `cd core && go test ./internal/conformance/...` for the frozen
   behavioral corpus.
-- Known limitations this module hits today: [a misplaced `otherwise` in a
-  `handle` step is silently ignored](./known-limitations.md#a-misplaced-otherwise-in-a-handle-step-is-silently-ignored)
-  and [YAML selectors cannot express a regex, so a merged accessibility
-  label defeats a short match](./known-limitations.md#yaml-selectors-cannot-express-a-regex-so-a-merged-accessibility-label-defeats-a-short-match).
+- Known limitation this module hits today: [a misplaced `otherwise` in a
+  `handle` step is silently ignored](./known-limitations.md#a-misplaced-otherwise-in-a-handle-step-is-silently-ignored).
 
 ## Orchestra
 

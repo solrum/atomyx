@@ -110,8 +110,8 @@ what each tool does.
 | Known limitations and workarounds | [`docs/known-limitations.md`](./docs/known-limitations.md) |
 | Module status and how to check it | [`docs/status.md`](./docs/status.md) |
 
-A separate desktop IDE, Atomyx Studio, is under development and is
-not covered by these docs.
+A separate desktop IDE, Atomyx Studio, is a developer preview with
+feature work paused, and is not covered by these docs.
 
 ## Contributing
 
