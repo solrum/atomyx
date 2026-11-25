@@ -1,0 +1,108 @@
+package device
+
+import (
+	"context"
+	"errors"
+	"os/exec"
+	"testing"
+
+	"dev.atomyx/internal/diag"
+	"dev.atomyx/internal/process"
+)
+
+const missingAdbIOSUDID = "SIM-1"
+
+func missingAdbProbe() *AndroidAdbProbe {
+	fake := process.NewFake()
+	fake.Stub(process.ExactMatch("adb", "devices", "-l"), process.Result{}, &exec.Error{Name: "adb", Err: exec.ErrNotFound})
+	return NewAndroidAdbProbe(fake)
+}
+
+func iosWithMissingAdb() *CompositeProbe {
+	ios := &scopedStaticProbe{platform: PlatformIOS, devices: []Descriptor{
+		{ID: missingAdbIOSUDID, Platform: PlatformIOS, Name: "iPhone 15", Kind: KindSimulator, State: StateOnline},
+	}}
+	return NewCompositeProbe(nil, missingAdbProbe(), ios)
+}
+
+// scopedStaticProbe reports a fixed list for one platform on every scan.
+type scopedStaticProbe struct {
+	platform Platform
+	devices  []Descriptor
+}
+
+func (p *scopedStaticProbe) Scan(context.Context) []Descriptor { return p.devices }
+func (p *scopedStaticProbe) ProbePlatform() Platform           { return p.platform }
+
+func TestAndroidAdbProbe_MissingAdbIsASetupFailure(t *testing.T) {
+	report := missingAdbProbe().ScanReport(context.Background())
+	if len(report.Devices) != 0 {
+		t.Fatalf("devices = %+v, want none", report.Devices)
+	}
+	code, message, remedy := diag.Describe(report.FailureFor(PlatformAndroid))
+	if code != diag.CodeAgentSetupFailed || message != "adb was not found on PATH" || remedy != noAdbRemedy {
+		t.Fatalf("failure = %s %q %q, want AGENT_SETUP_FAILED with the install remedy", code, message, remedy)
+	}
+	if got := missingAdbProbe().Scan(context.Background()); len(got) != 0 {
+		t.Fatalf("Scan() = %+v, want none", got)
+	}
+}
+
+func TestAndroidAdbProbe_FailingAdbReportsNoFailure(t *testing.T) {
+	fake := process.NewFake()
+	fake.Stub(process.ExactMatch("adb", "devices", "-l"), process.Result{}, &exec.ExitError{})
+	report := NewAndroidAdbProbe(fake).ScanReport(context.Background())
+	if len(report.Devices) != 0 || len(report.Failures) != 0 {
+		t.Fatalf("report = %+v, want empty", report)
+	}
+}
+
+func TestCompositeProbe_MissingAdbKeepsTheOtherPlatformsDevices(t *testing.T) {
+	report := ScanWithReport(context.Background(), iosWithMissingAdb())
+	if len(report.Devices) != 1 || report.Devices[0].ID != missingAdbIOSUDID {
+		t.Fatalf("devices = %+v, want the iOS simulator", report.Devices)
+	}
+	if len(report.Failures) != 1 || report.Failures[0].Platform != PlatformAndroid {
+		t.Fatalf("failures = %+v, want one Android failure", report.Failures)
+	}
+	if err := report.FailureFor(PlatformIOS); err != nil {
+		t.Fatalf("FailureFor(ios) = %v, want nil", err)
+	}
+}
+
+func TestScanWithReport_PlainProbeReportsNoFailures(t *testing.T) {
+	report := ScanWithReport(context.Background(), stubProbe{result: []Descriptor{{ID: "a"}}})
+	if len(report.Devices) != 1 || len(report.Failures) != 0 {
+		t.Fatalf("report = %+v, want one device and no failures", report)
+	}
+	if got := ScanWithReport(context.Background(), nil); len(got.Devices) != 0 || len(got.Failures) != 0 {
+		t.Fatalf("nil probe report = %+v, want empty", got)
+	}
+}
+
+func TestResolveDescriptor_MissingAdbFailsAnAndroidTarget(t *testing.T) {
+	for _, platform := range []Platform{PlatformAndroid, ""} {
+		for _, id := range []string{"", "R58N90ABCDE"} {
+			_, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, platform, id)
+			if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
+				t.Fatalf("platform %q id %q: code = %q (%v), want AGENT_SETUP_FAILED", platform, id, code, err)
+			}
+		}
+	}
+}
+
+func TestResolveDescriptor_MissingAdbDoesNotHideAnIOSTarget(t *testing.T) {
+	desc, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, PlatformIOS, missingAdbIOSUDID)
+	if err != nil {
+		t.Fatalf("ResolveDescriptor(ios) error = %v", err)
+	}
+	if desc.ID != missingAdbIOSUDID || desc.Kind != KindSimulator {
+		t.Fatalf("got %+v, want the iOS simulator", desc)
+	}
+
+	_, err = ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, PlatformIOS, "GHOST")
+	var notFound *DeviceNotFoundError
+	if !errors.As(err, &notFound) {
+		t.Fatalf("unknown iOS id: err = %v, want *DeviceNotFoundError", err)
+	}
+}

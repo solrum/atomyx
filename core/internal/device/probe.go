@@ -9,10 +9,10 @@ import (
 )
 
 // Probe scans for devices reachable from this host. Scan never
-// returns an error: a probe that cannot reach its tooling (adb
-// missing, xcrun missing) reports an empty list instead, so a caller
-// or a CompositeProbe never has to distinguish "found nothing" from
-// "the scanner is broken."
+// returns an error: a probe that cannot reach its tooling reports an
+// empty list instead. A probe that can say why its tooling could not
+// run also implements ReportingProbe, and a caller that must tell
+// "found nothing" from "could not look" scans through ScanWithReport.
 type Probe interface {
 	Scan(ctx context.Context) []Descriptor
 }
@@ -36,12 +36,23 @@ func NewCompositeProbe(logger logging.Logger, probes ...Probe) *CompositeProbe {
 	return &CompositeProbe{probes: probes, logger: logger}
 }
 
-var _ Probe = (*CompositeProbe)(nil)
+var (
+	_ Probe          = (*CompositeProbe)(nil)
+	_ ReportingProbe = (*CompositeProbe)(nil)
+)
 
 // Scan implements Probe by running every constituent probe
 // concurrently and concatenating their results. Result order across
 // probes is not guaranteed.
 func (c *CompositeProbe) Scan(ctx context.Context) []Descriptor {
+	return c.scan(ctx, c.probes).Devices
+}
+
+// ScanReport implements ReportingProbe. It holds the devices of every
+// constituent probe that ran and the failures of those that could not,
+// so a platform whose tooling is missing never hides the devices of
+// another.
+func (c *CompositeProbe) ScanReport(ctx context.Context) ScanReport {
 	return c.scan(ctx, c.probes)
 }
 
@@ -63,6 +74,12 @@ type platformScanner interface {
 // whose platform matches. A probe of another platform is never called,
 // so resolving an Android device does not spend an iOS tooling scan.
 func (c *CompositeProbe) ScanPlatform(ctx context.Context, platform Platform) []Descriptor {
+	return c.ScanPlatformReport(ctx, platform).Devices
+}
+
+// ScanPlatformReport is ScanPlatform that also keeps the failures of
+// the probes it scanned.
+func (c *CompositeProbe) ScanPlatformReport(ctx context.Context, platform Platform) ScanReport {
 	selected := make([]Probe, 0, len(c.probes))
 	for _, p := range c.probes {
 		if scoped, ok := p.(PlatformScoped); ok && scoped.ProbePlatform() != platform {
@@ -73,7 +90,10 @@ func (c *CompositeProbe) ScanPlatform(ctx context.Context, platform Platform) []
 	return c.scan(ctx, selected)
 }
 
-var _ platformScanner = (*CompositeProbe)(nil)
+var (
+	_ platformScanner       = (*CompositeProbe)(nil)
+	_ platformReportScanner = (*CompositeProbe)(nil)
+)
 
 // scanPlatform scans probe for platform, narrowing a probe that can
 // scope its scan.
@@ -84,8 +104,8 @@ func scanPlatform(ctx context.Context, probe Probe, platform Platform) []Descrip
 	return probe.Scan(ctx)
 }
 
-func (c *CompositeProbe) scan(ctx context.Context, probes []Probe) []Descriptor {
-	results := make([][]Descriptor, len(probes))
+func (c *CompositeProbe) scan(ctx context.Context, probes []Probe) ScanReport {
+	results := make([]ScanReport, len(probes))
 	var wg sync.WaitGroup
 	for i, p := range probes {
 		wg.Add(1)
@@ -103,14 +123,15 @@ func (c *CompositeProbe) scan(ctx context.Context, probes []Probe) []Descriptor 
 					})
 				}
 			}()
-			results[i] = p.Scan(ctx)
+			results[i] = ScanWithReport(ctx, p)
 		}(i, p)
 	}
 	wg.Wait()
 
-	var out []Descriptor
+	var out ScanReport
 	for _, r := range results {
-		out = append(out, r...)
+		out.Devices = append(out.Devices, r.Devices...)
+		out.Failures = append(out.Failures, r.Failures...)
 	}
 	return out
 }

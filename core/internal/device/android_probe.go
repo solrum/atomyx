@@ -2,15 +2,18 @@ package device
 
 import (
 	"context"
+	"errors"
+	"os/exec"
 	"strings"
 
 	"dev.atomyx/internal/process"
 )
 
-// AndroidAdbProbe scans devices visible to `adb devices -l`. A
-// missing or failing adb is treated as no devices found rather than
-// an error, so an Android-less host still gets a usable (empty)
-// scan.
+// AndroidAdbProbe scans devices visible to `adb devices -l`. An adb
+// that is not on PATH is reported by ScanReport as an
+// AGENT_SETUP_FAILED failure with the install remedy, because no
+// Android device can be driven until it is installed. An adb that runs
+// but fails is treated as no devices found.
 type AndroidAdbProbe struct {
 	runner process.Runner
 }
@@ -23,6 +26,7 @@ func NewAndroidAdbProbe(runner process.Runner) *AndroidAdbProbe {
 
 var (
 	_ Probe          = (*AndroidAdbProbe)(nil)
+	_ ReportingProbe = (*AndroidAdbProbe)(nil)
 	_ PlatformScoped = (*AndroidAdbProbe)(nil)
 )
 
@@ -31,9 +35,17 @@ func (*AndroidAdbProbe) ProbePlatform() Platform { return PlatformAndroid }
 
 // Scan implements Probe.
 func (p *AndroidAdbProbe) Scan(ctx context.Context) []Descriptor {
+	return p.ScanReport(ctx).Devices
+}
+
+// ScanReport implements ReportingProbe.
+func (p *AndroidAdbProbe) ScanReport(ctx context.Context) ScanReport {
 	entries, err := p.listDevices(ctx)
+	if errors.Is(err, exec.ErrNotFound) {
+		return ScanReport{Failures: []ScanFailure{{Platform: PlatformAndroid, Err: noAdb(err)}}}
+	}
 	if err != nil {
-		return nil
+		return ScanReport{}
 	}
 	out := make([]Descriptor, 0, len(entries))
 	for _, e := range entries {
@@ -45,7 +57,7 @@ func (p *AndroidAdbProbe) Scan(ctx context.Context) []Descriptor {
 			State:    androidState(e.rawState),
 		})
 	}
-	return out
+	return ScanReport{Devices: out}
 }
 
 func androidKind(serial string) Kind {

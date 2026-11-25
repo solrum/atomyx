@@ -37,9 +37,13 @@ func (e *DeviceNotFoundError) Error() string {
 //
 // Platform notes:
 //
-//   - Android: the id is used as given, defaulting to the serial adb
-//     assigns a single booted emulator when empty. The kind is the
-//     one probe reports for a listed serial. A serial the probe does
+//   - Android, which is also the target when platform is empty: when
+//     the Android scan reports that its tooling could not run, such as
+//     adb missing from PATH, that failure is returned with its
+//     AGENT_SETUP_FAILED code, because no Android device can be driven
+//     until it is fixed. Otherwise the id is used as given, defaulting
+//     to the serial adb assigns a single booted emulator when empty.
+//     The kind is the one probe reports for a listed serial. A serial the probe does
 //     not list, such as one reachable over the network, or a nil
 //     probe, gets the kind its name implies: an emulator-prefixed
 //     serial is an emulator and any other is a physical device. The
@@ -78,7 +82,11 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 		if id == "" {
 			id = defaultAndroidSerial
 		}
-		return Descriptor{ID: id, Platform: PlatformAndroid, Kind: resolveAndroidKind(ctx, probe, id)}, nil
+		report := scanPlatformReport(ctx, probe, PlatformAndroid)
+		if err := report.FailureFor(PlatformAndroid); err != nil {
+			return Descriptor{}, err
+		}
+		return Descriptor{ID: id, Platform: PlatformAndroid, Kind: resolveAndroidKind(report.Devices, id)}, nil
 	}
 	if id == "" {
 		return resolveServedRunner(ctx, probe, runners)
@@ -96,14 +104,12 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 }
 
 // resolveAndroidKind reports the kind of the Android device id, from
-// probe when it lists the serial and from the serial's own shape
+// scanned when it lists the serial and from the serial's own shape
 // otherwise.
-func resolveAndroidKind(ctx context.Context, probe Probe, id string) Kind {
-	if probe != nil {
-		for _, d := range scanPlatform(ctx, probe, PlatformAndroid) {
-			if d.Platform == PlatformAndroid && d.ID == id {
-				return d.Kind
-			}
+func resolveAndroidKind(scanned []Descriptor, id string) Kind {
+	for _, d := range scanned {
+		if d.Platform == PlatformAndroid && d.ID == id {
+			return d.Kind
 		}
 	}
 	return androidKind(id)
