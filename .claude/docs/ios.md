@@ -282,8 +282,10 @@ the runner. See "Runner ownership" below. A provisioning failure carries the
 launcher's own message, so a signing problem still names
 `ATOMYX_DEV_TEAM`. `iosdriver.ProvisionFailure` codes it: a missing
 Xcode, project, or `iproxy`, a failed build, and a signing problem are
-`AGENT_SETUP_FAILED`, and a runner that launched but never answered is
-`AGENT_UNREACHABLE`.
+`AGENT_SETUP_FAILED`. A build that could not use its destination,
+because the device is not connected, not paired, locked, or still
+preparing for development, and a runner that launched but never
+answered are `AGENT_UNREACHABLE`.
 
 Each launch does the following:
 

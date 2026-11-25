@@ -128,6 +128,42 @@ func TestProvisionFailure_CodesALaunchFailureBySetupOrReach(t *testing.T) {
 	}
 }
 
+// TestProvisionFailure_UnavailableDeviceIsUnreachable checks that a
+// build which could not reach its device is reported as transient, with
+// a remedy to connect and wait for the device, while a real build
+// failure stays a setup failure.
+func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
+	tests := []struct {
+		name          string
+		code          iosdriver.XctestLauncherErrorCode
+		wantCode      string
+		wantTransient bool
+		wantRemedy    string
+	}{
+		{
+			name:          "device not available",
+			code:          iosdriver.XctestErrDeviceUnavailable,
+			wantCode:      diag.CodeAgentUnreachable,
+			wantTransient: true,
+			wantRemedy:    "Connect and unlock the device, wait until it finishes preparing, then try again.",
+		},
+		{name: "build failed", code: iosdriver.XctestErrBuildFailed, wantCode: diag.CodeAgentSetupFailed},
+		{name: "signing", code: iosdriver.XctestErrSigning, wantCode: diag.CodeAgentSetupFailed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := iosdriver.ProvisionFailure("DEV-1", &iosdriver.XctestLauncherError{Code: tt.code, Message: "build stopped"})
+			code, message, remedy := diag.Describe(err)
+			if code != tt.wantCode || message != "build stopped" || remedy != tt.wantRemedy {
+				t.Errorf("got %s %q %q, want %s %q %q", code, message, remedy, tt.wantCode, "build stopped", tt.wantRemedy)
+			}
+			if got := diag.IsTransient(err); got != tt.wantTransient {
+				t.Errorf("IsTransient = %v, want %v", got, tt.wantTransient)
+			}
+		})
+	}
+}
+
 func TestProvisionFailure_CodesTunnelFailures(t *testing.T) {
 	tests := []struct {
 		name       string

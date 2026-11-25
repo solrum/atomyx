@@ -1184,6 +1184,10 @@ an `atomyx-mcp` server, can drive a device at a time.
   quotes the failing xcodebuild lines and names the fix, and running the
   command again without that fix fails the same way. A runner that was
   built and launched but never answered fails with `AGENT_UNREACHABLE`.
+  So does a build that could not use the device, because it is not
+  connected, not paired, locked, or still preparing for development.
+  Connect and unlock the device, wait until it finishes preparing, then
+  run the command again.
 - After the build, taking the device and launching its driver has its
   own budget of 120 seconds by default, which excludes the build. A
   runner that is already fresh launches without waiting for another

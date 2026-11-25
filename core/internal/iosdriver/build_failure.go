@@ -25,6 +25,17 @@ var signingFailureMarkers = [...]string{
 	"No signing certificate",
 }
 
+// deviceUnavailableMarkers are the xcodebuild error fragments that say
+// the build could not use its destination: the device is not
+// connected, not paired, locked, or still preparing for development.
+// Each names the destination lookup itself, so a compile or signing
+// error never carries one.
+var deviceUnavailableMarkers = [...]string{
+	"Unable to find a device matching the provided destination specifier",
+	"Unable to find a destination matching the provided destination specifier",
+	"Timed out waiting for all destinations matching the provided destination specifier to become available",
+}
+
 // buildSigning is the signing configuration a build ran with. The
 // launcher resolves it from its configuration, so classifying a
 // failure never reads the process environment.
@@ -36,17 +47,26 @@ type buildSigning struct {
 
 // classifyBuildFailure turns the output of a failed
 // "xcodebuild build-for-testing" into a launcher error that names the
-// actual cause. A physical device build whose output names a signing
-// problem yields XctestErrSigning, phrased for a missing team or for a
-// profile and certificate mismatch. Every other failure yields
-// XctestErrBuildFailed. Both quote the distinct xcodebuild error
+// actual cause. A build that could not use its destination yields
+// XctestErrDeviceUnavailable, because no compile or signing step ran.
+// A physical device build whose output names a signing problem yields
+// XctestErrSigning, phrased for a missing team or for a profile and
+// certificate mismatch. Every other failure yields
+// XctestErrBuildFailed. Each quotes the distinct xcodebuild error
 // lines, or the tail of the raw output when there are none. deviceID
-// fills the setup command the message suggests.
+// fills the device the message names and the setup command it
+// suggests.
 func classifyBuildFailure(result process.Result, signing buildSigning, deviceID string) *XctestLauncherError {
 	output := result.Stdout + "\n" + result.Stderr
 	errorLines := xcodebuildErrorDiagnostics(output)
 	details := buildFailureDetails(result, quoteXcodebuildErrorLines(errorLines))
 
+	if cause, ok := deviceUnavailableCause(errorLines); ok {
+		return &XctestLauncherError{
+			Code:    XctestErrDeviceUnavailable,
+			Message: fmt.Sprintf("Device %s is not available for the runner build: %s", deviceID, cause) + details,
+		}
+	}
 	if signing.Device && isSigningBuildFailure(errorLines, output) {
 		if signing.DevTeam == "" {
 			return &XctestLauncherError{Code: XctestErrSigning, Message: missingDevTeamMessage(deviceID) + details}
@@ -74,6 +94,21 @@ func classifyBuildFailure(result process.Result, signing buildSigning, deviceID 
 			result.ExitCode, deviceID,
 		) + details,
 	}
+}
+
+// deviceUnavailableCause returns the error line that says the build
+// could not use its destination, and whether there is one. Only error
+// lines count, so a destination note elsewhere in the output never
+// turns a compile or signing failure into an unavailable device.
+func deviceUnavailableCause(errorLines []string) (string, bool) {
+	for _, line := range errorLines {
+		for _, marker := range deviceUnavailableMarkers {
+			if strings.Contains(line, marker) {
+				return quoteXcodebuildErrorLine(xcodebuildErrorText(line)), true
+			}
+		}
+	}
+	return "", false
 }
 
 // missingDevTeamMessage is the remedy for a physical device build with

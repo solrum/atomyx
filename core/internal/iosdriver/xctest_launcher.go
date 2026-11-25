@@ -113,6 +113,11 @@ const (
 	XctestErrLaunchTimeout XctestLauncherErrorCode = "launch-timeout"
 	XctestErrSpawnExit     XctestLauncherErrorCode = "spawn-exit"
 	XctestErrSimNotBooted  XctestLauncherErrorCode = "sim-not-booted"
+	// XctestErrDeviceUnavailable means the runner build could not use
+	// its destination, because the device is not connected, not
+	// paired, locked, or still preparing for development, so nothing
+	// was compiled.
+	XctestErrDeviceUnavailable XctestLauncherErrorCode = "device-unavailable"
 	// XctestErrRunnerMismatch means a runner answered on the port but
 	// is not the one this launch expects.
 	XctestErrRunnerMismatch XctestLauncherErrorCode = "runner-mismatch"

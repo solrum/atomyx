@@ -7,6 +7,24 @@ import (
 	"dev.atomyx/internal/process"
 )
 
+// destinationNotFoundStderr is what xcodebuild 27 prints to stderr when
+// the -destination id names no available device, as observed for both
+// a physical device and a simulator destination. The listed
+// destinations are shortened, and their ids and names are placeholders.
+const destinationNotFoundStderr = `2026-11-25 17:14:51.068 xcodebuild[45712:16151839] Writing error result bundle to /var/folders/xx/T/ResultBundle.xcresult
+xcodebuild: error: Unable to find a device matching the provided destination specifier:
+		{ platform:iOS, id:00000000-0000000000000000 }
+
+	The requested device could not be found because no available devices matched the request.
+
+	Destinations compatible with the "AtomyxDriver" scheme:
+		{ platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-iphoneos:placeholder, name:Any iOS Device }
+		{ platform:iOS Simulator, arch:arm64, id:SIM-PLACEHOLDER, OS:27.0, name:iPhone 17 }
+
+	Destinations incompatible with the "AtomyxDriver" scheme:
+		{ platform:macOS, arch:arm64e, id:MAC-PLACEHOLDER, name:My Mac, error:My Mac’s macOS platform doesn’t match AtomyxHostApp.app’s supported platforms. }
+`
+
 func TestClassifyBuildFailure(t *testing.T) {
 	device := buildSigning{Device: true, DevTeam: "TEAM123"}
 	tests := []struct {
@@ -118,6 +136,53 @@ func TestClassifyBuildFailure(t *testing.T) {
 			wantCode:     XctestErrSigning,
 			wantContains: []string{"Code signing failed for team TEAM123", "E.swift:1:1: error: five"},
 			wantAbsent:   []string{"F.swift"},
+		},
+		{
+			name:     "device destination not found is an unavailable device",
+			result:   process.Result{Stdout: "Build settings from command line:\n    DEVELOPMENT_TEAM = TEAM123\n", Stderr: destinationNotFoundStderr, ExitCode: 70},
+			signing:  device,
+			wantCode: XctestErrDeviceUnavailable,
+			wantContains: []string{
+				"Device DEV-1 is not available for the runner build: Unable to find a device matching the provided destination specifier:",
+				"xcodebuild errors:\nxcodebuild: error: Unable to find a device matching",
+			},
+			wantAbsent: []string{"Code signing failed", "build-for-testing failed"},
+		},
+		{
+			name:         "simulator destination not found is an unavailable device",
+			result:       process.Result{Stderr: strings.Replace(destinationNotFoundStderr, "platform:iOS, id:00000000", "platform:iOS Simulator, id:11111111", 1), ExitCode: 70},
+			signing:      buildSigning{},
+			wantCode:     XctestErrDeviceUnavailable,
+			wantContains: []string{"Device DEV-1 is not available for the runner build"},
+		},
+		{
+			name:         "destination wait timeout is an unavailable device",
+			result:       process.Result{Stderr: "xcodebuild: error: Timed out waiting for all destinations matching the provided destination specifier to become available\n", ExitCode: 70},
+			signing:      device,
+			wantCode:     XctestErrDeviceUnavailable,
+			wantContains: []string{"Timed out waiting for all destinations"},
+		},
+		{
+			name:         "older destination wording is an unavailable device",
+			result:       process.Result{Stderr: "xcodebuild: error: Unable to find a destination matching the provided destination specifier:\n", ExitCode: 70},
+			signing:      device,
+			wantCode:     XctestErrDeviceUnavailable,
+			wantContains: []string{"Unable to find a destination matching"},
+		},
+		{
+			name:         "destination wording outside an error line keeps a compile failure",
+			result:       process.Result{Stdout: "note: Unable to find a device matching the provided destination specifier\n" + swiftCompileStdout, ExitCode: 65},
+			signing:      device,
+			wantCode:     XctestErrBuildFailed,
+			wantContains: []string{"cannot find 'missingHelper' in scope"},
+			wantAbsent:   []string{"is not available for the runner build"},
+		},
+		{
+			name:       "signing failure keeps the signing code",
+			result:     process.Result{Stdout: profileMismatchStdout, Stderr: "** TEST BUILD FAILED **\n", ExitCode: 65},
+			signing:    device,
+			wantCode:   XctestErrSigning,
+			wantAbsent: []string{"is not available for the runner build"},
 		},
 		{
 			name:         "no output at all",

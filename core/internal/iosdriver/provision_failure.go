@@ -18,7 +18,8 @@ const iproxyNotInstalledRemedy = "Install libimobiledevice, which provides iprox
 // failed build, or a code signing problem, carries
 // diag.CodeAgentSetupFailed, because retrying cannot clear it until the
 // setup is fixed. Every other failure, such as a runner that was
-// launched and never answered, carries diag.CodeAgentUnreachable. Both
+// launched and never answered or a device that was not available for
+// the build, carries diag.CodeAgentUnreachable. Both
 // keep the launcher's own message, so a signing or build problem names
 // its xcodebuild line and its remedy. Cancellation and deadline errors,
 // and an error that already carries a code, pass through unchanged. The
@@ -83,6 +84,8 @@ func launchRemedy(err *XctestLauncherError) string {
 		return "Boot the simulator, then try again."
 	case XctestErrRunnerMismatch:
 		return "Stop the other runner or release the port it uses, then try again."
+	case XctestErrDeviceUnavailable:
+		return "Connect and unlock the device, wait until it finishes preparing, then try again."
 	case XctestErrLaunchTimeout, XctestErrSpawnExit:
 		return "Confirm the device is connected and unlocked, then try again."
 	default:
