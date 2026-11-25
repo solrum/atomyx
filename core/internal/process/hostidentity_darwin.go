@@ -3,6 +3,7 @@ package process
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -58,3 +59,6 @@ func hostBootTime() (time.Time, error) {
 }
 
 func ownProcessGroup() int { return syscall.Getpgrp() }
+
+// commandBase reduces an executable path to its file name.
+func commandBase(path string) string { return filepath.Base(path) }

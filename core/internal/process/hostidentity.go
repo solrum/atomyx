@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -59,9 +58,6 @@ func (SystemInspector) Inspect(pid int) (ProcessInfo, error) {
 
 // BootTime implements Inspector.
 func (SystemInspector) BootTime() (time.Time, error) { return hostBootTime() }
-
-// commandBase reduces an executable path to its file name.
-func commandBase(path string) string { return filepath.Base(path) }
 
 // OwnProcessGroup reports the process group of the running process.
 func OwnProcessGroup() int { return ownProcessGroup() }
