@@ -12,6 +12,11 @@ import (
 // binary on PATH.
 const iproxyNotInstalledRemedy = "Install libimobiledevice, which provides iproxy, then try again."
 
+// runnerBuildTimeoutRemedy is the remedy for a runner build that did
+// not finish within its timeout. Another Atomyx process building the
+// same runner can hold the build up, so waiting for it comes first.
+const runnerBuildTimeoutRemedy = "Wait for any other Atomyx process that is building the runner to finish, check that Xcode is installed and responsive, then try again."
+
 // ProvisionFailure turns an error from bringing the runner up for udid
 // into the coded error a caller reports. A failure to prepare the
 // runner on this host, which is a missing Xcode, project, or iproxy, a
@@ -81,15 +86,19 @@ func launchCode(err *XctestLauncherError) string {
 }
 
 // launchRemedy names the action that clears a launcher failure, or an
-// empty string when its message already says what to do.
+// empty string when its message already says what to do. A remedy the
+// launcher set on the error wins over the one its code implies.
 func launchRemedy(err *XctestLauncherError) string {
+	if err.Remedy != "" {
+		return err.Remedy
+	}
 	switch err.Code {
 	case XctestErrSimNotBooted:
 		return "Boot the simulator, then try again."
 	case XctestErrRunnerMismatch:
 		return "Stop the other runner or release the port it uses, then try again."
 	case XctestErrBuildTimeout:
-		return "Check that Xcode is installed and responsive, then try again."
+		return runnerBuildTimeoutRemedy
 	case XctestErrDeviceUnavailable:
 		return "Connect and unlock the device, wait until it finishes preparing, then try again."
 	case XctestErrLaunchTimeout, XctestErrSpawnExit:

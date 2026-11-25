@@ -136,6 +136,7 @@ func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
 	tests := []struct {
 		name          string
 		code          iosdriver.XctestLauncherErrorCode
+		remedy        string
 		wantCode      string
 		wantTransient bool
 		wantRemedy    string
@@ -147,12 +148,26 @@ func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
 			wantTransient: true,
 			wantRemedy:    "Connect and unlock the device, wait until it finishes preparing, then try again.",
 		},
+		{
+			name:          "simulator not available",
+			code:          iosdriver.XctestErrDeviceUnavailable,
+			remedy:        "Boot the simulator and wait until it finishes starting, then try again.",
+			wantCode:      diag.CodeAgentUnreachable,
+			wantTransient: true,
+			wantRemedy:    "Boot the simulator and wait until it finishes starting, then try again.",
+		},
+		{
+			name:       "build timeout",
+			code:       iosdriver.XctestErrBuildTimeout,
+			wantCode:   diag.CodeRunnerBuildTimeout,
+			wantRemedy: "Wait for any other Atomyx process that is building the runner to finish, check that Xcode is installed and responsive, then try again.",
+		},
 		{name: "build failed", code: iosdriver.XctestErrBuildFailed, wantCode: diag.CodeAgentSetupFailed},
 		{name: "signing", code: iosdriver.XctestErrSigning, wantCode: diag.CodeAgentSetupFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := iosdriver.ProvisionFailure("DEV-1", &iosdriver.XctestLauncherError{Code: tt.code, Message: "build stopped"})
+			err := iosdriver.ProvisionFailure("DEV-1", &iosdriver.XctestLauncherError{Code: tt.code, Message: "build stopped", Remedy: tt.remedy})
 			code, message, remedy := diag.Describe(err)
 			if code != tt.wantCode || message != "build stopped" || remedy != tt.wantRemedy {
 				t.Errorf("got %s %q %q, want %s %q %q", code, message, remedy, tt.wantCode, "build stopped", tt.wantRemedy)

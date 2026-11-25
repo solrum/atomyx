@@ -115,8 +115,8 @@ const (
 	XctestErrSimNotBooted  XctestLauncherErrorCode = "sim-not-booted"
 	// XctestErrDeviceUnavailable means the runner build could not use
 	// its destination, because the device is not connected, not
-	// paired, locked, or still preparing for development, so nothing
-	// was compiled.
+	// paired, locked, or still preparing for development, or the
+	// simulator is not available, so nothing was compiled.
 	XctestErrDeviceUnavailable XctestLauncherErrorCode = "device-unavailable"
 	// XctestErrBuildTimeout means the runner build did not finish
 	// within LaunchConfig.BuildTimeoutMs and was stopped.
@@ -135,6 +135,9 @@ type XctestLauncherError struct {
 	// ExitCode is the xcodebuild exit status for XctestErrSpawnExit,
 	// and zero for every other code.
 	ExitCode int
+	// Remedy is the action that clears this failure when it differs
+	// from the one its Code implies, and empty otherwise.
+	Remedy string
 }
 
 func (e *XctestLauncherError) Error() string { return e.Message }

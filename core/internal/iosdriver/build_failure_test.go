@@ -25,6 +25,25 @@ xcodebuild: error: Unable to find a device matching the provided destination spe
 		{ platform:macOS, arch:arm64e, id:MAC-PLACEHOLDER, name:My Mac, error:My Mac’s macOS platform doesn’t match AtomyxHostApp.app’s supported platforms. }
 `
 
+// ineligibleDestinationStderr is what xcodebuild 27 prints to stderr
+// when the -destination id names a simulator whose OS is below the
+// runner's deployment target, as observed with the deployment target
+// raised to 27.0 against an iOS 18.3.1 simulator. The listed
+// destinations are shortened, and their ids are placeholders.
+const ineligibleDestinationStderr = `2026-11-25 17:33:29.499 xcodebuild[59851:16277598] Writing error result bundle to /var/folders/xx/T/ResultBundle.xcresult
+xcodebuild: error: Unable to find a destination matching the provided destination specifier:
+		{ id:DEV-1 }
+
+	Destinations compatible with the "AtomyxDriver" scheme:
+		{ platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-iphoneos:placeholder, name:Any iOS Device }
+		{ platform:iOS Simulator, arch:arm64, id:SIM-27, OS:27.0, name:iPhone 18 Pro }
+
+	Destinations incompatible with the "AtomyxDriver" scheme:
+		{ platform:macOS, arch:arm64e, id:MAC-PLACEHOLDER, name:My Mac, error:My Mac’s macOS platform doesn’t match AtomyxHostApp.app’s supported platforms. You can change AtomyxHostApp.app’s Base SDK or Supported Platforms to support My Mac. }
+		{ platform:iOS Simulator, arch:arm64, id:OTHER-SIM, OS:18.3.1, name:iPhone 16 Plus, error:iPhone 16 Plus’s iOS Simulator 18.3.1 doesn’t match AtomyxHostApp.app’s iOS Simulator 27.0  deployment target. Upgrade iPhone 16 Plus’s iOS Simulator version or lower AtomyxHostApp.app’s deployment target. }
+		{ platform:iOS Simulator, arch:arm64, id:DEV-1, OS:18.3.1, name:iPhone 16, error:iPhone 16’s iOS Simulator 18.3.1 doesn’t match AtomyxHostApp.app’s iOS Simulator 27.0  deployment target. Upgrade iPhone 16’s iOS Simulator version or lower AtomyxHostApp.app’s deployment target. }
+`
+
 func TestClassifyBuildFailure(t *testing.T) {
 	device := buildSigning{Device: true, DevTeam: "TEAM123"}
 	tests := []struct {
@@ -34,6 +53,7 @@ func TestClassifyBuildFailure(t *testing.T) {
 		wantCode     XctestLauncherErrorCode
 		wantContains []string
 		wantAbsent   []string
+		wantRemedy   string
 	}{
 		{
 			name:     "profile and certificate mismatch",
@@ -149,25 +169,44 @@ func TestClassifyBuildFailure(t *testing.T) {
 			wantAbsent: []string{"Code signing failed", "build-for-testing failed"},
 		},
 		{
-			name:         "simulator destination not found is an unavailable device",
+			name:         "simulator destination not found is an unavailable simulator",
 			result:       process.Result{Stderr: strings.Replace(destinationNotFoundStderr, "platform:iOS, id:00000000", "platform:iOS Simulator, id:11111111", 1), ExitCode: 70},
 			signing:      buildSigning{},
 			wantCode:     XctestErrDeviceUnavailable,
 			wantContains: []string{"Device DEV-1 is not available for the runner build"},
+			wantRemedy:   simulatorUnavailableRemedy,
 		},
 		{
-			name:         "destination wait timeout is an unavailable device",
-			result:       process.Result{Stderr: "xcodebuild: error: Timed out waiting for all destinations matching the provided destination specifier to become available\n", ExitCode: 70},
+			name:     "destination below the deployment target is a setup failure",
+			result:   process.Result{Stderr: ineligibleDestinationStderr, ExitCode: 70},
+			signing:  buildSigning{},
+			wantCode: XctestErrBuildFailed,
+			wantContains: []string{
+				"Device DEV-1 cannot run the runner: iPhone 16’s iOS Simulator 18.3.1 doesn’t match AtomyxHostApp.app’s iOS Simulator 27.0  deployment target.",
+				"Use a device whose OS version meets the runner's deployment target",
+			},
+			wantAbsent: []string{"is not available for the runner build", "cannot run the runner: iPhone 16 Plus", "cannot run the runner: My Mac"},
+		},
+		{
+			name:         "destination not found with only other ineligible destinations is an unavailable device",
+			result:       process.Result{Stderr: strings.Replace(ineligibleDestinationStderr, "id:DEV-1, OS:18.3.1", "id:GONE-SIM, OS:18.3.1", 1), ExitCode: 70},
 			signing:      device,
 			wantCode:     XctestErrDeviceUnavailable,
-			wantContains: []string{"Timed out waiting for all destinations"},
+			wantContains: []string{"Device DEV-1 is not available for the runner build: Unable to find a destination matching"},
 		},
 		{
-			name:         "older destination wording is an unavailable device",
+			name:         "plain destination not found is an unavailable device",
 			result:       process.Result{Stderr: "xcodebuild: error: Unable to find a destination matching the provided destination specifier:\n", ExitCode: 70},
 			signing:      device,
 			wantCode:     XctestErrDeviceUnavailable,
 			wantContains: []string{"Unable to find a destination matching"},
+		},
+		{
+			name:         "a device found by platform mismatch alone is an unavailable device",
+			result:       process.Result{Stderr: "xcodebuild: error: Unable to find a destination matching the provided destination specifier:\n\t\t{ platform:macOS, id:DEV-1, name:My Mac, error:My Mac’s macOS platform doesn’t match AtomyxHostApp.app’s supported platforms. }\n", ExitCode: 70},
+			signing:      device,
+			wantCode:     XctestErrDeviceUnavailable,
+			wantContains: []string{"is not available for the runner build"},
 		},
 		{
 			name:         "destination wording outside an error line keeps a compile failure",
@@ -197,6 +236,9 @@ func TestClassifyBuildFailure(t *testing.T) {
 			got := classifyBuildFailure(tt.result, tt.signing, "DEV-1")
 			if got.Code != tt.wantCode {
 				t.Fatalf("Code = %q, want %q (message %q)", got.Code, tt.wantCode, got.Message)
+			}
+			if got.Remedy != tt.wantRemedy {
+				t.Errorf("Remedy = %q, want %q", got.Remedy, tt.wantRemedy)
 			}
 			for _, want := range tt.wantContains {
 				if !strings.Contains(got.Message, want) {
