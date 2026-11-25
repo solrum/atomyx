@@ -67,6 +67,8 @@ jobs:
         run: bash scripts/check-commit-size-hook.sh
       - name: End-to-end skip gate test
         run: bash scripts/check-e2e-skip-gate.sh
+      - name: End-to-end Android agent gate test
+        run: bash scripts/check-e2e-agent-gate.sh
       - name: Soak script test
         run: bash scripts/check-soak.sh
       - name: Nightly script test
