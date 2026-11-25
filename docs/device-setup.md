@@ -80,10 +80,19 @@ physical. A UDID that scan does not list fails with `DEVICE_NOT_FOUND`.
 
 ### One-time setup
 
-`atomyx setup --platform ios --device <UDID>` checks the Xcode command
-line tools, `iproxy`, and the signing team, and prints the exact
-`export ATOMYX_DEV_TEAM=<id>` line when it finds one team. It never writes
-`device.env`, so steps 1 and 2 below stay manual. See
+`atomyx setup --platform ios --device <UDID>` prepares the host:
+
+- It checks the Xcode command line tools.
+- It generates the driver's Xcode project with the bundle id in
+  `ATOMYX_BUNDLE_ID`, `dev.atomyx.driver.host` when unset. Generation
+  needs `xcodegen`, installed with `brew install xcodegen`.
+- It checks `iproxy`.
+- It checks the signing team and prints the exact
+  `export ATOMYX_DEV_TEAM=<id>` line when it finds one team.
+- It checks the signing style in `ATOMYX_CODE_SIGN_STYLE` and, for
+  `Manual`, `ATOMYX_PROVISIONING_PROFILE_SPECIFIER`.
+
+It never writes `device.env`, so steps 1 and 2 below stay manual. See
 [`atomyx driver setup`](cli.md#driver-setup) for the steps.
 
 1. **Create config file:**

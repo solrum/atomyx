@@ -184,6 +184,17 @@ the binary does not sit inside the checkout:
   profile and is required when the style is `Manual`. A `Manual`
   style without it fails with a signing error before `xcodebuild`
   runs.
+- `ATOMYX_BUNDLE_ID` is the host app bundle id the project is generated
+  with, `dev.atomyx.driver.host` when unset. Builds do not override
+  the bundle id, so it takes effect only when `atomyx setup --platform
+  ios` generates the project. The setup step `ios-project` compares it
+  with the bundle id in the generated project and regenerates on a
+  mismatch.
+
+`atomyx setup --platform ios --device <udid>` generates the project
+when it is missing, which needs `xcodegen` on `PATH`, and checks every
+variable above. A run against a directory without the project fails
+with a message that names that command.
 
 The CLI commands `run`, `suite`, and `doctor` decide whether an iOS
 `--device <udid>` is a simulator or a physical device by looking the

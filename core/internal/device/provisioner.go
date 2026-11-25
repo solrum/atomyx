@@ -217,6 +217,15 @@ func NewDriverProvisioner(deps DriverProvisionerDeps) *DriverProvisioner {
 
 var _ AgentProvisioner = (*DriverProvisioner)(nil)
 
+// ResolveIosProjectDir finds the platforms/ios-agent directory the same
+// way a runner launch does when no directory is configured: env when it
+// names an existing path, otherwise an upward search from the running
+// binary and the working directory. env is the value of
+// ATOMYX_IOS_DRIVER_DIR. An empty return means no directory was found.
+func ResolveIosProjectDir(env string) string {
+	return resolveIosProjectDir("", env)
+}
+
 // resolveIosProjectDir finds the platforms/ios-agent directory the
 // XCUITest launcher needs to build and run. Resolution tries three
 // tiers in order and returns the first that settles the question:

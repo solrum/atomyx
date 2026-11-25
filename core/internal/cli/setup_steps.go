@@ -35,6 +35,7 @@ var setupStepsByPlatform = map[string][]setupStepFactory{
 	},
 	"ios": {
 		iosXcodeEntry,
+		iosProjectEntry,
 		iosIproxyEntry,
 		iosSigningTeamEntry,
 		iosSigningStyleEntry,

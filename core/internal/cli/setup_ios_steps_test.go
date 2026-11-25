@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,8 +50,46 @@ func hostTools(t *testing.T, developerDir string, identities string, identitiesE
 	}
 }
 
+// hostAppProject is a generated project file reduced to the host app
+// configuration that carries the bundle id.
+func hostAppProject(bundleID string) string {
+	return "{\n\t\t\tbuildSettings = {\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = " + bundleID +
+		";\n\t\t\t\tPRODUCT_NAME = AtomyxHostApp;\n\t\t\t};\n}\n"
+}
+
+// useIOSProject points the setup run at a driver directory of its own,
+// generated for bundleID unless bundleID is empty, and clears every
+// signing input so the developer's shell cannot leak into the run. It
+// returns the directory.
+func useIOSProject(t *testing.T, bundleID string) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("ATOMYX_IOS_DRIVER_DIR", dir)
+	t.Setenv("ATOMYX_BUNDLE_ID", "")
+	t.Setenv("ATOMYX_CODE_SIGN_STYLE", "")
+	t.Setenv("ATOMYX_PROVISIONING_PROFILE_SPECIFIER", "")
+	if bundleID != "" {
+		writeIOSProject(t, dir, bundleID)
+	}
+	return dir
+}
+
+func writeIOSProject(t *testing.T, dir, bundleID string) {
+	t.Helper()
+	project := filepath.Join(dir, "AtomyxDriver.xcodeproj")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "project.pbxproj"), []byte(hostAppProject(bundleID)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func runIOSSetup(t *testing.T, flags map[string]FlagValue, tools fakeTools, host HostCommand) (int, setupReport) {
 	t.Helper()
+	if os.Getenv("ATOMYX_IOS_DRIVER_DIR") == "" {
+		useIOSProject(t, "dev.atomyx.driver.host")
+	}
 	var stdout, stderr bytes.Buffer
 	deps := setupDeps(t, &stdout, &stderr)
 	deps.Probe = iosDevices
@@ -65,7 +105,7 @@ func TestIOSSetupSimulatorNeedsNoIproxyOrSigning(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "SIM-1"}, fakeTools{"xcrun": "/usr/bin/xcrun"}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", errors.New("unused")))
 
-	want := "ios-xcode=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok"
+	want := "ios-xcode=ok ios-project=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok"
 	if code != 0 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 0 and %s", code, statuses(report), want)
 	}
@@ -75,12 +115,12 @@ func TestIOSSetupPhysicalDeviceWithoutIproxyAndTeamIsManual(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, fakeTools{"xcrun": "/usr/bin/xcrun"}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil))
 
-	want := "ios-xcode=ok ios-iproxy=manual ios-signing-team=manual ios-signing-style=ok"
+	want := "ios-xcode=ok ios-project=ok ios-iproxy=manual ios-signing-team=manual ios-signing-style=ok"
 	if code != 1 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 1 and %s", code, statuses(report), want)
 	}
-	if !strings.Contains(report.Steps[2].Remedy, "export ATOMYX_DEV_TEAM="+fakeTeam) {
-		t.Errorf("remedy = %q", report.Steps[2].Remedy)
+	if !strings.Contains(report.Steps[3].Remedy, "export ATOMYX_DEV_TEAM="+fakeTeam) {
+		t.Errorf("remedy = %q", report.Steps[3].Remedy)
 	}
 }
 
@@ -89,7 +129,7 @@ func TestIOSSetupPhysicalDeviceIsOkWhenEverythingIsPresent(t *testing.T) {
 	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy"}
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine+otherIdentity, nil))
 
-	if code != 0 || statuses(report) != "ios-xcode=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok" {
+	if code != 0 || statuses(report) != "ios-xcode=ok ios-project=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok" {
 		t.Fatalf("code = %d, steps = %s", code, statuses(report))
 	}
 }
@@ -112,7 +152,7 @@ func TestIOSSetupWithoutADeviceChecksWhatAPhysicalOneNeeds(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	code, report := runIOSSetup(t, map[string]FlagValue{}, fakeTools{"xcrun": "/usr/bin/xcrun"}, hostTools(t, "/dev", fakeIdentityLine, nil))
 
-	if code != 1 || report.Steps[1].Status != "manual" || report.Steps[2].Status != "manual" {
+	if code != 1 || report.Steps[2].Status != "manual" || report.Steps[3].Status != "manual" {
 		t.Errorf("code = %d, steps = %s", code, statuses(report))
 	}
 }
@@ -121,7 +161,7 @@ func TestIOSSetupWithoutAHostCommandRunnerFailsTheSigningStep(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	_, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/x"}, nil)
 
-	if report.Steps[0].Status != "manual" || report.Steps[2].Status != "failed" {
+	if report.Steps[0].Status != "manual" || report.Steps[3].Status != "failed" {
 		t.Errorf("steps = %s", statuses(report))
 	}
 }
@@ -141,19 +181,72 @@ func TestIOSSetupTreatsTheMemberIdInTheIdentityNameAsNoTeam(t *testing.T) {
 	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy"}
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil))
 
-	if code != 1 || report.Steps[2].Status != "manual" || !strings.Contains(report.Steps[2].Remedy, "export ATOMYX_DEV_TEAM="+fakeTeam) {
-		t.Errorf("code = %d, signing step = %+v", code, report.Steps[2])
+	if code != 1 || report.Steps[3].Status != "manual" || !strings.Contains(report.Steps[3].Remedy, "export ATOMYX_DEV_TEAM="+fakeTeam) {
+		t.Errorf("code = %d, signing step = %+v", code, report.Steps[3])
+	}
+}
+
+// generatingHost answers the iOS host commands and, for the generate
+// target, writes the project for the BUNDLE_ID argument into dir, as
+// the real target does. It records every generate invocation.
+func generatingHost(t *testing.T, dir string, invocations *[]string) HostCommand {
+	t.Helper()
+	base := hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil)
+	return func(ctx context.Context, name string, args ...string) (string, error) {
+		if name != "make" {
+			return base(ctx, name, args...)
+		}
+		*invocations = append(*invocations, strings.Join(args, " "))
+		for _, arg := range args {
+			if id, ok := strings.CutPrefix(arg, "BUNDLE_ID="); ok {
+				writeIOSProject(t, dir, id)
+			}
+		}
+		return "", nil
+	}
+}
+
+func TestIOSSetupGeneratesAMissingProjectWithTheRequestedBundleID(t *testing.T) {
+	dir := useIOSProject(t, "")
+	t.Setenv("ATOMYX_BUNDLE_ID", "com.example.driver")
+	t.Setenv("ATOMYX_DEV_TEAM", fakeTeam)
+	var invocations []string
+	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy", "xcodegen": "/opt/bin/xcodegen"}
+	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, generatingHost(t, dir, &invocations))
+
+	want := "ios-xcode=ok ios-project=fixed ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok"
+	if code != 0 || statuses(report) != want {
+		t.Fatalf("code = %d, steps = %s, want 0 and %s", code, statuses(report), want)
+	}
+	wantArgs := "-C " + dir + " generate BUNDLE_ID=com.example.driver DEV_TEAM=" + fakeTeam
+	if len(invocations) != 1 || invocations[0] != wantArgs {
+		t.Errorf("make invocations = %v, want [%s]", invocations, wantArgs)
+	}
+}
+
+func TestIOSSetupCheckReportsAProjectGeneratedForAnotherBundleID(t *testing.T) {
+	dir := useIOSProject(t, "dev.atomyx.driver.host")
+	t.Setenv("ATOMYX_BUNDLE_ID", "com.example.driver")
+	t.Setenv("ATOMYX_DEV_TEAM", "")
+	var invocations []string
+	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "SIM-1", "--check": true}, fakeTools{"xcrun": "/usr/bin/xcrun"}, generatingHost(t, dir, &invocations))
+
+	if code != 1 || report.Steps[1].Status != "manual" || !strings.Contains(report.Steps[1].Remedy, "brew install xcodegen") {
+		t.Errorf("code = %d, project step = %+v", code, report.Steps[1])
+	}
+	if len(invocations) != 0 {
+		t.Errorf("check mode ran make %v", invocations)
 	}
 }
 
 func TestIOSSetupManualSigningWithoutAProfileIsManual(t *testing.T) {
+	useIOSProject(t, "dev.atomyx.driver.host")
 	t.Setenv("ATOMYX_DEV_TEAM", fakeTeam)
 	t.Setenv("ATOMYX_CODE_SIGN_STYLE", "Manual")
-	t.Setenv("ATOMYX_PROVISIONING_PROFILE_SPECIFIER", "")
 	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy"}
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil))
 
-	if code != 1 || report.Steps[3].Status != "manual" || !strings.Contains(report.Steps[3].Message, "ATOMYX_PROVISIONING_PROFILE_SPECIFIER") {
-		t.Errorf("code = %d, signing style step = %+v", code, report.Steps[3])
+	if code != 1 || report.Steps[4].Status != "manual" || !strings.Contains(report.Steps[4].Message, "ATOMYX_PROVISIONING_PROFILE_SPECIFIER") {
+		t.Errorf("code = %d, signing style step = %+v", code, report.Steps[4])
 	}
 }

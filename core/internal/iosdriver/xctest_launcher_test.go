@@ -474,6 +474,9 @@ func TestXctestLauncher_EnsureRunning_NoProjectDirectory_ReturnsNoProjectError(t
 	if launchErr.Code != iosdriver.XctestErrNoProject {
 		t.Fatalf("Code = %q, want %q", launchErr.Code, iosdriver.XctestErrNoProject)
 	}
+	if !strings.Contains(launchErr.Message, "atomyx setup --platform ios --device SIM-1") || strings.Contains(launchErr.Message, "make") {
+		t.Errorf("Message = %q, want the setup command for the device and no make target", launchErr.Message)
+	}
 	if len(runner.Invocations()) != 0 {
 		t.Fatalf("invocations = %+v, want none when the xcodeproj is missing", runner.Invocations())
 	}

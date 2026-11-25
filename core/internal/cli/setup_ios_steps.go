@@ -31,6 +31,26 @@ func (h hostToolOutput) CodeSigningIdentities(ctx context.Context) (string, erro
 	return h.run(ctx, "security", "find-identity", "-v", "-p", "codesigning")
 }
 
+func (h hostToolOutput) RunHostCommand(ctx context.Context, name string, args ...string) (string, error) {
+	if h.run == nil {
+		return "", errHostCommandMissing
+	}
+	return h.run(ctx, name, args...)
+}
+
+// osProjectFiles reads driver project files from the local disk.
+type osProjectFiles struct{}
+
+func (osProjectFiles) ReadProjectFile(path string) ([]byte, error) { return os.ReadFile(path) }
+
+func (d Deps) hostCommandRunner() setup.HostCommandRunner {
+	return hostToolOutput{run: d.HostCommand}
+}
+
+func (d Deps) projectFileReader() setup.ProjectFileReader {
+	return osProjectFiles{}
+}
+
 func (d Deps) developerDirReader() setup.DeveloperDirReader {
 	return hostToolOutput{run: d.HostCommand}
 }
@@ -56,6 +76,18 @@ func iosTarget(t setupTarget) setup.IOSTarget {
 
 func iosXcodeEntry(t setupTarget) setup.Entry {
 	return setup.Entry{Step: setup.NewIOSXcodeStep(t.Deps.toolLocator(), t.Deps.developerDirReader())}
+}
+
+func iosProjectEntry(t setupTarget) setup.Entry {
+	cfg := setup.IOSProjectConfig{
+		ProjectDir: device.ResolveIosProjectDir(os.Getenv("ATOMYX_IOS_DRIVER_DIR")),
+		BundleID:   os.Getenv("ATOMYX_BUNDLE_ID"),
+		DevTeam:    os.Getenv("ATOMYX_DEV_TEAM"),
+	}
+	return setup.Entry{
+		Step:     setup.NewIOSProjectStep(cfg, t.Deps.toolLocator(), t.Deps.projectFileReader(), t.Deps.hostCommandRunner()),
+		Requires: []string{setup.IOSXcodeStepID},
+	}
 }
 
 func iosIproxyEntry(t setupTarget) setup.Entry {

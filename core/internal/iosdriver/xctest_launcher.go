@@ -446,11 +446,15 @@ func (l *XctestLauncher) ensureBuilt(ctx context.Context, alwaysLock bool) error
 	projectFileName := l.cfg.projectFileName()
 	xcodeprojPath := filepath.Join(l.cfg.ProjectDir, projectFileName)
 	if _, err := os.Stat(xcodeprojPath); err != nil {
+		deviceID := l.cfg.UDID
+		if deviceID == "" {
+			deviceID = "<id>"
+		}
 		return &XctestLauncherError{
 			Code: XctestErrNoProject,
 			Message: fmt.Sprintf(
-				"%s not found at %s. Run `cd %s && make setup` first.",
-				projectFileName, xcodeprojPath, l.cfg.ProjectDir,
+				"%s not found at %s. Run `atomyx setup --platform ios --device %s` to generate it.",
+				projectFileName, xcodeprojPath, deviceID,
 			),
 		}
 	}
