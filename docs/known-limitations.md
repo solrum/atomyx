@@ -364,19 +364,22 @@ the attempt in `index.json`, and read the files in its `videos`.
 the requested point, or `setOrientation` reports that the layout never
 changed although the app rotated.
 
-**Where**: the iOS driver, in two cases:
+**Where**: the iOS driver, when it does not know which app is in front:
 
-- An app is in landscape in front, and the driver has not learned
-  which app it is. The driver learns the app in front from a
-  `launchApp` that names it, from an `openLink` without an app, and
-  from a hierarchy read, but a hierarchy read teaches it only while no
-  app is tracked. Once a `launchApp` has named one app, a hierarchy
-  read does not reveal a different app that later comes to the front,
-  for example one opened from its home screen icon. Opening an app from
-  its icon, as the first action of a run or after another app was
-  launched, is the common way to hit this.
+- The first actions of a run are gestures on an app in landscape that
+  no `launchApp`, `openLink`, or hierarchy read has shown the driver
+  yet.
+- The app came to the front after the driver last listed the installed
+  apps, for example an app installed during the run, or the listing
+  failed and is not due for a retry yet.
+- The app is still launching and has no window yet, which lasts about
+  one second.
 - An iPad app runs in Split View, Slide Over, or Stage Manager, where
   the window shape does not match the screen orientation.
+
+In the same cases, typing and key presses that need an app fail with
+"the app in front is not known to the driver" instead of reaching a
+hidden app.
 
 **Why**: the driver decides between portrait and landscape from the
 shape of the frame of the app it knows is in front, and falls back to
@@ -384,8 +387,7 @@ the home screen's frame, which stays portrait, when it knows none. A
 resized iPad window can be taller than wide in landscape, or wider
 than tall in portrait.
 
-**Workaround**: start the app under test with `launchApp` before the
-first gesture, and launch it again with `launchApp` whenever another
-app has come to the front. A hierarchy read helps only at the start of
-a run, before any app is tracked. On iPad, run the app under test full
-screen while a script drives it.
+**Workaround**: start the app under test with `launchApp`, or read the
+hierarchy once, before the first gesture. When an app installed during
+the run comes to the front, launch it with `launchApp`. On iPad, run
+the app under test full screen while a script drives it.

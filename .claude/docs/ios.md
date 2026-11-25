@@ -736,13 +736,16 @@ tracked app only when no app is tracked. While a tracked app is in the
 background, the candidate in front is used without rebinding, so a
 tracked app that hands off to another app and comes back keeps its
 binding. `dumpRawTree` and the commands that act on an app probe the
-whole remembered list. `getScreenSize` and the gesture orientation
-read probe at most 16 candidates per call, continuing where the last
-call stopped, and remember a probe of the whole list that found
-nothing until the runner changes the app in front, `setOrientation`
-runs, or one second passes. Only when no candidate is in front do they
-read Springboard, whose frame stays portrait while another app is
-landscape.
+whole remembered list on every call. `getScreenSize` and the gesture
+orientation read probe at most 16 candidates per call, continuing where
+the last call stopped. Any probe of the whole list that finds nothing
+is remembered, and only these two capped reads skip probing while it
+is remembered, until the runner changes the app in front,
+`setOrientation` runs, or one second passes. For the same lifetime the
+capped reads also skip candidates already seen in the foreground with
+no window, without querying them again. Only when no candidate is in
+front do they read Springboard, whose frame stays portrait while
+another app is landscape.
 
 **Tracked app liveness.** Each command reads the tracked app's
 process state once, through `XCUIBridge.appState`. The tracked
@@ -762,12 +765,14 @@ an external termination leaves it in place. The contract per command:
   wait keeps going. The keyboard-focused frame lookup during a dump
   never fails the dump.
 - `typeText`, `pressKey` (strategies that need an app), `hideKeyboard`,
-  `getKeyboard`, and `clearFocusedInput` act on the app in front. With
-  no known app in front they act on a backgrounded tracked app. They
-  reply "the app is not running, launch it first" when the tracked app
-  has exited and nothing else is in front, and "no app launched, call
-  launchApp first" when none was ever tracked and no candidate is in
-  front.
+  `getKeyboard`, and `clearFocusedInput` act on the app in front. They
+  never send input to an app that is not in front. They reply "the app
+  in front is not known to the driver, launch it with launchApp first"
+  when the tracked app is in the background and no candidate is in
+  front, "the app is not running, launch it first" when the tracked
+  app has exited and nothing else is in front, and "no app launched,
+  call launchApp first" when none was ever tracked and no candidate is
+  in front. `pressKey home` needs no app.
 - `launchApp` with `noReset` attaches only to a running tracked app.
   When the tracked app has exited, it launches a fresh instance and
   replaces the tracked reference. The attach path never starts the
