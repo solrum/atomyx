@@ -18,7 +18,16 @@ final class DriverState {
     var currentApp: XCUIApplication? {
         didSet { onForegroundChange() }
     }
-    var currentBundleId: String = ""
+    var currentBundleId: String = "" {
+        didSet { foregroundCandidates.noteMostRecent(currentBundleId) }
+    }
+
+    /// Candidates for the app in front when it is not the tracked app.
+    let foregroundCandidates: ForegroundAppCandidates
+
+    init(foregroundCandidates: ForegroundAppCandidates = ForegroundAppCandidates()) {
+        self.foregroundCandidates = foregroundCandidates
+    }
 
     /// Runs whenever the tracked app changes or a command reports that the
     /// app on screen may have changed. The composition root sets it once,

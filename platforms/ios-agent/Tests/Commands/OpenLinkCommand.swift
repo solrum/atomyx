@@ -14,6 +14,10 @@ import Foundation
 ///   - `reason`: present when `opened` is false. `unsupported-os` means
 ///     the OS predates iOS 16.4, which is permanent for the device.
 ///
+///   - `bundleIdCandidates: [String]`: optional. Bundle ids that may
+///     handle the link. The runner remembers them so gesture mapping and
+///     screen size reads can find the handler once it is in front.
+///
 /// Without a `bundleId` the tracked app does not change, because the
 /// handler of a link is not known to XCUITest. A caller that needs the
 /// handler tracked names it.
@@ -28,6 +32,9 @@ final class OpenLinkCommand: CommandHandler {
             return .error(id: request.id, message: "url is not a valid URL")
         }
         let bundleId = (request.args["bundleId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if let candidates = request.args["bundleIdCandidates"] as? [String] {
+            state.foregroundCandidates.remember(candidates)
+        }
         switch bridge.openLink(url: url, bundleId: bundleId) {
         case .unsupported:
             return .ok(id: request.id, data: ["opened": false, "reason": "unsupported-os"])

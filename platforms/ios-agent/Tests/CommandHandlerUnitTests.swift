@@ -1666,7 +1666,14 @@ final class MockXCUIBridge: XCUIBridge {
         return tree
     }
 
-    func getScreenSize(app _: XCUIApplication) -> CGSize {
+    /// When set, answers screen size queries with the queried app in hand,
+    /// so a test can check which app the size was read from.
+    var screenSizeForApp: ((XCUIApplication) -> CGSize)?
+
+    func getScreenSize(app: XCUIApplication) -> CGSize {
+        if let sizeForApp = screenSizeForApp {
+            return sizeForApp(app)
+        }
         return screenSizeBehavior()
     }
 

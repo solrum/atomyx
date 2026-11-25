@@ -17,10 +17,12 @@ import XCTest
 ///     picks the first whose state is `.runningForeground`. This
 ///     unblocks an inspector that wants to dump whatever the user
 ///     is looking at, without forcing an explicit `launchApp`
-///     call. When no candidate is in the foreground, the dump is
-///     the Springboard tree and nothing is cached as `currentApp`,
-///     so a visibility check after the app was terminated
-///     externally sees the home screen instead of an error.
+///     call. The list is remembered, so gesture mapping and screen
+///     size reads can find the same app later. When no candidate is
+///     in the foreground, the dump is the Springboard tree and
+///     nothing is cached as `currentApp`, so a visibility check
+///     after the app was terminated externally sees the home screen
+///     instead of an error.
 ///
 /// `XCUIApplication()` with no bundle id is intentionally not
 /// used here, because the runner is a standalone XCTest bundle with no
@@ -48,7 +50,8 @@ final class DumpRawTreeCommand: CommandHandler {
         if case .running(let bound) = tracked {
             app = bound
         } else if let candidates = request.args["bundleIdCandidates"] as? [String], !candidates.isEmpty {
-            if let resolved = Self.firstForegroundCandidate(candidates) {
+            state.foregroundCandidates.remember(candidates)
+            if let resolved = state.foregroundCandidates.firstForeground(in: candidates) {
                 // Cache for subsequent calls, so the host saves a roundtrip
                 // and we keep snapshot/touch routing consistent.
                 state.currentApp = resolved.app
@@ -82,20 +85,5 @@ final class DumpRawTreeCommand: CommandHandler {
         var data: [String: Any] = ["root": root]
         if let bid = attachedBundleId { data["bundleId"] = bid }
         return .ok(id: request.id, data: data)
-    }
-
-    /// Probe each candidate via `XCUIApplication.state` and return
-    /// the first one currently in `.runningForeground`. Background
-    /// or not-running apps are skipped. Probing is cheap because it does
-    /// not require launching or attaching, only an inspect of the
-    /// application proxy state.
-    private static func firstForegroundCandidate(_ bundleIds: [String]) -> (app: XCUIApplication, bundleId: String)? {
-        for bid in bundleIds {
-            let probe = XCUIApplication(bundleIdentifier: bid)
-            if probe.state == .runningForeground {
-                return (probe, bid)
-            }
-        }
-        return nil
     }
 }

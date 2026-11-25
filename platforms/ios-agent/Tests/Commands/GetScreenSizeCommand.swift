@@ -2,9 +2,13 @@ import Foundation
 import XCTest
 
 /// Return the device's screen frame in points. Resolves against
-/// the tracked app while it is running; otherwise falls back to
-/// the Springboard proxy, whose `frame` matches the full screen
-/// rect without requiring an app launch.
+/// the tracked app while it is in the foreground, then against the
+/// first remembered candidate in the foreground, which becomes the
+/// tracked app. Otherwise falls back to the Springboard proxy, whose
+/// `frame` matches the full screen rect without requiring an app
+/// launch. The frame follows the foreground app's interface
+/// orientation, which Springboard's frame does not when another app
+/// is in front.
 ///
 /// Used by the host adapter to determine whether a resolved element
 /// is inside the visible viewport before dispatching a coordinate
@@ -23,12 +27,8 @@ final class GetScreenSizeCommand: CommandHandler {
     let type = "getScreenSize"
 
     func handle(_ request: Request, bridge: XCUIBridge, state: DriverState) -> Response {
-        let app: XCUIApplication
-        if case .running(let live) = state.resolveTrackedApp(bridge: bridge) {
-            app = live
-        } else {
-            app = DriverState.springboard()
-        }
+        let app = state.resolveForegroundApp { bridge.appState(app: $0) == .runningForeground }
+            ?? DriverState.springboard()
         let size = bridge.getScreenSize(app: app)
         return .ok(id: request.id, data: [
             "width": Int(size.width),
