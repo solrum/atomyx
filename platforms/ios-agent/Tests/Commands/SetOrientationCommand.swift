@@ -18,6 +18,13 @@ import Foundation
 final class SetOrientationCommand: CommandHandler {
     let type = "setOrientation"
 
+    /// Seconds after a set during which the interface orientation is read
+    /// live instead of cached. The system can report the new orientation
+    /// before the app finishes rotating, so a value read in that time may
+    /// hold the old frame shape. Two seconds covers the rotation animation
+    /// with margin.
+    static let rotationSettleWindow: TimeInterval = 2.0
+
     private let tracker: DeviceOrientationTracker
     private let interfaceOrientationCache: InterfaceOrientationInvalidating
 
@@ -35,7 +42,7 @@ final class SetOrientationCommand: CommandHandler {
         }
         bridge.setDeviceOrientation(orientation)
         tracker.record(orientation)
-        interfaceOrientationCache.invalidate()
+        interfaceOrientationCache.invalidate(bypassingFor: Self.rotationSettleWindow)
         return .ok(id: request.id, data: ["orientation": orientation.rawValue])
     }
 }

@@ -262,10 +262,15 @@ final class DeviceOrientationTests: XCTestCase {
     private let landscapeApp = CGSize(width: 926, height: 428)
 
     private func foreground(
-        _ cached: DeviceOrientationTracker,
-        appSize: CGSize?
+        _ side: DeviceOrientationTracker,
+        appSize: CGSize?,
+        fallbackSize: CGSize? = nil
     ) -> ForegroundInterfaceOrientation {
-        return ForegroundInterfaceOrientation(cached: cached) { appSize }
+        return ForegroundInterfaceOrientation(
+            landscapeSide: side,
+            readTrackedAppSize: { appSize },
+            readFallbackAppSize: { fallbackSize }
+        )
     }
 
     private func seededTracker(deviceOrientationRaw raw: Int) -> DeviceOrientationTracker {
@@ -336,16 +341,71 @@ final class DeviceOrientationTests: XCTestCase {
         XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.portrait)
     }
 
-    func testNoAppFrameFallsBackToTheCachedOrientation() {
-        let physical = foreground(seededTracker(deviceOrientationRaw: 3), appSize: nil)
-        XCTAssertEqual(physical.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+    func testNoTrackedAppOnALandscapeDeviceUsesThePortraitFallbackFrame() {
+        for raw in [3, 4] {
+            let source = foreground(seededTracker(deviceOrientationRaw: raw), appSize: nil, fallbackSize: portraitApp)
+            XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.portrait, "raw \(raw)")
+            let mapped = PortraitSpace.map(
+                CGPoint(x: 214, y: 810),
+                interfaceOrientationCode: source.interfaceOrientationCode,
+                portraitSize: source.portraitSize
+            )
+            XCTAssertEqual(mapped, CGPoint(x: 214, y: 810), "raw \(raw)")
+        }
+    }
 
-        let recorded = seededTracker(deviceOrientationRaw: 3)
-        recorded.record(.portrait)
-        XCTAssertEqual(foreground(recorded, appSize: nil).interfaceOrientationCode, InterfaceOrientationCode.portrait)
+    func testNoTrackedAppWithALandscapeFallbackFrameTakesTheTrackerSide() {
+        let left = foreground(seededTracker(deviceOrientationRaw: 4), appSize: nil, fallbackSize: landscapeApp)
+        XCTAssertEqual(left.interfaceOrientationCode, InterfaceOrientationCode.landscapeLeft)
 
-        let empty = foreground(seededTracker(deviceOrientationRaw: 4), appSize: .zero)
-        XCTAssertEqual(empty.interfaceOrientationCode, InterfaceOrientationCode.landscapeLeft)
+        let right = foreground(seededTracker(deviceOrientationRaw: 3), appSize: nil, fallbackSize: landscapeApp)
+        XCTAssertEqual(right.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+    }
+
+    func testEmptyTrackedFrameUsesTheFallbackFrame() {
+        let source = foreground(seededTracker(deviceOrientationRaw: 4), appSize: .zero, fallbackSize: portraitApp)
+        XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+    }
+
+    func testTrackedFrameWinsOverTheFallbackFrame() {
+        var fallbackReads = 0
+        let source = ForegroundInterfaceOrientation(
+            landscapeSide: seededTracker(deviceOrientationRaw: 3),
+            readTrackedAppSize: { self.landscapeApp },
+            readFallbackAppSize: {
+                fallbackReads += 1
+                return self.portraitApp
+            }
+        )
+        XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+        XCTAssertEqual(fallbackReads, 0)
+    }
+
+    func testNoFrameAtAllIsPortraitWhateverThePhysicalOrientation() {
+        for raw in [1, 3, 4] {
+            let none = foreground(seededTracker(deviceOrientationRaw: raw), appSize: nil, fallbackSize: nil)
+            XCTAssertEqual(none.interfaceOrientationCode, InterfaceOrientationCode.portrait, "raw \(raw)")
+
+            let empty = foreground(seededTracker(deviceOrientationRaw: raw), appSize: .zero, fallbackSize: .zero)
+            XCTAssertEqual(empty.interfaceOrientationCode, InterfaceOrientationCode.portrait, "raw \(raw)")
+        }
+    }
+
+    func testResolvingAKnownAppFrameReadsNoFrame() {
+        let source = ForegroundInterfaceOrientation(
+            landscapeSide: seededTracker(deviceOrientationRaw: 4),
+            readTrackedAppSize: {
+                XCTFail("a known frame needs no read")
+                return nil
+            },
+            readFallbackAppSize: {
+                XCTFail("a known frame needs no read")
+                return nil
+            }
+        )
+        XCTAssertEqual(source.interfaceOrientationCode(appSize: portraitApp), InterfaceOrientationCode.portrait)
+        XCTAssertEqual(source.interfaceOrientationCode(appSize: landscapeApp), InterfaceOrientationCode.landscapeLeft)
+        XCTAssertEqual(source.interfaceOrientationCode(appSize: nil), InterfaceOrientationCode.portrait)
     }
 
     func testLandscapeAppWithNoLandscapeHintDefaultsToLandscapeRight() {
@@ -359,19 +419,23 @@ final class DeviceOrientationTests: XCTestCase {
         XCTAssertEqual(
             ForegroundInterfaceOrientation.code(
                 appSize: CGSize(width: 500, height: 500),
-                cachedCode: InterfaceOrientationCode.landscapeLeft),
+                sideCode: InterfaceOrientationCode.landscapeLeft),
             InterfaceOrientationCode.portrait)
     }
 
     func testAppFrameIsReadOnTheMainThreadFromAGestureQueue() {
         let lock = NSLock()
         var readOnMain: Bool?
-        let source = ForegroundInterfaceOrientation(cached: DeviceOrientationTracker()) {
-            lock.lock()
-            readOnMain = Thread.isMainThread
-            lock.unlock()
-            return CGSize(width: 926, height: 428)
-        }
+        let source = ForegroundInterfaceOrientation(
+            landscapeSide: DeviceOrientationTracker(),
+            readTrackedAppSize: {
+                lock.lock()
+                readOnMain = Thread.isMainThread
+                lock.unlock()
+                return CGSize(width: 926, height: 428)
+            },
+            readFallbackAppSize: { nil }
+        )
         let done = expectation(description: "gesture queue read")
         var code: Int?
         DispatchQueue.global(qos: .userInitiated).async {

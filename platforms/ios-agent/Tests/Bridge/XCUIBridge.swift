@@ -225,13 +225,13 @@ protocol XCUIBridge {
 /// Works on iOS 15+ / Xcode 14+. Bleeding-edge APIs belong in a
 /// separate bridge class when they appear. Do not leak them here.
 final class DefaultXCUIBridge: XCUIBridge {
-    private let orientationSource: InterfaceOrientationSource?
+    private let orientationResolver: AppFrameOrientationResolving?
 
-    /// `orientationSource` lets the hierarchy dump place the software
-    /// keyboard in interface space. Without it the keyboard stays in the
-    /// space the system reports it in.
-    init(orientationSource: InterfaceOrientationSource? = nil) {
-        self.orientationSource = orientationSource
+    /// `orientationResolver` lets the hierarchy dump place the software
+    /// keyboard in interface space, judged from the dumped app's own frame.
+    /// Without it the keyboard stays in the space the system reports it in.
+    init(orientationResolver: AppFrameOrientationResolving? = nil) {
+        self.orientationResolver = orientationResolver
     }
 
     func launchApp(
@@ -352,14 +352,15 @@ final class DefaultXCUIBridge: XCUIBridge {
 
     func dumpRawTree(app: XCUIApplication) throws -> [String: Any] {
         let root = try app.snapshot()
-        let tree = Self.buildRawTree(root: root, screen: app.frame) {
+        let screen = app.frame
+        let tree = Self.buildRawTree(root: root, screen: screen) {
             Self.keyboardFocusedFrame(in: app)
         }
-        guard let source = orientationSource else { return tree }
+        guard let resolver = orientationResolver else { return tree }
         return KeyboardSpace.remap(
             tree,
-            interfaceOrientationCode: source.interfaceOrientationCode,
-            portraitSize: source.portraitSize
+            interfaceOrientationCode: resolver.interfaceOrientationCode(appSize: screen.size),
+            portraitSize: resolver.portraitSize
         )
     }
 

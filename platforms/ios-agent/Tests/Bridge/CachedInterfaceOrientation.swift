@@ -5,6 +5,10 @@ import CoreGraphics
 /// its source.
 protocol InterfaceOrientationInvalidating: AnyObject {
     func invalidate()
+
+    /// Drops the cached orientation and keeps every read going to the
+    /// source for the next `duration` seconds.
+    func invalidate(bypassingFor duration: TimeInterval)
 }
 
 /// Interface orientation source that remembers the code another source
@@ -32,6 +36,7 @@ final class CachedInterfaceOrientation: InterfaceOrientationSource, InterfaceOri
     private var cachedCode: Int?
     private var cachedAt: TimeInterval = 0
     private var generation = 0
+    private var bypassUntil: TimeInterval = -.infinity
 
     /// - Parameters:
     ///   - source: orientation read on a miss.
@@ -50,7 +55,8 @@ final class CachedInterfaceOrientation: InterfaceOrientationSource, InterfaceOri
     var interfaceOrientationCode: Int {
         lock.lock()
         let readAt = now()
-        if let code = cachedCode, readAt - cachedAt < timeToLive {
+        let bypassing = readAt < bypassUntil
+        if !bypassing, let code = cachedCode, readAt - cachedAt < timeToLive {
             lock.unlock()
             return code
         }
@@ -62,8 +68,9 @@ final class CachedInterfaceOrientation: InterfaceOrientationSource, InterfaceOri
         lock.lock()
         defer { lock.unlock() }
         // An invalidation during the read means the value may predate the
-        // change, so it is returned to this caller but not kept.
-        if generation == startGeneration {
+        // change, and a read inside a bypass window may predate a rotation
+        // still in progress, so either is returned to this caller but not kept.
+        if generation == startGeneration && !bypassing {
             cachedCode = code
             cachedAt = readAt
         }
@@ -79,5 +86,13 @@ final class CachedInterfaceOrientation: InterfaceOrientationSource, InterfaceOri
         defer { lock.unlock() }
         cachedCode = nil
         generation += 1
+    }
+
+    func invalidate(bypassingFor duration: TimeInterval) {
+        lock.lock()
+        defer { lock.unlock() }
+        cachedCode = nil
+        generation += 1
+        bypassUntil = max(bypassUntil, now() + duration)
     }
 }

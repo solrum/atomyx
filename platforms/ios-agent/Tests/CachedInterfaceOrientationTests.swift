@@ -155,13 +155,89 @@ final class CachedInterfaceOrientationTests: XCTestCase {
         XCTAssertEqual(invalidations, 2)
     }
 
-    func testNoFrameFallbackIsUnchangedThroughTheCache() {
+    func testNoFrameIsPortraitThroughTheCache() {
         let tracker = DeviceOrientationTracker()
         tracker.record(.landscapeLeft)
-        let foreground = ForegroundInterfaceOrientation(cached: tracker) { nil }
+        let foreground = ForegroundInterfaceOrientation(
+            landscapeSide: tracker,
+            readTrackedAppSize: { nil },
+            readFallbackAppSize: { nil }
+        )
         let cache = CachedInterfaceOrientation(source: foreground, timeToLive: 1.0) { 0 }
 
+        XCTAssertEqual(cache.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+    }
+
+    func testReadsInsideABypassWindowGoToTheSourceAndAreNotKept() {
+        let source = CountingSource(code: InterfaceOrientationCode.portrait)
+        let clock = ManualClock()
+        let cache = makeCache(source, clock: clock)
+
+        _ = cache.interfaceOrientationCode
+        cache.invalidate(bypassingFor: 2.0)
+
+        XCTAssertEqual(cache.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+        source.code = InterfaceOrientationCode.landscapeLeft
+        clock.seconds += 0.1
+        XCTAssertEqual(cache.interfaceOrientationCode, InterfaceOrientationCode.landscapeLeft)
+        clock.seconds += 1.8
+        XCTAssertEqual(cache.interfaceOrientationCode, InterfaceOrientationCode.landscapeLeft)
+        XCTAssertEqual(source.reads, 4)
+
+        clock.seconds += 0.2
+        _ = cache.interfaceOrientationCode
+        _ = cache.interfaceOrientationCode
+        XCTAssertEqual(source.reads, 5)
+    }
+
+    func testSetOrientationCannotKeepAPreRotationShape() {
+        let tracker = DeviceOrientationTracker()
+        var appSize = CGSize(width: 428, height: 926)
+        let foreground = ForegroundInterfaceOrientation(
+            landscapeSide: tracker,
+            readTrackedAppSize: { appSize },
+            readFallbackAppSize: { nil }
+        )
+        let clock = ManualClock()
+        let cache = CachedInterfaceOrientation(source: foreground, timeToLive: 1.0) { clock.seconds }
+        let cmd = SetOrientationCommand(tracker: tracker, interfaceOrientationCache: cache)
+
+        let resp = cmd.handle(
+            Request(id: 1, type: "setOrientation", args: ["orientation": "landscapeLeft"]),
+            bridge: MockXCUIBridge(),
+            state: DriverState()
+        )
+        XCTAssertTrue(resp.ok)
+
+        // The app has not rotated yet when the first gesture reads.
+        XCTAssertEqual(cache.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+        appSize = CGSize(width: 926, height: 428)
+        clock.seconds += 0.3
         XCTAssertEqual(cache.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+
+        clock.seconds += SetOrientationCommand.rotationSettleWindow
+        XCTAssertEqual(cache.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+    }
+
+    func testSetOrientationBypassesTheCacheForTheSettleWindow() {
+        let source = CountingSource(code: InterfaceOrientationCode.portrait)
+        let clock = ManualClock()
+        let cache = makeCache(source, clock: clock)
+        let cmd = SetOrientationCommand(tracker: DeviceOrientationTracker(), interfaceOrientationCache: cache)
+
+        _ = cmd.handle(
+            Request(id: 1, type: "setOrientation", args: ["orientation": "landscapeRight"]),
+            bridge: MockXCUIBridge(),
+            state: DriverState()
+        )
+        _ = cache.interfaceOrientationCode
+        _ = cache.interfaceOrientationCode
+        XCTAssertEqual(source.reads, 2)
+
+        clock.seconds += SetOrientationCommand.rotationSettleWindow
+        _ = cache.interfaceOrientationCode
+        _ = cache.interfaceOrientationCode
+        XCTAssertEqual(source.reads, 3)
     }
 
     func testInvalidationDuringAReadDiscardsTheReadValue() {

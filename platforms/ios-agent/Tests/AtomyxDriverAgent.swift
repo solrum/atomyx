@@ -48,13 +48,17 @@ final class AtomyxDriverAgent: XCTestCase {
         let environment = RunnerEnvironment()
         let orientation = DeviceOrientationTracker()
         let state = DriverState()
-        let foregroundOrientation = ForegroundInterfaceOrientation(cached: orientation) {
-            guard let app = state.currentApp, app.state == .runningForeground else { return nil }
-            return app.frame.size
-        }
+        let foregroundOrientation = ForegroundInterfaceOrientation(
+            landscapeSide: orientation,
+            readTrackedAppSize: {
+                guard let app = state.currentApp, app.state == .runningForeground else { return nil }
+                return app.frame.size
+            },
+            readFallbackAppSize: { DriverState.springboard().frame.size }
+        )
         let interfaceOrientation = CachedInterfaceOrientation(source: foregroundOrientation)
         state.onForegroundChange = { [weak interfaceOrientation] in interfaceOrientation?.invalidate() }
-        let bridge = DefaultXCUIBridge(orientationSource: interfaceOrientation)
+        let bridge = DefaultXCUIBridge(orientationResolver: foregroundOrientation)
 
         // The factory probes for the multi-pointer-capable backend
         // and falls back to the coordinate backend on probe failure.

@@ -113,9 +113,8 @@ enum PortraitSpace {
 }
 
 /// Holds the last known device orientation so a gesture never has to ask
-/// the system for it. `ForegroundInterfaceOrientation` uses it to pick the
-/// landscape side, and as the fallback when the app's own frame cannot be
-/// read. The first read of `XCUIDevice.orientation` takes several seconds,
+/// the system for it. `ForegroundInterfaceOrientation` uses it only to pick
+/// the landscape side of a landscape app frame. The first read of `XCUIDevice.orientation` takes several seconds,
 /// which is longer than a gesture call may wait, so the value is seeded
 /// once at startup and updated by every orientation change the runner
 /// makes.
