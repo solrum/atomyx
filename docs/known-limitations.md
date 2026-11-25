@@ -34,7 +34,7 @@ current code or docs.
 - [GitLab ignores flaky attempts in JUnit](#gitlab-ignores-flaky-attempts-in-junit)
 - [A sharded suite does not route entries by platform](#a-sharded-suite-does-not-route-entries-by-platform)
 - [The merged report of a sharded suite does not link videos](#the-merged-report-of-a-sharded-suite-does-not-link-videos)
-- [Gestures can miss on an iPad app in Split View, Slide Over, or Stage Manager](#gestures-can-miss-on-an-ipad-app-in-split-view-slide-over-or-stage-manager)
+- [Gestures can miss when the app in front is not known to the iOS driver or runs in a resized iPad window](#gestures-can-miss-when-the-app-in-front-is-not-known-to-the-ios-driver-or-runs-in-a-resized-ipad-window)
 
 ## Obscurement check can flag a dialog's backdrop as blocking the dialog's own button
 
@@ -358,18 +358,28 @@ worker's run folder.
 **Workaround**: open the worker run folder named by `workerRunId` for
 the attempt in `index.json`, and read the files in its `videos`.
 
-## Gestures can miss on an iPad app in Split View, Slide Over, or Stage Manager
+## Gestures can miss when the app in front is not known to the iOS driver or runs in a resized iPad window
 
-**Symptom**: on an iPad in landscape, a tap, swipe, or pointer gesture
-lands rotated away from the requested point when the app under test
-runs in a narrow window.
+**Symptom**: a tap, swipe, or pointer gesture lands rotated away from
+the requested point, or `setOrientation` reports that the layout never
+changed although the app rotated.
 
-**Where**: the iOS driver on an iPad with Split View, Slide Over, or
-Stage Manager. iPhone is not affected.
+**Where**: the iOS driver, in two cases:
+
+- An app is in landscape in front, and the driver has not yet learned
+  which app it is: no `launchApp` named it, and no `openLink` or
+  hierarchy read has happened since the driver started. Opening the
+  app from its home screen icon as the first action of a run is the
+  common way to hit this.
+- An iPad app runs in Split View, Slide Over, or Stage Manager, where
+  the window shape does not match the screen orientation.
 
 **Why**: the driver decides between portrait and landscape from the
-shape of the app's frame. A narrow window in landscape is taller than
-it is wide, so it reads as portrait.
+shape of the frame of the app it knows is in front, and falls back to
+the home screen's frame, which stays portrait, when it knows none. A
+resized iPad window can be taller than wide in landscape, or wider
+than tall in portrait.
 
-**Workaround**: run the app under test full screen while a script
-drives it.
+**Workaround**: start the app with `launchApp`, or read the hierarchy
+once, before the first gesture. On iPad, run the app under test full
+screen while a script drives it.

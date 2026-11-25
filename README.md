@@ -57,7 +57,8 @@ core/bin/atomyx run --file examples/ios-settings.yml --platform ios --device <UD
 
 Set both variables before the first `setup`, because `setup` generates
 the driver's Xcode project with the bundle id in effect. Running
-`setup` again after changing `ATOMYX_BUNDLE_ID` regenerates it. When no
+`setup` again after changing `ATOMYX_BUNDLE_ID` regenerates it.
+Unsetting the variable keeps the existing project as it is. When no
 team is set, `setup` prints the `export ATOMYX_DEV_TEAM=<id>` line to
 run.
 

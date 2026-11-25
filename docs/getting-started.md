@@ -107,7 +107,10 @@ The steps run in this order: `ios-xcode`, `ios-project`, `ios-iproxy`,
 the driver's Xcode project with `xcodegen`, using the bundle id in
 effect, `dev.atomyx.driver.host` when `ATOMYX_BUNDLE_ID` is unset. Set
 both variables before the first `setup`. Running `setup` again after
-changing `ATOMYX_BUNDLE_ID` regenerates the project. When no team is
+changing `ATOMYX_BUNDLE_ID` regenerates the project. Unsetting the
+variable keeps the existing project as it is. On a fresh clone,
+`setup --check` reports the project as not generated until `setup`
+generates it. When no team is
 set, `ios-signing-team` prints the `export ATOMYX_DEV_TEAM=<id>` line
 to run.
 
@@ -166,16 +169,16 @@ name: Settings smoke
 Run it:
 
 ```bash
-atomyx run --file test.yml --platform android --device <serial>
+core/bin/atomyx run --file test.yml --platform android --device <serial>
 ```
 
-`<serial>` comes from `atomyx devices` or `adb devices`. For iOS use
+`<serial>` comes from `core/bin/atomyx devices` or `adb devices`. For iOS use
 `--platform ios --device <UDID>`. The script above targets the Android
 Settings app. On iOS, start with `examples/ios-settings.yml`, which
 drives the stock iOS Settings app and needs nothing else installed:
 
 ```bash
-atomyx run --file examples/ios-settings.yml --platform ios --device <UDID>
+core/bin/atomyx run --file examples/ios-settings.yml --platform ios --device <UDID>
 ```
 
 For iOS, `atomyx run` builds, installs, and starts the driver, and for
@@ -241,7 +244,7 @@ gesture-authoring guide.
 by tag or glob:
 
 ```bash
-atomyx suite --tag smoke --platform android --device <serial>
+core/bin/atomyx suite --tag smoke --platform android --device <serial>
 ```
 
 Each script in a suite runs in its own clean execution context: `env`
