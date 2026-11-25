@@ -799,8 +799,11 @@ interactive-elementType whitelist (`button`, `cell`, `textField`,
 `searchField`, and so on) when no trait carries the signal.
 
 **Bounds are in points and include safe-area insets.** `getScreenSize`
-returns `app.frame` (or the Springboard proxy's frame when no app is
-tracked or the tracked app is not running), which includes the status bar and home indicator. A caller
+returns the tracked app's frame when that app is in the foreground,
+otherwise the frame of a remembered candidate in the foreground, which
+it binds as the tracked app only when no app was tracked, and otherwise
+the Springboard proxy's frame. Each of these frames includes the status
+bar and home indicator. A caller
 computing "middle of screen" or checking whether a point sits inside
 the visible viewport must not assume the reported bounds equal the
 device's nominal logical size.

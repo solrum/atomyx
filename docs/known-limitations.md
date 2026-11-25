@@ -366,11 +366,15 @@ changed although the app rotated.
 
 **Where**: the iOS driver, in two cases:
 
-- An app is in landscape in front, and the driver has not yet learned
-  which app it is: no `launchApp` named it, and no `openLink` or
-  hierarchy read has happened since the driver started. Opening the
-  app from its home screen icon as the first action of a run is the
-  common way to hit this.
+- An app is in landscape in front, and the driver has not learned
+  which app it is. The driver learns the app in front from a
+  `launchApp` that names it, from an `openLink` without an app, and
+  from a hierarchy read, but a hierarchy read teaches it only while no
+  app is tracked. Once a `launchApp` has named one app, a hierarchy
+  read does not reveal a different app that later comes to the front,
+  for example one opened from its home screen icon. Opening an app from
+  its icon, as the first action of a run or after another app was
+  launched, is the common way to hit this.
 - An iPad app runs in Split View, Slide Over, or Stage Manager, where
   the window shape does not match the screen orientation.
 
@@ -380,6 +384,8 @@ the home screen's frame, which stays portrait, when it knows none. A
 resized iPad window can be taller than wide in landscape, or wider
 than tall in portrait.
 
-**Workaround**: start the app with `launchApp`, or read the hierarchy
-once, before the first gesture. On iPad, run the app under test full
+**Workaround**: start the app under test with `launchApp` before the
+first gesture, and launch it again with `launchApp` whenever another
+app has come to the front. A hierarchy read helps only at the start of
+a run, before any app is tracked. On iPad, run the app under test full
 screen while a script drives it.
