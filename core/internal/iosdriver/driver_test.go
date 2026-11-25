@@ -1727,6 +1727,63 @@ func TestIosDriver_OpenLink_WithoutAnAppOmitsTheBundleId(t *testing.T) {
 	}
 }
 
+func TestIosDriver_OpenLink_WithoutAnAppSendsTheInstalledBundleIdsAsCandidates(t *testing.T) {
+	runner := process.NewFake()
+	runner.Stub(
+		process.ExactMatch("sh", "-c", "xcrun simctl listapps 'SIM-1' | plutil -convert json -o - -- -"),
+		process.Result{Stdout: `{"com.apple.mobilesafari":{"CFBundleDisplayName":"Safari"},"com.apple.Preferences":{"CFBundleDisplayName":"Settings"}}`},
+		nil,
+	)
+	conn := newDefaultFakeConn()
+	d := iosdriver.New(conn, runner, iosdriver.Options{Background: process.NewFakeBackground(), UDID: "SIM-1", Kind: iosdriver.KindSimulator})
+
+	if err := d.OpenLink(context.Background(), "https://example.com", driver.OpenLinkOptions{}); err != nil {
+		t.Fatalf("OpenLink() error = %v", err)
+	}
+	want := map[string]any{
+		"url":                "https://example.com",
+		"bundleIdCandidates": []string{"com.apple.Preferences", "com.apple.mobilesafari"},
+	}
+	if got := conn.Calls()[0].args; !reflect.DeepEqual(got, want) {
+		t.Fatalf("openLink args = %#v, want %#v", got, want)
+	}
+}
+
+func TestIosDriver_OpenLink_Device_WithoutAnAppSendsTheInstalledBundleIdsAsCandidates(t *testing.T) {
+	runner := process.NewFake()
+	runner.Stub(
+		process.ExactMatch("xcrun", "devicectl", "device", "info", "apps", "--device", "DEV-1", "--include-default-apps", "--json-output", "-"),
+		process.Result{Stdout: `{"result":{"apps":[{"bundleIdentifier":"dev.atomyx.demo","name":"Demo"},{"bundleIdentifier":"com.apple.Preferences","name":"Settings"}]}}`},
+		nil,
+	)
+	conn := newDefaultFakeConn()
+	d := iosdriver.New(conn, runner, iosdriver.Options{Background: process.NewFakeBackground(), UDID: "DEV-1", Kind: iosdriver.KindDevice})
+
+	if err := d.OpenLink(context.Background(), "https://example.com", driver.OpenLinkOptions{}); err != nil {
+		t.Fatalf("OpenLink() error = %v", err)
+	}
+	candidates, _ := conn.Calls()[0].args["bundleIdCandidates"].([]string)
+	if want := []string{"com.apple.Preferences", "dev.atomyx.demo"}; !reflect.DeepEqual(candidates, want) {
+		t.Fatalf("bundleIdCandidates = %#v, want %#v", candidates, want)
+	}
+}
+
+func TestIosDriver_OpenLink_WithAnAppSendsNoCandidates(t *testing.T) {
+	runner := process.NewFake()
+	conn := newDefaultFakeConn()
+	d := iosdriver.New(conn, runner, iosdriver.Options{Background: process.NewFakeBackground(), UDID: "SIM-1", Kind: iosdriver.KindSimulator})
+
+	if err := d.OpenLink(context.Background(), "https://example.com", driver.OpenLinkOptions{AppID: "com.apple.mobilesafari"}); err != nil {
+		t.Fatalf("OpenLink() error = %v", err)
+	}
+	if _, present := conn.Calls()[0].args["bundleIdCandidates"]; present {
+		t.Fatalf("openLink args = %+v, want no bundleIdCandidates", conn.Calls()[0].args)
+	}
+	if len(runner.Invocations()) != 0 {
+		t.Fatalf("invocations = %+v, want no app query when the app is named", runner.Invocations())
+	}
+}
+
 func TestIosDriver_OpenLink_OldOsIsReportedAsUnsupported(t *testing.T) {
 	conn := newDefaultFakeConn()
 	conn.Respond("openLink", func(map[string]any) (map[string]any, error) {

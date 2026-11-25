@@ -21,6 +21,12 @@ type openLinkResponse struct {
 // diag.CodeLinkUnsupported. When the runner opens the link in a named
 // app, the driver treats that app as the one last launched, because the
 // runner tracks it as the app under test.
+//
+// Without opts.AppID the handler is unknown, so the installed bundle ids
+// go along as candidates the runner probes to find the app in front,
+// which gestures and screen size reads are mapped by. The installed list
+// is used on a simulator too, where the hierarchy sends running apps
+// instead, because the link itself often launches the handler.
 func (d *IosDriver) OpenLink(ctx context.Context, link string, opts driver.OpenLinkOptions) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -31,6 +37,8 @@ func (d *IosDriver) OpenLink(ctx context.Context, link string, opts driver.OpenL
 	params := map[string]any{"url": link}
 	if opts.AppID != "" {
 		params["bundleId"] = opts.AppID
+	} else if candidates := d.installedBundleIDs(ctx); len(candidates) > 0 {
+		params["bundleIdCandidates"] = candidates
 	}
 	var resp openLinkResponse
 	if err := d.conn.CallInto(ctx, "openLink", params, &resp); err != nil {

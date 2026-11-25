@@ -430,7 +430,14 @@ func (d *IosDriver) hierarchyCandidates(ctx context.Context) []string {
 	if d.opts.Kind == KindSimulator {
 		return d.listRunningUIKitBundleIDs(ctx)
 	}
-	apps, err := d.fetchDeviceApps(ctx)
+	return d.installedBundleIDs(ctx)
+}
+
+// installedBundleIDs lists the bundle ids of the installed apps in
+// sorted order, or none when the query fails, because candidates only
+// help the runner find an app and their absence is never an error.
+func (d *IosDriver) installedBundleIDs(ctx context.Context) []string {
+	apps, err := d.ListApps(ctx)
 	if err != nil {
 		return nil
 	}
