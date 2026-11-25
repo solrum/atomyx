@@ -47,7 +47,7 @@ func classifyBuildFailure(result process.Result, signing buildSigning, deviceID 
 	errorLines := xcodebuildErrorLines(output)
 	details := buildFailureDetails(result, errorLines)
 
-	if signing.Device && isSigningFailure(output) {
+	if signing.Device && isSigningBuildFailure(errorLines, output) {
 		if signing.DevTeam == "" {
 			return &XctestLauncherError{Code: XctestErrSigning, Message: missingDevTeamMessage(deviceID) + details}
 		}
@@ -85,6 +85,24 @@ func missingDevTeamMessage(deviceID string) string {
 			"`atomyx setup --platform ios --device %s --check` to verify signing.",
 		deviceID,
 	)
+}
+
+// isSigningBuildFailure reports whether a failed build failed on code
+// signing. The error lines decide when xcodebuild printed any, because
+// the full output also carries warnings, and a signing warning such as
+// a profile expiry notice must not turn a compile failure into a
+// signing failure. The full output decides only when no error line was
+// extracted.
+func isSigningBuildFailure(errorLines []string, output string) bool {
+	if len(errorLines) == 0 {
+		return isSigningFailure(output)
+	}
+	for _, line := range errorLines {
+		if isSigningFailure(line) {
+			return true
+		}
+	}
+	return false
 }
 
 // isSigningFailure reports whether xcodebuild output names a code

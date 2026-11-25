@@ -68,6 +68,27 @@ func TestClassifyBuildFailure(t *testing.T) {
 			wantAbsent: []string{"xcodebuild errors:"},
 		},
 		{
+			name:     "compile error with a signing warning is a compile failure",
+			result:   process.Result{Stdout: profileExpiryWarning + "\n" + swiftCompileStdout, ExitCode: 65},
+			signing:  device,
+			wantCode: XctestErrBuildFailed,
+			wantContains: []string{
+				"xcodebuild build-for-testing failed (exit code 65)",
+				"cannot find 'missingHelper' in scope",
+			},
+			wantAbsent: []string{"Code signing failed", "ATOMYX_CODE_SIGN_STYLE", "expires in"},
+		},
+		{
+			name:     "signing named only outside error lines is a signing failure",
+			result:   process.Result{Stdout: "note: Provisioning profile \"Team\" doesn't include signing certificate \"Apple Development\".\n** TEST BUILD FAILED **\n", ExitCode: 65},
+			signing:  device,
+			wantCode: XctestErrSigning,
+			wantContains: []string{
+				"Code signing failed for team TEAM123",
+				`note: Provisioning profile "Team" doesn't include signing certificate`,
+			},
+		},
+		{
 			name:       "a simulator signing mention is not blamed on the team",
 			result:     process.Result{Stdout: missingTeamStdout, ExitCode: 65},
 			signing:    buildSigning{},

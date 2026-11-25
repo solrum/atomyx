@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 const profileMismatchError = `/Users/dev/atomyx/platforms/ios-agent/AtomyxDriver.xcodeproj: error: Provisioning profile "iOS Team Provisioning Profile: *" doesn't include signing certificate "Apple Development: Jane Doe (AB12CD34EF)". (in target 'AtomyxDriverUITests' from project 'AtomyxDriver')`
@@ -27,6 +28,8 @@ const missingTeamStdout = `note: Building targets in dependency order
 /Users/dev/atomyx/platforms/ios-agent/AtomyxDriver.xcodeproj: error: Signing for "AtomyxDriverUITests" requires a development team. Select a development team in the Signing & Capabilities editor. (in target 'AtomyxDriverUITests' from project 'AtomyxDriver')
 ** TEST BUILD FAILED **
 `
+
+const profileExpiryWarning = `/Users/dev/atomyx/platforms/ios-agent/AtomyxDriver.xcodeproj: warning: Provisioning profile "iOS Team Provisioning Profile: *" expires in 3 days. (in target 'AtomyxDriverUITests' from project 'AtomyxDriver')`
 
 const swiftCompileStdout = `CompileSwift normal arm64 /Users/dev/atomyx/platforms/ios-agent/Tests/AtomyxDriverAgent.swift
 /Users/dev/atomyx/platforms/ios-agent/Tests/AtomyxDriverAgent.swift:42:13: error: cannot find 'missingHelper' in scope
@@ -96,6 +99,34 @@ func TestXcodebuildErrorLines_CapsCountAndLength(t *testing.T) {
 	long := xcodebuildErrorLines("error: " + strings.Repeat("x", xcodebuildErrorLineMaxChars))
 	if len(long) != 1 || len(long[0]) != xcodebuildErrorLineMaxChars+len("...") {
 		t.Fatalf("long line = %q, want it cut at %d bytes", long, xcodebuildErrorLineMaxChars)
+	}
+}
+
+func TestXcodebuildErrorLines_CutsOnARuneBoundary(t *testing.T) {
+	const prefix = "error: "
+	tests := []struct {
+		name    string
+		filler  int
+		rune    string
+		wantLen int
+	}{
+		{"two-byte character straddles the cut", xcodebuildErrorLineMaxChars - len(prefix) - 1, "é", xcodebuildErrorLineMaxChars - 1},
+		{"three-byte character straddles the cut", xcodebuildErrorLineMaxChars - len(prefix) - 2, "日", xcodebuildErrorLineMaxChars - 2},
+		{"four-byte character straddles the cut", xcodebuildErrorLineMaxChars - len(prefix) - 1, "\U0001F600", xcodebuildErrorLineMaxChars - 1},
+		{"character ends exactly at the cut", xcodebuildErrorLineMaxChars - len(prefix) - 2, "é", xcodebuildErrorLineMaxChars},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			line := prefix + strings.Repeat("x", tt.filler) + tt.rune + strings.Repeat("y", 10)
+			got := xcodebuildErrorLines(line)
+			if len(got) != 1 {
+				t.Fatalf("lines = %q, want one", got)
+			}
+			body, ok := strings.CutSuffix(got[0], "...")
+			if !ok || !utf8.ValidString(got[0]) || len(body) != tt.wantLen {
+				t.Fatalf("line = %q (%d bytes before the ellipsis), want valid UTF-8 cut at %d bytes", got[0], len(body), tt.wantLen)
+			}
+		})
 	}
 }
 
