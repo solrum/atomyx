@@ -240,6 +240,37 @@ final class CachedInterfaceOrientationTests: XCTestCase {
         XCTAssertEqual(source.reads, 3)
     }
 
+    func testASecondSetOrientationInsideTheSettleWindowExtendsTheBypass() {
+        let source = CountingSource(code: InterfaceOrientationCode.portrait)
+        let clock = ManualClock()
+        let cache = makeCache(source, clock: clock)
+        let cmd = SetOrientationCommand(tracker: DeviceOrientationTracker(), interfaceOrientationCache: cache)
+        let window = SetOrientationCommand.rotationSettleWindow
+
+        _ = cmd.handle(
+            Request(id: 1, type: "setOrientation", args: ["orientation": "landscapeRight"]),
+            bridge: MockXCUIBridge(),
+            state: DriverState()
+        )
+        clock.seconds += window / 2
+        _ = cmd.handle(
+            Request(id: 2, type: "setOrientation", args: ["orientation": "landscapeLeft"]),
+            bridge: MockXCUIBridge(),
+            state: DriverState()
+        )
+
+        // Past the first window but inside the second, reads still bypass.
+        clock.seconds += window * 0.75
+        _ = cache.interfaceOrientationCode
+        _ = cache.interfaceOrientationCode
+        XCTAssertEqual(source.reads, 2)
+
+        clock.seconds += window
+        _ = cache.interfaceOrientationCode
+        _ = cache.interfaceOrientationCode
+        XCTAssertEqual(source.reads, 3)
+    }
+
     func testInvalidationDuringAReadDiscardsTheReadValue() {
         let clock = ManualClock()
         var cache: CachedInterfaceOrientation!
