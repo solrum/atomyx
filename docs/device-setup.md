@@ -140,9 +140,10 @@ core/bin/atomyx setup --platform ios --device <UDID>
    `ATOMYX_CODE_SIGN_STYLE` and, for `Manual`,
    `ATOMYX_PROVISIONING_PROFILE_SPECIFIER`.
 
-Then, on first use, trust the developer certificate on the iPhone:
-Settings, then General, then VPN and Device Management, then Trust. The
-driver cannot launch until it is trusted.
+On first use, the first `atomyx run` installs the driver, and the
+iPhone refuses to launch it until its developer certificate is trusted:
+Settings, then General, then VPN and Device Management, then Trust.
+Trust it, then run again.
 
 ### Run
 ```bash

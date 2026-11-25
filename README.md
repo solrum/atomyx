@@ -61,9 +61,10 @@ the driver's Xcode project with the bundle id in effect. Running
 team is set, `setup` prints the `export ATOMYX_DEV_TEAM=<id>` line to
 run.
 
-On first use, trust the developer certificate on the iPhone before
-`run`: Settings, General, VPN and Device Management. The driver cannot
-launch until it is trusted.
+On first use, the first `run` installs the driver, and the iPhone
+refuses to launch it until its developer certificate is trusted:
+Settings, General, VPN and Device Management, then Trust. Trust it,
+then run again.
 
 `atomyx run` builds, installs, and starts the driver and the USB tunnel
 itself. If Automatic signing fails with a provisioning profile or
@@ -73,7 +74,8 @@ certificate mismatch, set `ATOMYX_CODE_SIGN_STYLE=Manual` and
 
 **iOS Simulator**, booted: use the simulator UDID that
 `core/bin/atomyx devices` prints in the same two commands. A simulator
-needs no signing variables.
+needs no signing variables. On a fresh clone, `setup --check` reports
+the driver project as not generated until `setup` generates it.
 
 `examples/ios-settings.yml` drives the stock Settings app, so it needs
 nothing else installed.

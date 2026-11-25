@@ -34,6 +34,7 @@ current code or docs.
 - [GitLab ignores flaky attempts in JUnit](#gitlab-ignores-flaky-attempts-in-junit)
 - [A sharded suite does not route entries by platform](#a-sharded-suite-does-not-route-entries-by-platform)
 - [The merged report of a sharded suite does not link videos](#the-merged-report-of-a-sharded-suite-does-not-link-videos)
+- [Gestures can miss on an iPad app in Split View, Slide Over, or Stage Manager](#gestures-can-miss-on-an-ipad-app-in-split-view-slide-over-or-stage-manager)
 
 ## Obscurement check can flag a dialog's backdrop as blocking the dialog's own button
 
@@ -356,3 +357,19 @@ worker's run folder.
 
 **Workaround**: open the worker run folder named by `workerRunId` for
 the attempt in `index.json`, and read the files in its `videos`.
+
+## Gestures can miss on an iPad app in Split View, Slide Over, or Stage Manager
+
+**Symptom**: on an iPad in landscape, a tap, swipe, or pointer gesture
+lands rotated away from the requested point when the app under test
+runs in a narrow window.
+
+**Where**: the iOS driver on an iPad with Split View, Slide Over, or
+Stage Manager. iPhone is not affected.
+
+**Why**: the driver decides between portrait and landscape from the
+shape of the app's frame. A narrow window in landscape is taller than
+it is wide, so it reads as portrait.
+
+**Workaround**: run the app under test full screen while a script
+drives it.

@@ -111,14 +111,16 @@ changing `ATOMYX_BUNDLE_ID` regenerates the project. When no team is
 set, `ios-signing-team` prints the `export ATOMYX_DEV_TEAM=<id>` line
 to run.
 
-On first use, trust the developer certificate on the iPhone before
-running anything: Settings, General, VPN and Device Management. The
-driver cannot launch until it is trusted.
+On first use, the first `run` installs the driver, and the iPhone
+refuses to launch it until its developer certificate is trusted:
+Settings, General, VPN and Device Management, then Trust. Trust it,
+then run again.
 
 **iOS simulator**:
 
 ```bash
-xcrun simctl boot "iPhone 16 Pro"                        # if none is booted
+xcrun simctl list devices available                      # pick an iPhone UDID
+xcrun simctl boot <simulator UDID>                       # if none is booted
 core/bin/atomyx devices                                  # note the simulator UDID
 core/bin/atomyx setup --platform ios --device <UDID>
 ```
