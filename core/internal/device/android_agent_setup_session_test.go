@@ -137,7 +137,7 @@ func TestAndroidAgentSetupLauncherFailuresKeepTheirMeaning(t *testing.T) {
 	setup := NewAndroidAgentSetup(AndroidAgentSetupDeps{Runner: runner, Clock: clock.NewFakeClock(0), APKPath: t.TempDir() + "/missing.apk"})
 
 	code, _, remedy := diag.Describe(setup.ReinstallAgent(context.Background(), "S1"))
-	if code != diag.CodeAppInstallFailed || !strings.Contains(remedy, "ATOMYX_ANDROID_APK") {
+	if code != diag.CodeAgentSetupFailed || !strings.Contains(remedy, "ATOMYX_ANDROID_APK") {
 		t.Errorf("a missing APK: code = %q, remedy = %q", code, remedy)
 	}
 }

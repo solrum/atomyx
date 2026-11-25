@@ -29,6 +29,8 @@ var packagePrefix = regexp.MustCompile(`\b(?:agentlauncher|androiddriver|transpo
 // launcher into one that carries a diagnostic code, a user-facing
 // message without internal package prefixes, and a remedy. Context
 // cancellation and errors that already carry a code pass through.
+// A host that lacks adb or a built agent APK is a setup failure,
+// because a retry cannot help until the operator installs or builds it.
 func adbFailure(err error) error {
 	if err == nil || isContextError(err) || hasCode(err) {
 		return err
@@ -38,7 +40,7 @@ func adbFailure(err error) error {
 		return launcherFailure(launchErr.Code, err)
 	}
 	if errors.Is(err, exec.ErrNotFound) {
-		return diag.New(diag.CodeAgentUnreachable, "adb was not found on PATH", noAdbRemedy, err)
+		return noAdb(err)
 	}
 	return diag.New(diag.CodeAgentUnreachable, "adb failed: "+withoutPackagePrefixes(err), adbRemedy, err)
 }
@@ -55,9 +57,9 @@ func agentUnreachable(err error) error {
 func launcherFailure(code androiddriver.AgentLauncherErrorCode, err error) error {
 	switch code {
 	case androiddriver.ErrCodeNoAdb:
-		return diag.New(diag.CodeAgentUnreachable, "adb was not found on PATH", noAdbRemedy, err)
+		return noAdb(err)
 	case androiddriver.ErrCodeNoAPK:
-		return diag.New(diag.CodeAppInstallFailed, withoutPackagePrefixes(err), noAPKRemedy, err)
+		return diag.New(diag.CodeAgentSetupFailed, withoutPackagePrefixes(err), noAPKRemedy, err)
 	case androiddriver.ErrCodeInstallFailed:
 		return diag.New(diag.CodeAppInstallFailed, withoutPackagePrefixes(err), installRemedy, err)
 	case androiddriver.ErrCodeRebindFailed:
@@ -65,6 +67,10 @@ func launcherFailure(code androiddriver.AgentLauncherErrorCode, err error) error
 	default:
 		return diag.New(diag.CodeAgentNotReady, "the agent did not become ready in time", launchRemedy, err)
 	}
+}
+
+func noAdb(err error) error {
+	return diag.New(diag.CodeAgentSetupFailed, "adb was not found on PATH", noAdbRemedy, err)
 }
 
 func withoutPackagePrefixes(err error) string {
