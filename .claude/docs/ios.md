@@ -718,10 +718,17 @@ remembers the latest list. When the tracked app is not in the
 foreground, `dumpRawTree` probes the list it received, and
 `getScreenSize` and the gesture orientation read probe the remembered
 list. Each probe reads `XCUIApplication.state`, the most recently
-launched, opened, or bound app first, and binds the first one in
-`.runningForeground` as the tracked app. Only when none is in front
-do they read Springboard, whose frame stays portrait while another app
-is landscape.
+launched, opened, or bound app first, and takes the first one in
+`.runningForeground`. `dumpRawTree` binds that app as the tracked app.
+`getScreenSize` and the orientation read bind it only when no app is
+tracked, and otherwise use its frame while the tracked app stays
+bound, so a tracked app that hands off to another app and comes back
+keeps receiving commands. Those two reads probe at most 16 candidates
+per call, continuing where the last call stopped, and remember a probe
+of the whole list that found nothing until the app in front changes,
+`setOrientation` runs, or one second passes. Only when no candidate is
+in front do they read Springboard, whose frame stays portrait while
+another app is landscape.
 
 **Tracked app liveness.** Each command reads the tracked app's
 process state once, through `XCUIBridge.appState`. The tracked
