@@ -22,6 +22,8 @@ readonly SIM_RUNNER_HOST="127.0.0.1"
 readonly SIM_RUNNER_PORT="22087"
 readonly ANDROID_AGENT_PORT="8765"
 readonly ANDROID_HEALTH_TIMEOUT_S="5"
+readonly ANDROID_HEALTH_ATTEMPTS="4"
+readonly ANDROID_HEALTH_RETRY_INTERVAL_S="2"
 
 usage() {
   echo "usage: scripts/e2e.sh <iossim|android|ios>" >&2
@@ -99,15 +101,36 @@ fi
 # forwards a free host port so an existing forward is left alone. A
 # reinstalled agent keeps accessibility enabled but stops serving, and
 # without this check every case fails with the same unreachable error.
+# An agent that is still starting gets ANDROID_HEALTH_ATTEMPTS reads,
+# ANDROID_HEALTH_RETRY_INTERVAL_S apart, so the check waits at most
+# 26 seconds with the values above before it reports the agent down.
 android_agent_serving() {
-  local serial="$1" host_port body=""
+  local serial="$1" host_port attempt=1 serving=1
   host_port="$(adb -s "$serial" forward tcp:0 "tcp:${ANDROID_AGENT_PORT}" 2>/dev/null)" || return 1
   host_port="$(printf '%s' "$host_port" | tr -d '[:space:]')"
   if [ -z "$host_port" ]; then
     return 1
   fi
-  body="$(curl -s --max-time "$ANDROID_HEALTH_TIMEOUT_S" "http://127.0.0.1:${host_port}/health" 2>/dev/null)" || body=""
+  while :; do
+    if android_health_ready "$host_port"; then
+      serving=0
+      break
+    fi
+    if [ "$attempt" -ge "$ANDROID_HEALTH_ATTEMPTS" ]; then
+      break
+    fi
+    attempt=$((attempt + 1))
+    sleep "$ANDROID_HEALTH_RETRY_INTERVAL_S"
+  done
   adb -s "$serial" forward --remove "tcp:${host_port}" >/dev/null 2>&1 || true
+  return "$serving"
+}
+
+# android_health_ready HOST_PORT reads the health route once and
+# succeeds when it reports ready with accessibility connected.
+android_health_ready() {
+  local body=""
+  body="$(curl -s --max-time "$ANDROID_HEALTH_TIMEOUT_S" "http://127.0.0.1:${1}/health" 2>/dev/null)" || body=""
   printf '%s' "$body" | grep -q '"ok"[[:space:]]*:[[:space:]]*true' &&
     printf '%s' "$body" | grep -q '"accessibilityConnected"[[:space:]]*:[[:space:]]*true'
 }
