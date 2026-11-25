@@ -140,7 +140,7 @@ func resolveDescriptor(ctx context.Context, probe device.Probe, runners device.R
 		return device.Descriptor{}, diag.New(
 			diag.CodeDeviceNotFound,
 			notFound.Error(),
-			"Serve the runner on the target device (make serve in platforms/ios-agent), or pass --device with an id from `atomyx list-devices`.",
+			"Serve the runner on the target device (make serve in platforms/ios-agent), or pass --device with an id from `atomyx devices`.",
 			err,
 		)
 	}
@@ -148,7 +148,7 @@ func resolveDescriptor(ctx context.Context, probe device.Probe, runners device.R
 		return device.Descriptor{}, diag.New(
 			diag.CodeDeviceNotFound,
 			notFound.Error(),
-			"Run `atomyx list-devices` to see the reachable iOS simulators and physical devices, then pass one of those ids with --device. A physical iPhone must be connected over USB, unlocked, and trusted.",
+			"Run `atomyx devices` to see the reachable devices, then pass one of those ids with --device. A simulator or emulator must be booted. A physical device must be connected over USB, unlocked, and must trust this computer or allow USB debugging.",
 			err,
 		)
 	}

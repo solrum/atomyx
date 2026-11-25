@@ -24,6 +24,30 @@ func iosDevicesProbe() device.Probe {
 	})
 }
 
+// missingAdbStub stands in for the Android probe on a host whose adb
+// is not on PATH: it lists nothing and reports the setup failure the
+// real probe reports.
+type missingAdbStub struct{}
+
+func (missingAdbStub) Scan(context.Context) []device.Descriptor { return nil }
+func (missingAdbStub) ProbePlatform() device.Platform           { return device.PlatformAndroid }
+func (missingAdbStub) ScanReport(context.Context) device.ScanReport {
+	err := diag.New(diag.CodeAgentSetupFailed, "adb was not found on PATH",
+		"Install Android platform-tools and make sure adb is on PATH, then run atomyx setup again.", nil)
+	return device.ScanReport{Failures: []device.ScanFailure{{Platform: device.PlatformAndroid, Err: err}}}
+}
+
+// missingAdbWithIOSProbe composes a missing adb with an iOS probe that
+// lists the test simulator.
+func missingAdbWithIOSProbe() device.Probe {
+	ios := device.NewStaticProbe([]device.Descriptor{
+		{ID: testSimulatorUDID, Platform: device.PlatformIOS, Name: "iPhone 15", Kind: device.KindSimulator, State: device.StateOnline},
+	}, []device.Descriptor{
+		{ID: testSimulatorUDID, Platform: device.PlatformIOS, Name: "iPhone 15", Kind: device.KindSimulator, State: device.StateOnline},
+	})
+	return device.NewCompositeProbe(nil, missingAdbStub{}, ios)
+}
+
 func configEnvDeviceProbe() device.Probe {
 	return device.NewStaticProbe([]device.Descriptor{
 		{ID: "config-device-1", Platform: device.PlatformIOS, Name: "Config device", Kind: device.KindSimulator, State: device.StateOnline},
@@ -76,8 +100,24 @@ func TestResolveDescriptorIosUnknownUdidIsDeviceNotFound(t *testing.T) {
 	if !strings.Contains(message, "UNKNOWN") {
 		t.Errorf("message %q does not name the udid", message)
 	}
-	if !strings.Contains(remedy, "list-devices") {
-		t.Errorf("remedy %q does not point at list-devices", remedy)
+	want := "Run `atomyx devices` to see the reachable devices, then pass one of those ids with --device. A simulator or emulator must be booted. A physical device must be connected over USB, unlocked, and must trust this computer or allow USB debugging."
+	if remedy != want {
+		t.Errorf("remedy = %q, want %q", remedy, want)
+	}
+}
+
+func TestResolveDescriptorAndroidWithAdbMissingIsASetupFailure(t *testing.T) {
+	_, err := resolveDescriptor(context.Background(), missingAdbWithIOSProbe(), nil, "android", "")
+	code, message, remedy := diag.Describe(err)
+	if code != diag.CodeAgentSetupFailed || message != "adb was not found on PATH" || !strings.Contains(remedy, "platform-tools") {
+		t.Fatalf("got %s %q %q, want AGENT_SETUP_FAILED naming adb and the platform-tools install", code, message, remedy)
+	}
+}
+
+func TestResolveDescriptorIosWithAdbMissingStillResolves(t *testing.T) {
+	desc, err := resolveDescriptor(context.Background(), missingAdbWithIOSProbe(), nil, "ios", testSimulatorUDID)
+	if err != nil || desc.ID != testSimulatorUDID {
+		t.Fatalf("got %+v, %v, want simulator %s", desc, err, testSimulatorUDID)
 	}
 }
 

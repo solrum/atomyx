@@ -1044,7 +1044,7 @@ func (s *DeviceSession) resolveDescriptor(ctx context.Context, input SelectDevic
 		return device.Descriptor{}, diag.New(
 			diag.CodeDeviceNotFound,
 			notFound.Error(),
-			"Call list_devices to see the reachable iOS simulators and physical devices, then pass one of those ids. A physical iPhone must be connected over USB, unlocked, and trusted.",
+			"Call list_devices to see the reachable devices, then pass one of those ids. A simulator or emulator must be booted. A physical device must be connected over USB, unlocked, and must trust this computer or allow USB debugging.",
 			err,
 		)
 	}

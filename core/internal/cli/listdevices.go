@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"dev.atomyx/internal/device"
+	"dev.atomyx/internal/diag"
 )
 
 // deviceEntry is the JSON shape of one entry in list-devices' device
@@ -25,10 +26,8 @@ type deviceEntry struct {
 }
 
 // devicesEnvelope is the JSON shape list-devices --json writes.
-// Warnings is always empty: device.Probe reports a scan tool that
-// could not run (adb missing, xcrun missing) by returning fewer
-// devices rather than an error, so there is nothing to carry in this
-// field yet.
+// Warnings holds one line for each platform whose scan tool could not
+// run, naming the problem and its fix. It is empty when every scan ran.
 type devicesEnvelope struct {
 	Devices  []deviceEntry `json:"devices"`
 	Warnings []string      `json:"warnings"`
@@ -41,9 +40,22 @@ type devicesEnvelope struct {
 // holder and a failed probe shows as unknown. A scan tool that could
 // not run is reflected as fewer devices found, never a command
 // failure, so the only way this returns a non-zero exit code is a
-// write failure while encoding the JSON envelope to w.
+// write failure while encoding the JSON envelope to w. A scan tool
+// that reports why it could not run, such as adb missing from PATH,
+// adds one warning line naming the fix, and the other platforms are
+// still listed.
 func ListDevices(ctx context.Context, deps Deps, jsonOutput bool, w io.Writer) int {
-	descriptors := deps.Probe.Scan(ctx)
+	report := device.ScanWithReport(ctx, deps.Probe)
+	descriptors := report.Devices
+	warnings := make(map[device.Platform]string, len(report.Failures))
+	warningList := make([]string, 0, len(report.Failures))
+	for _, f := range report.Failures {
+		line := scanFailureLine(f.Err)
+		if _, seen := warnings[f.Platform]; !seen {
+			warnings[f.Platform] = line
+		}
+		warningList = append(warningList, line)
+	}
 	leases := make(map[string]bundleLeaseJSON, len(descriptors))
 	for _, d := range descriptors {
 		leases[deviceKey(d)] = probeLease(ctx, deps, d)
@@ -61,29 +73,43 @@ func ListDevices(ctx context.Context, deps Deps, jsonOutput bool, w io.Writer) i
 				Lease:    leases[deviceKey(d)],
 			}
 		}
-		envelope := devicesEnvelope{Devices: entries, Warnings: []string{}}
+		envelope := devicesEnvelope{Devices: entries, Warnings: warningList}
 		if err := encodeJSON(w, envelope); err != nil {
 			return 1
 		}
 		return 0
 	}
 
-	renderDevicesText(w, descriptors, leases)
+	renderDevicesText(w, descriptors, leases, warnings)
 	return 0
+}
+
+// scanFailureLine renders a scan failure as its message followed by
+// its remedy.
+func scanFailureLine(err error) string {
+	_, message, remedy := diag.Describe(err)
+	if remedy == "" {
+		return message
+	}
+	return message + ". " + remedy
 }
 
 func deviceKey(d device.Descriptor) string {
 	return string(d.Platform) + "/" + d.ID
 }
 
-func renderDevicesText(w io.Writer, descriptors []device.Descriptor, leases map[string]bundleLeaseJSON) {
+func renderDevicesText(w io.Writer, descriptors []device.Descriptor, leases map[string]bundleLeaseJSON, warnings map[device.Platform]string) {
 	_, _ = io.WriteString(w, "Atomyx: connected devices\n\n")
 
 	android := filterDescriptors(descriptors, func(d device.Descriptor) bool {
 		return d.Platform == device.PlatformAndroid
 	})
 	_, _ = io.WriteString(w, "Android (via adb):\n")
-	writeDeviceGroup(w, android, true, leases)
+	if warning, ok := warnings[device.PlatformAndroid]; ok && len(android) == 0 {
+		_, _ = fmt.Fprintf(w, "  %s\n", warning)
+	} else {
+		writeDeviceGroup(w, android, true, leases)
+	}
 
 	_, _ = io.WriteString(w, "\n")
 

@@ -203,3 +203,41 @@ func TestListDevicesJSONEnvelope(t *testing.T) {
 		t.Errorf("output is not space-after-colon indented JSON:\n%s", buf.String())
 	}
 }
+
+func TestListDevicesTextWithAdbMissingListsIOSAndOneAdbLine(t *testing.T) {
+	var buf bytes.Buffer
+	if code := ListDevices(context.Background(), listDeps(missingAdbWithIOSProbe(), &fakeLeases{}), false, &buf); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	out := buf.String()
+	wantAdb := "Android (via adb):\n  adb was not found on PATH. Install Android platform-tools and make sure adb is on PATH, then run atomyx setup again.\n"
+	if !strings.Contains(out, wantAdb) {
+		t.Errorf("output missing the adb line; got:\n%s", out)
+	}
+	if !strings.Contains(out, "iOS Simulators (booted):\n  "+testSimulatorUDID+"  [booted] iPhone 15\n") {
+		t.Errorf("output missing the iOS simulator; got:\n%s", out)
+	}
+}
+
+func TestListDevicesJSONWithAdbMissingCarriesOneWarning(t *testing.T) {
+	var buf bytes.Buffer
+	ListDevices(context.Background(), listDeps(missingAdbWithIOSProbe(), &fakeLeases{}), true, &buf)
+	var envelope devicesEnvelope
+	if err := json.Unmarshal(buf.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if len(envelope.Devices) != 1 || envelope.Devices[0].ID != testSimulatorUDID {
+		t.Fatalf("devices = %+v, want the iOS simulator", envelope.Devices)
+	}
+	if len(envelope.Warnings) != 1 || !strings.HasPrefix(envelope.Warnings[0], "adb was not found on PATH. Install Android platform-tools") {
+		t.Fatalf("warnings = %q, want one adb warning", envelope.Warnings)
+	}
+}
+
+func TestListDevicesJSONWarningsStayEmptyWhenEveryScanRan(t *testing.T) {
+	var buf bytes.Buffer
+	ListDevices(context.Background(), listDeps(device.NewStaticProbe(heldAndroid[:1]), &fakeLeases{}), true, &buf)
+	if !strings.Contains(buf.String(), "\"warnings\": []") {
+		t.Fatalf("output = %s, want an empty warnings array", buf.String())
+	}
+}
