@@ -1182,8 +1182,12 @@ an `atomyx-mcp` server, can drive a device at a time.
   `AGENT_SETUP_FAILED`. The causes are a missing Xcode, driver project,
   or `iproxy`, a failed build, and a code signing problem. The message
   quotes the failing xcodebuild lines and names the fix, and running the
-  command again without that fix fails the same way. A runner that was
-  built and launched but never answered fails with `AGENT_UNREACHABLE`.
+  command again without that fix fails the same way. An Android target
+  fails with the same code when `adb` is not on `PATH`, before any device
+  is taken, or when the agent APK has not been built. The message names
+  the missing piece and the remedy names the install or build step. A
+  runner that was built and launched but never answered fails with
+  `AGENT_UNREACHABLE`.
   So does a build that could not use the device, because it is not
   connected, not paired, locked, or still preparing for development.
   Connect and unlock the device, wait until it finishes preparing, then
@@ -1226,6 +1230,12 @@ no runner answers, or a runner that names no device is served while the
 number of connected iPhones is not exactly one, the command fails with
 DEVICE_NOT_FOUND. Serve the runner or pass `--device`.
 
+An iOS `--device` id that no scan lists also fails with
+DEVICE_NOT_FOUND. The remedy is the same for every platform: run
+`atomyx devices`, pass one of the listed ids, boot a simulator or
+emulator, and connect a physical device over USB, unlocked and trusting
+this computer or allowing USB debugging.
+
 With `--device <udid>`, a runner already served on port 22087 is used
 when it belongs to that device and speaks the host protocol, and Atomyx
 never stops it. Otherwise the CLI launches its own runner. A served runner
@@ -1253,6 +1263,12 @@ Atomyx process drives.
   `free`, `held` or `unknown`. A held lease adds a `holder` object with
   `pid`, `command`, `role`, `state` and, while a run is open, `runId`. An
   unknown lease adds an `error` message.
+
+When `adb` is not on `PATH`, the listing still shows every iOS device.
+The Android group then holds one line, `adb was not found on PATH`,
+followed by the install remedy, in place of `(none)`. With `--json`, the
+same line is the one entry of the `warnings` array, which is empty when
+every scan ran. Neither case changes the exit code.
 
 Usage:
 
