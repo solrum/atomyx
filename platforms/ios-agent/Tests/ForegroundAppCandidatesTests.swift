@@ -404,4 +404,177 @@ final class ForegroundAppCandidatesTests: XCTestCase {
 
         XCTAssertEqual(probe.probed.count, ForegroundAppCandidates.maxProbesPerPass)
     }
+
+    // MARK: - Acting on the app in front after a handoff
+
+    private func handedOff(_ probe: ScriptedProbe) -> (DriverState, XCUIApplication) {
+        let state = makeState(probe)
+        let tracked = XCUIApplication(bundleIdentifier: "com.example.app")
+        state.currentApp = tracked
+        state.currentBundleId = "com.example.app"
+        openLink(state, candidates: ["com.example.app", "com.example.browser"])
+        return (state, tracked)
+    }
+
+    func testResolverReturnsTheTrackedAppInFrontWithoutProbing() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+
+        let front = state.resolveForegroundApp(probing: .allRemembered) { _ in true }
+
+        XCTAssertTrue(front?.app === tracked)
+        XCTAssertNil(front?.boundBundleId)
+        XCTAssertTrue(probe.probed.isEmpty)
+    }
+
+    func testResolverReturnsTheForegroundCandidateWithoutRebindingABackgroundedTrackedApp() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+
+        let front = state.resolveForegroundApp(probing: .allRemembered) { _ in false }
+
+        XCTAssertTrue(front?.app === probe.apps["com.example.browser"])
+        XCTAssertNil(front?.boundBundleId)
+        XCTAssertTrue(state.currentApp === tracked)
+        XCTAssertEqual(state.currentBundleId, "com.example.app")
+    }
+
+    func testResolverReturnsNilWhenNoCandidateIsInFront() {
+        let probe = ScriptedProbe()
+        let (state, tracked) = handedOff(probe)
+
+        XCTAssertNil(state.resolveForegroundApp(probing: .allRemembered) { _ in false })
+        XCTAssertTrue(state.currentApp === tracked)
+    }
+
+    func testResolverReturnsTheTrackedAppOnceItIsBackInFront() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+        _ = state.resolveForegroundApp(probing: .allRemembered) { _ in false }
+
+        probe.foreground = []
+        let front = state.resolveForegroundApp(probing: .allRemembered) { _ in true }
+
+        XCTAssertTrue(front?.app === tracked)
+    }
+
+    func testResolverProbesTheWholeRememberedListPastTheCap() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock(), maxProbesPerPass: 2)
+        state.currentApp = XCUIApplication(bundleIdentifier: "com.example.app")
+        let candidates = (0..<6).map { "com.example.app\($0)" }
+        probe.foreground = ["com.example.app5"]
+        openLink(state, candidates: candidates)
+
+        let front = state.resolveForegroundApp(probing: .allRemembered) { _ in false }
+
+        XCTAssertTrue(front?.app === probe.apps["com.example.app5"])
+        XCTAssertEqual(probe.probed, candidates)
+    }
+
+    func testDumpRawTreeSnapshotsTheForegroundCandidateAfterAHandoff() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+        bridge.rawTreeBehavior = { ["elementType": "application"] }
+
+        let resp = DumpRawTreeCommand().handle(
+            Request(id: 1, type: "dumpRawTree", args: [:]), bridge: bridge, state: state)
+
+        XCTAssertTrue(resp.ok)
+        XCTAssertNil(resp.data["bundleId"])
+        XCTAssertTrue(bridge.rawTreeApps.first === probe.apps["com.example.browser"])
+        XCTAssertTrue(state.currentApp === tracked)
+    }
+
+    func testDumpRawTreeWithCandidatesSnapshotsTheForegroundCandidateWithoutRebinding() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+        bridge.rawTreeBehavior = { ["elementType": "application"] }
+
+        let resp = DumpRawTreeCommand().handle(
+            Request(id: 1, type: "dumpRawTree", args: ["bundleIdCandidates": ["com.example.browser"]]),
+            bridge: bridge,
+            state: state
+        )
+
+        XCTAssertNil(resp.data["bundleId"])
+        XCTAssertTrue(bridge.rawTreeApps.first === probe.apps["com.example.browser"])
+        XCTAssertTrue(state.currentApp === tracked)
+    }
+
+    func testDumpRawTreeSnapshotsTheTrackedAppOnceItIsBackInFront() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+        let bridge = MockXCUIBridge()
+        bridge.rawTreeBehavior = { ["elementType": "application"] }
+        bridge.appStateBehavior = { .runningBackground }
+        _ = DumpRawTreeCommand().handle(
+            Request(id: 1, type: "dumpRawTree", args: [:]), bridge: bridge, state: state)
+
+        bridge.appStateBehavior = { .runningForeground }
+        _ = DumpRawTreeCommand().handle(
+            Request(id: 2, type: "dumpRawTree", args: [:]), bridge: bridge, state: state)
+
+        XCTAssertTrue(bridge.rawTreeApps.last === tracked)
+    }
+
+    func testTypeTextTypesIntoTheForegroundCandidateAfterAHandoff() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+
+        let resp = TypeTextCommand().handle(
+            Request(id: 1, type: "typeText", args: ["text": "hello"]), bridge: bridge, state: state)
+
+        XCTAssertTrue(resp.ok)
+        XCTAssertTrue(bridge.typeTextApps.first === probe.apps["com.example.browser"])
+        XCTAssertTrue(state.currentApp === tracked)
+    }
+
+    func testTypeTextTypesIntoTheBackgroundedTrackedAppWhenNoCandidateIsInFront() {
+        let probe = ScriptedProbe()
+        let (state, tracked) = handedOff(probe)
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+
+        let resp = TypeTextCommand().handle(
+            Request(id: 1, type: "typeText", args: ["text": "hello"]), bridge: bridge, state: state)
+
+        XCTAssertTrue(resp.ok)
+        XCTAssertTrue(bridge.typeTextApps.first === tracked)
+    }
+
+    func testPressKeyActsOnTheForegroundCandidateAfterAHandoff() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let (state, tracked) = handedOff(probe)
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+        let enter = FakePressKeyStrategy(
+            key: "enter",
+            requiresApp: true,
+            result: PressKeyResult(affordanceFound: true, strategy: "enter")
+        )
+        let registry = PressKeyRegistry(fallback: FallbackTypeStrategy())
+        registry.register(enter)
+
+        let resp = PressKeyCommand(registry: registry).handle(
+            Request(id: 1, type: "pressKey", args: ["key": "enter"]), bridge: bridge, state: state)
+
+        XCTAssertTrue(resp.ok)
+        XCTAssertTrue(enter.lastApp === probe.apps["com.example.browser"])
+        XCTAssertTrue(state.currentApp === tracked)
+    }
 }
