@@ -8,13 +8,21 @@ import (
 	"dev.atomyx/internal/diag"
 )
 
-// ProvisionFailure turns an error from bringing the runner up for
-// udid into the error a caller reports for an agent it cannot reach: it
-// carries diag.CodeAgentUnreachable, the launcher's own message so a
-// signing or build problem is named, and a remedy. Cancellation and
-// deadline errors, and an error that already carries a code, pass
-// through unchanged. The original error stays reachable through
-// errors.As.
+// iproxyNotInstalledRemedy is the remedy for a host with no iproxy
+// binary on PATH.
+const iproxyNotInstalledRemedy = "Install libimobiledevice, which provides iproxy, then try again."
+
+// ProvisionFailure turns an error from bringing the runner up for udid
+// into the coded error a caller reports. A failure to prepare the
+// runner on this host, which is a missing Xcode, project, or iproxy, a
+// failed build, or a code signing problem, carries
+// diag.CodeAgentSetupFailed, because retrying cannot clear it until the
+// setup is fixed. Every other failure, such as a runner that was
+// launched and never answered, carries diag.CodeAgentUnreachable. Both
+// keep the launcher's own message, so a signing or build problem names
+// its xcodebuild line and its remedy. Cancellation and deadline errors,
+// and an error that already carries a code, pass through unchanged. The
+// original error stays reachable through errors.As.
 func ProvisionFailure(udid string, err error) error {
 	if err == nil {
 		return nil
@@ -28,7 +36,10 @@ func ProvisionFailure(udid string, err error) error {
 	}
 	var launchErr *XctestLauncherError
 	if errors.As(err, &launchErr) {
-		return diag.New(diag.CodeAgentUnreachable, launchErr.Message, launchRemedy(launchErr), err)
+		return diag.New(launchCode(launchErr), launchErr.Message, launchRemedy(launchErr), err)
+	}
+	if setupErr := tunnelSetupFailure(err); setupErr != nil {
+		return setupErr
 	}
 	var tunnelErr *IproxyError
 	if errors.As(err, &tunnelErr) {
@@ -38,6 +49,30 @@ func ProvisionFailure(udid string, err error) error {
 	return diag.New(diag.CodeAgentUnreachable,
 		fmt.Sprintf("could not start the agent on device %s: %v", udid, err),
 		"Confirm the device is connected and unlocked, then try again.", err)
+}
+
+// tunnelSetupFailure returns the diag.CodeAgentSetupFailed error for a
+// tunnel that could not start because iproxy is not installed, and nil
+// for any other error.
+func tunnelSetupFailure(err error) error {
+	var tunnelErr *IproxyError
+	if !errors.As(err, &tunnelErr) || tunnelErr.Code != IproxyErrNotInstalled {
+		return nil
+	}
+	return diag.New(diag.CodeAgentSetupFailed, tunnelErr.Message, iproxyNotInstalledRemedy, err)
+}
+
+// launchCode names the diag code of a launcher failure. The runner is
+// prepared on this host before it is started, so a failure in that
+// preparation is a setup failure, and only a failure after the start is
+// an unreachable agent.
+func launchCode(err *XctestLauncherError) string {
+	switch err.Code {
+	case XctestErrNoXcode, XctestErrNoProject, XctestErrBuildFailed, XctestErrSigning:
+		return diag.CodeAgentSetupFailed
+	default:
+		return diag.CodeAgentUnreachable
+	}
 }
 
 // launchRemedy names the action that clears a launcher failure, or an

@@ -254,6 +254,9 @@ func (d *IosDriver) Connect(ctx context.Context) error {
 	}()
 	if d.opts.Kind == KindDevice && !d.opts.ExternalTunnel {
 		if err := d.launchIproxy(ctx); err != nil {
+			if setupErr := tunnelSetupFailure(err); setupErr != nil {
+				return setupErr
+			}
 			var iproxyErr *IproxyError
 			if errors.As(err, &iproxyErr) && iproxyErr.Code == IproxyErrRunnerBusy {
 				return diag.New(diag.CodeAgentNotReady,

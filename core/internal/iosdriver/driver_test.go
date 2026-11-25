@@ -564,6 +564,9 @@ func TestIosDriver_Connect_Device_IproxyNotInstalledSurfacesNamedError(t *testin
 	if iproxyErr.Code != iosdriver.IproxyErrNotInstalled {
 		t.Fatalf("IproxyError.Code = %q, want %q", iproxyErr.Code, iosdriver.IproxyErrNotInstalled)
 	}
+	if code, _, remedy := diag.Describe(err); code != diag.CodeAgentSetupFailed || !strings.Contains(remedy, "libimobiledevice") {
+		t.Fatalf("Describe(Connect()) = %s %q, want %s with the install remedy", code, remedy, diag.CodeAgentSetupFailed)
+	}
 }
 
 // TestIosDriver_Connect_Device_IproxyTunnelTimeout_DrivenByFakeClock

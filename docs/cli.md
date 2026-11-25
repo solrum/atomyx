@@ -1178,6 +1178,12 @@ an `atomyx-mcp` server, can drive a device at a time.
   elapses the command fails
   with code `RUNNER_BUILD_TIMEOUT`, which is distinct from the codes of
   a lease conflict.
+- A runner that cannot be prepared on the host fails with code
+  `AGENT_SETUP_FAILED`. The causes are a missing Xcode, driver project,
+  or `iproxy`, a failed build, and a code signing problem. The message
+  quotes the failing xcodebuild lines and names the fix, and running the
+  command again without that fix fails the same way. A runner that was
+  built and launched but never answered fails with `AGENT_UNREACHABLE`.
 - After the build, taking the device and launching its driver has its
   own budget of 120 seconds by default, which excludes the build. A
   runner that is already fresh launches without waiting for another

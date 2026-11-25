@@ -57,7 +57,7 @@ func TestRunScript_PhysicalDeviceWithoutADevelopmentTeam_PrintsTheSigningRemedy(
 	if !strings.Contains(stderr.String(), "ATOMYX_DEV_TEAM") {
 		t.Fatalf("stderr = %q, want the ATOMYX_DEV_TEAM remedy", stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "AGENT_UNREACHABLE") {
+	if !strings.Contains(stderr.String(), "AGENT_SETUP_FAILED") {
 		t.Fatalf("stderr = %q, want the stable error code", stderr.String())
 	}
 	if got := background.Invocations(); len(got) != 0 {

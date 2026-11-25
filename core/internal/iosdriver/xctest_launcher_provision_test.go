@@ -401,11 +401,11 @@ func TestCheckRunnerIdentity_LegacyRunnerErrorNamesTheRebuildRemedy(t *testing.T
 	}
 }
 
-func TestProvisionFailure_WrapsLauncherAndGenericErrorsAsAgentUnreachable(t *testing.T) {
+func TestProvisionFailure_WrapsLauncherAndGenericErrors(t *testing.T) {
 	signing := &iosdriver.XctestLauncherError{Code: iosdriver.XctestErrSigning, Message: "devTeam is required. Set ATOMYX_DEV_TEAM."}
 	code, message, _ := diag.Describe(iosdriver.ProvisionFailure("DEV-1", signing))
-	if code != "AGENT_UNREACHABLE" || !strings.Contains(message, "ATOMYX_DEV_TEAM") {
-		t.Errorf("signing failure = %s %q, want AGENT_UNREACHABLE carrying the signing remedy text", code, message)
+	if code != "AGENT_SETUP_FAILED" || !strings.Contains(message, "ATOMYX_DEV_TEAM") {
+		t.Errorf("signing failure = %s %q, want AGENT_SETUP_FAILED carrying the signing remedy text", code, message)
 	}
 
 	code, message, remedy := diag.Describe(iosdriver.ProvisionFailure("DEV-1", errors.New("boom")))

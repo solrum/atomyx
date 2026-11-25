@@ -187,7 +187,8 @@ command ends. No other command needs to run first. A physical iPhone uses the
 signing variables exported for `setup`.
 
 If Automatic signing fails at `run` with a provisioning profile or
-certificate mismatch, the error names the xcodebuild line that failed.
+certificate mismatch, the run fails with `AGENT_SETUP_FAILED` and the
+error names the xcodebuild line that failed.
 Set the Manual signing variables, then rerun `setup --check` and `run`:
 
 ```bash

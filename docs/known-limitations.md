@@ -154,7 +154,7 @@ to take focus.
 ## The CLI needs signing settings in the environment to drive a physical iPhone
 
 **Symptom**: `atomyx driver run --device <udid>` against a physical
-iPhone fails with `AGENT_UNREACHABLE` and a message naming
+iPhone fails with `AGENT_SETUP_FAILED` and a message naming
 `ATOMYX_DEV_TEAM`, even though `platforms/ios-agent/device.env` holds
 the team.
 

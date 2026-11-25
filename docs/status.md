@@ -117,7 +117,8 @@ This doc does not cover:
   `APP_DATA_CLEAR_FAILED`, `APP_NOT_INSTALLED`, `TOOL_TIMEOUT`,
   `FOREGROUND_UNSUPPORTED`, `DEVICE_BUSY`, `INVALID_APP_ID`,
   `POINTER_CAPTURE_UNSUPPORTED`, `AGENT_REJECTED`, `INVALID_ARGUMENT`,
-  `AGENT_COMMUNICATION_FAILED`, `AGENT_NOT_READY`, and `PROXY_REQUIRED`,
+  `AGENT_COMMUNICATION_FAILED`, `AGENT_NOT_READY`, `AGENT_SETUP_FAILED`,
+  and `PROXY_REQUIRED`,
   with `UNKNOWN` as the fallback for an error carrying none of these.
 - A sanitizer strips implementation detail (a URL or scheme, a host or
   port, a route path, a named transport, a qualified exception type, a

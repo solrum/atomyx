@@ -47,6 +47,7 @@ var codeClasses = map[string]Class{
 	diag.CodeAgentVersionMismatch:      ClassInfra,
 	diag.CodeProxyRequired:             ClassTest,
 	diag.CodeRunnerBuildTimeout:        ClassInfra,
+	diag.CodeAgentSetupFailed:          ClassInfra,
 	diag.CodeRunUnreadable:             ClassInfra,
 	diag.CodeRunReadOnly:               ClassInfra,
 	diag.CodeRunBusy:                   ClassInfra,

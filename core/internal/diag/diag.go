@@ -113,6 +113,14 @@ const (
 	// CodeToolTimeout, which bounds a call, and from the device
 	// acquisition budget, which excludes the build.
 	CodeRunnerBuildTimeout = "RUNNER_BUILD_TIMEOUT"
+	// CodeAgentSetupFailed means the host could not prepare the
+	// on-device agent because its local setup is missing or wrong: a
+	// required tool is not installed, the agent project is missing, the
+	// agent did not build, or code signing failed. It is distinct from
+	// CodeAgentUnreachable, where a prepared agent was started and did
+	// not answer: here nothing was started, the message names the cause
+	// and its fix, and retrying cannot help until the setup is fixed.
+	CodeAgentSetupFailed = "AGENT_SETUP_FAILED"
 	// CodeRunUnreadable means a run exists in storage but its record
 	// is damaged and cannot be read.
 	CodeRunUnreadable = "RUN_UNREADABLE"

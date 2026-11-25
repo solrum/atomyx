@@ -278,9 +278,12 @@ For an iOS descriptor that has an id and no port of its own, `Build` calls
 `EnsureIOSAgent(ctx, udid, kind)`, which returns `(port, kill, err)`, and
 dials `port`. The returned `kill` is not attached to the driver, so
 disconnecting the driver, and therefore closing a session, never stops
-the runner. See "Runner ownership" below. A provisioning failure is reported with `AGENT_UNREACHABLE`, carrying the
+the runner. See "Runner ownership" below. A provisioning failure carries the
 launcher's own message, so a signing problem still names
-`ATOMYX_DEV_TEAM`.
+`ATOMYX_DEV_TEAM`. `iosdriver.ProvisionFailure` codes it: a missing
+Xcode, project, or `iproxy`, a failed build, and a signing problem are
+`AGENT_SETUP_FAILED`, and a runner that launched but never answered is
+`AGENT_UNREACHABLE`.
 
 Each launch does the following:
 

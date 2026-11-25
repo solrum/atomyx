@@ -29,6 +29,7 @@ func Codes() []string {
 		CodeAgentVersionMismatch,
 		CodeProxyRequired,
 		CodeRunnerBuildTimeout,
+		CodeAgentSetupFailed,
 		CodeRunUnreadable,
 		CodeRunReadOnly,
 		CodeRunBusy,
