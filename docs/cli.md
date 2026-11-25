@@ -1182,7 +1182,9 @@ an `atomyx-mcp` server, can drive a device at a time.
   `AGENT_SETUP_FAILED`. The causes are a missing Xcode, driver project,
   or `iproxy`, a failed build, and a code signing problem. The message
   quotes the failing xcodebuild lines and names the fix, and running the
-  command again without that fix fails the same way. An Android target
+  command again without that fix fails the same way. A device whose iOS
+  version is below the driver's deployment target is a setup problem
+  too. An Android target
   fails with the same code when `adb` is not on `PATH`, before any device
   is taken, or when the agent APK has not been built. The message names
   the missing piece and the remedy names the install or build step. A
@@ -1191,7 +1193,8 @@ an `atomyx-mcp` server, can drive a device at a time.
   So does a build that could not use the device, because it is not
   connected, not paired, locked, or still preparing for development.
   Connect and unlock the device, wait until it finishes preparing, then
-  run the command again.
+  run the command again. For a simulator, boot it and wait until it
+  finishes starting.
 - After the build, taking the device and launching its driver has its
   own budget of 120 seconds by default, which excludes the build. A
   runner that is already fresh launches without waiting for another
