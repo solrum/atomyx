@@ -98,7 +98,7 @@ runner never sees a selector: it only receives coordinates and, for
 | Driver port method | Wire command | Swift handler | Notes |
 |---|---|---|---|
 | `Connect()` / `Ping()` | `ping` | `PingCommand` | Populates `CanMultiPointer` and `CanPressure` from the active synthesizer's capabilities. Also reports the runner identity (`runnerId`, `targetUdid`, `simulatorUdid`) and the versions (`protocolVersion`, `agentVersion`). `Connect()` stores the versions for `AgentInfo()` and fails with `AGENT_VERSION_MISMATCH` when `protocolVersion` differs from the host's. |
-| `Hierarchy()` | `dumpRawTree` | `DumpRawTreeCommand` | Builds the tree from one `app.snapshot()` call, walked iteratively. Dumps the Springboard when the tracked app is not running and no candidate is given. |
+| `Hierarchy()` | `dumpRawTree` | `DumpRawTreeCommand` | Builds the tree from one `app.snapshot()` call, walked iteratively. Snapshots the app in front: the tracked app when it is in the foreground, otherwise a foreground candidate. Dumps the Springboard when no known app is in front. |
 | `Tap()` | `tapAt` | `TapAtCommand` | Always coordinates. Selector-based tap composes host-side. |
 | `LongPress()` | `longPressAt` | `LongPressAtCommand` | |
 | `Swipe()` | `swipe` | `SwipeCommand` | |
@@ -710,26 +710,39 @@ cleared by `forceStopApp`), and the Go side mirrors this in
 `diag.CodeForegroundUnsupported` error rather than a possibly-stale
 tracked value, because there is no way to truthfully answer it
 without a private API. Cross-app navigation via deep link or user
-gesture desyncs the tracked state. The host sends candidate bundle
-ids as `bundleIdCandidates` with `dumpRawTree` while no app is tracked
-(running apps on a simulator, installed apps on a device) and with
-`openLink` without a bundle id (installed apps on both). The runner
-remembers the latest list. When the tracked app is not in the
-foreground, `dumpRawTree` probes the list it received, and
-`getScreenSize` and the gesture orientation read probe the remembered
-list. Each probe reads `XCUIApplication.state`, the most recently
-launched, opened, or bound app first, and takes the first one in
-`.runningForeground`. `dumpRawTree` binds that app as the tracked app.
-`getScreenSize` and the orientation read bind it only when no app is
-tracked, and otherwise use its frame while the tracked app stays
-bound, so a tracked app that hands off to another app and comes back
-keeps receiving commands. Those two reads probe at most 16 candidates
-per call, continuing where the last call stopped, and remember a probe
-of the whole list that found nothing until the runner changes the app
-in front,
-`setOrientation` runs, or one second passes. Only when no candidate is
-in front do they read Springboard, whose frame stays portrait while
-another app is landscape.
+gesture desyncs the tracked state, so commands follow the app in
+front instead of trusting the tracked reference alone.
+
+The host sends candidate bundle ids as `bundleIdCandidates`:
+
+- with `dumpRawTree` while no app is tracked (running apps on a
+  simulator, installed apps on a device);
+- with the first `dumpRawTree` after each newly tracked app (installed
+  apps), so a handoff made by a tap inside the app can be found;
+- with `openLink` without a bundle id (installed apps on both).
+
+The runner remembers the latest list. Each probe reads
+`XCUIApplication.state`, the most recently launched, opened, or bound
+app first, and counts a candidate as in front only when it is
+`.runningForeground` and has at least one window with a non-empty
+frame. A system process can report `.runningForeground` with no window
+(CarPlay does on a physical iPhone), and binding it would hide the app
+the user sees. Windows are queried only after the state matches,
+because querying a stopped app fails.
+
+The app in front is the tracked app when it is in the foreground,
+otherwise the first candidate found in front. A candidate becomes the
+tracked app only when no app is tracked. While a tracked app is in the
+background, the candidate in front is used without rebinding, so a
+tracked app that hands off to another app and comes back keeps its
+binding. `dumpRawTree` and the commands that act on an app probe the
+whole remembered list. `getScreenSize` and the gesture orientation
+read probe at most 16 candidates per call, continuing where the last
+call stopped, and remember a probe of the whole list that found
+nothing until the runner changes the app in front, `setOrientation`
+runs, or one second passes. Only when no candidate is in front do they
+read Springboard, whose frame stays portrait while another app is
+landscape.
 
 **Tracked app liveness.** Each command reads the tracked app's
 process state once, through `XCUIBridge.appState`. The tracked
@@ -739,20 +752,22 @@ an external termination leaves it in place. The contract per command:
 - `getScreenSize` uses the tracked app while it is `.runningForeground`,
   then the first remembered candidate in the foreground, and the
   Springboard proxy otherwise.
-- `dumpRawTree` binds the tracked app only while it is
-  `.runningForeground`, because a backgrounded process cannot be
-  snapshotted. Otherwise it tries `bundleIdCandidates` first, then the
-  Springboard proxy. A `dumpRawTree` with no tracked app and no
+- `dumpRawTree` snapshots the app in front, because a backgrounded
+  process cannot be snapshotted. It binds a candidate only when no app
+  is tracked. With no known app in front it dumps the Springboard
+  proxy without binding it. A `dumpRawTree` with no tracked app and no
   candidates still fails with "no app bound". A rejected snapshot is
   reported as `snapshot failed: <reason>` with the underlying error,
   and the host maps that rejection to `AGENT_NOT_READY` so a polling
   wait keeps going. The keyboard-focused frame lookup during a dump
   never fails the dump.
 - `typeText`, `pressKey` (strategies that need an app), `hideKeyboard`,
-  `getKeyboard`, and `clearFocusedInput` act on the app, so they reply
-  "the app is not running, launch it first" when the tracked app has
-  exited, and "no app launched, call launchApp first" when none was
-  ever tracked.
+  `getKeyboard`, and `clearFocusedInput` act on the app in front. With
+  no known app in front they act on a backgrounded tracked app. They
+  reply "the app is not running, launch it first" when the tracked app
+  has exited and nothing else is in front, and "no app launched, call
+  launchApp first" when none was ever tracked and no candidate is in
+  front.
 - `launchApp` with `noReset` attaches only to a running tracked app.
   When the tracked app has exited, it launches a fresh instance and
   replaces the tracked reference. The attach path never starts the
