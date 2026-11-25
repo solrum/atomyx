@@ -725,7 +725,8 @@ tracked, and otherwise use its frame while the tracked app stays
 bound, so a tracked app that hands off to another app and comes back
 keeps receiving commands. Those two reads probe at most 16 candidates
 per call, continuing where the last call stopped, and remember a probe
-of the whole list that found nothing until the app in front changes,
+of the whole list that found nothing until the runner changes the app
+in front,
 `setOrientation` runs, or one second passes. Only when no candidate is
 in front do they read Springboard, whose frame stays portrait while
 another app is landscape.
