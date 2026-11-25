@@ -99,7 +99,6 @@ func TestIOSProjectStepCheck(t *testing.T) {
 	withXcodegen := fakeLocator{"xcodegen": "/opt/bin/xcodegen"}
 	generated := map[string]string{pbxprojPath: pbxproj(DefaultIOSBundleID, DefaultIOSBundleID)}
 	mine := map[string]string{pbxprojPath: pbxproj("com.example.mine", "com.example.mine")}
-	twoIDs := map[string]string{pbxprojPath: pbxproj("a.one", "x") + pbxproj("b.two", "x")}
 	cases := []struct {
 		name     string
 		cfg      IOSProjectConfig
@@ -114,14 +113,11 @@ func TestIOSProjectStepCheck(t *testing.T) {
 		{"directory not found", IOSProjectConfig{}, withXcodegen, &fakeProjectFiles{}, StatusManual, []string{"export ATOMYX_IOS_DRIVER_DIR="}},
 		{"not generated", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{}, StatusManual, []string{"has not been generated", "without --check"}},
 		{"not generated and no xcodegen", IOSProjectConfig{ProjectDir: projectDir}, fakeLocator{}, &fakeProjectFiles{}, StatusManual, []string{"xcodegen was not found", "brew install xcodegen"}},
-		{"generated for another id", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, withXcodegen, &fakeProjectFiles{files: generated}, StatusManual, []string{"generated for the bundle id " + DefaultIOSBundleID, "com.example.mine is requested"}},
+		{"generated for another id", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, withXcodegen, &fakeProjectFiles{files: generated}, StatusManual, []string{"carries the bundle id " + DefaultIOSBundleID, "com.example.mine is requested"}},
 		{"another id and no xcodegen", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, fakeLocator{}, &fakeProjectFiles{files: generated}, StatusManual, []string{"brew install xcodegen"}},
-		{"bundle id unreadable", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{files: map[string]string{pbxprojPath: "{}"}}, StatusManual, []string{"could not be read"}},
 		{"read error", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{err: errors.New("permission denied")}, StatusFailed, []string{"permission denied", "is readable"}},
 		{"requested id matches", IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, fakeLocator{}, &fakeProjectFiles{files: mine}, StatusOK, []string{"com.example.mine"}},
-		{"none requested keeps another id", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{files: mine}, StatusOK, []string{"generated for the bundle id com.example.mine", "is kept", "export ATOMYX_BUNDLE_ID="}},
 		{"blank request counts as none", IOSProjectConfig{ProjectDir: projectDir, BundleID: "  "}, withXcodegen, &fakeProjectFiles{files: mine}, StatusOK, []string{"is kept"}},
-		{"none requested and two ids", IOSProjectConfig{ProjectDir: projectDir}, withXcodegen, &fakeProjectFiles{files: twoIDs}, StatusManual, []string{"a.one, b.two", DefaultIOSBundleID + " is requested"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -182,10 +178,94 @@ func TestIOSProjectStepFix(t *testing.T) {
 	}
 }
 
-func TestIOSProjectStepFixThatCannotReadBackFails(t *testing.T) {
+// TestIOSProjectStepBundleIDMatrix pins the regeneration rule for every
+// kind of project with and without a requested bundle id: with none
+// requested, an existing project is never regenerated and only a
+// missing one is generated, and no message claims a request.
+func TestIOSProjectStepBundleIDMatrix(t *testing.T) {
+	const keptRemedy = "To generate it for another bundle id, run export ATOMYX_BUNDLE_ID=<bundle id>, then run atomyx setup again."
+	projects := map[string]string{
+		"one id":     pbxproj("com.example.team", "com.example.team"),
+		"several":    pbxproj("a.debug", "x") + pbxproj("b.release", "x"),
+		"unreadable": "{}",
+	}
+	cases := []struct {
+		project   string
+		requested string
+		status    Status
+		message   string
+		remedy    string
+		generates string
+	}{
+		{"one id", "", StatusOK, "the iOS driver project carries the bundle id com.example.team, and no bundle id is requested, so it is kept", keptRemedy, ""},
+		{"several", "", StatusOK, "the iOS driver project carries the bundle ids a.debug, b.release, and no bundle id is requested, so it is kept", keptRemedy, ""},
+		{"unreadable", "", StatusOK, "the iOS driver project carries no host app bundle id that could be read, and no bundle id is requested, so it is kept", keptRemedy, ""},
+		{"missing", "", StatusManual, "the iOS driver project has not been generated in " + projectDir, "", DefaultIOSBundleID},
+		{"one id", "com.example.team", StatusOK, "the iOS driver project is generated for the bundle id com.example.team", "", ""},
+		{"one id", "com.example.mine", StatusManual, "the iOS driver project carries the bundle id com.example.team, and com.example.mine is requested", "", "com.example.mine"},
+		{"several", "a.debug", StatusManual, "the iOS driver project carries the bundle ids a.debug, b.release, and a.debug is requested", "", "a.debug"},
+		{"unreadable", "com.example.mine", StatusManual, "the iOS driver project carries no host app bundle id that could be read, and com.example.mine is requested", "", "com.example.mine"},
+		{"missing", "com.example.mine", StatusManual, "the iOS driver project has not been generated in " + projectDir, "", "com.example.mine"},
+	}
+	withXcodegen := fakeLocator{"xcodegen": "/opt/bin/xcodegen"}
+	for _, tc := range cases {
+		t.Run(tc.project+" requested "+tc.requested, func(t *testing.T) {
+			newFiles := func() *fakeProjectFiles {
+				files := &fakeProjectFiles{files: map[string]string{}}
+				if content, ok := projects[tc.project]; ok {
+					files.files[pbxprojPath] = content
+				}
+				return files
+			}
+			cfg := IOSProjectConfig{ProjectDir: projectDir, BundleID: tc.requested}
+
+			files := newFiles()
+			check := NewIOSProjectStep(cfg, withXcodegen, files, &fakeGenerator{files: files}).Check(context.Background())
+			if check.Status != tc.status || check.Message != tc.message {
+				t.Errorf("check = %s %q, want %s %q", check.Status, check.Message, tc.status, tc.message)
+			}
+			if tc.remedy != "" && check.Remedy != tc.remedy {
+				t.Errorf("check remedy = %q, want %q", check.Remedy, tc.remedy)
+			}
+			if tc.requested == "" && strings.Contains(check.Message+check.Remedy, " is requested") && !strings.Contains(check.Message, "no bundle id is requested") {
+				t.Errorf("check %+v claims a requested bundle id although none was requested", check)
+			}
+
+			files = newFiles()
+			before := files.files[pbxprojPath]
+			gen := &fakeGenerator{files: files}
+			fix := NewIOSProjectStep(cfg, withXcodegen, files, gen).Fix(context.Background())
+			if tc.generates == "" {
+				if len(gen.commands) != 0 || files.files[pbxprojPath] != before {
+					t.Errorf("fix ran %v and changed the project, want it kept", gen.commands)
+				}
+				if fix.Status != StatusOK {
+					t.Errorf("fix status = %s, want ok: %+v", fix.Status, fix)
+				}
+				return
+			}
+			want := []string{"make -C " + projectDir + " generate BUNDLE_ID=" + tc.generates}
+			if !reflect.DeepEqual(gen.commands, want) || fix.Status != StatusFixed {
+				t.Errorf("fix = %+v with commands %v, want fixed with %v", fix, gen.commands, want)
+			}
+		})
+	}
+}
+
+func TestIOSProjectStepFixWithoutRequestDoesNotRegenerateAnUnreadableFile(t *testing.T) {
 	files := &fakeProjectFiles{err: errors.New("permission denied")}
 	gen := &fakeGenerator{files: files}
 	got := NewIOSProjectStep(IOSProjectConfig{ProjectDir: projectDir}, fakeLocator{"xcodegen": "/x"}, files, gen).Fix(context.Background())
+	assertResult(t, got, StatusFailed, []string{"could not read the iOS driver project", "permission denied"})
+	if len(gen.commands) != 0 {
+		t.Errorf("fix ran %v, want no command", gen.commands)
+	}
+}
+
+func TestIOSProjectStepFixThatCannotReadBackFails(t *testing.T) {
+	files := &fakeProjectFiles{err: errors.New("permission denied")}
+	gen := &fakeGenerator{files: files}
+	got := NewIOSProjectStep(IOSProjectConfig{ProjectDir: projectDir, BundleID: "com.example.mine"}, fakeLocator{"xcodegen": "/x"}, files, gen).Fix(context.Background())
 	assertResult(t, got, StatusFailed, []string{"could not read it back", "permission denied"})
 }
 

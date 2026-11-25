@@ -189,8 +189,8 @@ the binary does not sit inside the checkout:
   the bundle id, so it takes effect only when `atomyx setup --platform
   ios` generates the project. The setup step `ios-project` compares it
   with the bundle id in the generated project and regenerates on a
-  mismatch. When it is unset, an existing project generated for one
-  other bundle id is kept, and the step names that bundle id.
+  mismatch. When it is unset, an existing project is never regenerated,
+  whatever bundle ids it carries, and the step names what it found.
 
 `atomyx setup --platform ios --device <udid>` generates the project
 when it is missing, which needs `xcodegen` on `PATH`, and checks every
