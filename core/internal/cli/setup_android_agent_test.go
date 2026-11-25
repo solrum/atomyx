@@ -312,3 +312,21 @@ func TestAndroidSetupFixModeStartsAnInstalledAgentThatDoesNotAnswer(t *testing.T
 		t.Errorf("health step = %+v", report.Steps[5])
 	}
 }
+
+func TestAndroidSetupReinstallsAnAgentThatDiffersFromTheLocalBuild(t *testing.T) {
+	stale := func() *fakeAndroidHost {
+		return &fakeAndroidHost{apkFound: true, installed: true, agentEnabled: true, ready: true, axConnected: true,
+			agentProto: 1, hostProto: 1, localBuild: "new", deviceBuild: "old"}
+	}
+	code, report := runAndroidSetup(t, stale(), fakeTools{"adb": "/sdk/adb"}, map[string]FlagValue{"--platform": "android", "--device": "emulator-5554", "--check": true})
+	installed := report.Steps[3]
+	if code != 1 || installed.Status != "manual" || !strings.Contains(installed.Message, "differs from the local build") {
+		t.Fatalf("check: code = %d, installed step = %+v", code, installed)
+	}
+
+	host := stale()
+	code, report = runAndroidSetup(t, host, fakeTools{"adb": "/sdk/adb"}, map[string]FlagValue{"--platform": "android", "--device": "emulator-5554"})
+	if got := strings.Join(host.calls, ","); code != 0 || got != "reinstall" || report.Steps[3].Status != "fixed" {
+		t.Errorf("fix: code = %d, repairs = %s, steps = %s, want 0, one reinstall, installed fixed", code, got, statuses(report))
+	}
+}

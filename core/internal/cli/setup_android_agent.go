@@ -114,7 +114,9 @@ func androidAPKEntry(t setupTarget) setup.Entry {
 func androidAgentInstalledEntry(t setupTarget) setup.Entry {
 	host := t.Deps.androidAgent()
 	return setup.Entry{
-		Step:     setup.NewAndroidAgentInstalledStep(t.DeviceID, host, host, host),
+		Step: setup.NewAndroidAgentInstalledStep(t.DeviceID, setup.AndroidAgentInstalledDeps{
+			Installer: host, Reinstaller: host, APK: host, Digests: host, Services: host,
+		}),
 		Requires: []string{setup.AndroidDeviceStepID},
 	}
 }
