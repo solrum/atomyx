@@ -67,7 +67,7 @@ func (s iosSigningTeamStep) Check(ctx context.Context) Result {
 			Remedy:  "Open Xcode, then Settings, then Accounts, add your Apple ID, select the team, choose Manage Certificates and add an Apple Development certificate. Then run atomyx setup again.",
 		}
 	}
-	teams := s.readTeams(ctx, names)
+	teams := readIdentityTeams(ctx, s.identities, names)
 	if len(teams) == 0 {
 		return s.unreadableTeams()
 	}
@@ -90,14 +90,15 @@ func (s iosSigningTeamStep) Check(ctx context.Context) Result {
 	}
 }
 
-// readTeams returns the distinct team ids of the identities, in
-// first-seen order. An identity whose certificate cannot be read, or
-// whose organizational unit is not a team id, contributes nothing.
-func (s iosSigningTeamStep) readTeams(ctx context.Context, names []string) []string {
+// readIdentityTeams returns the distinct team ids of the named
+// identities, in first-seen order. An identity whose certificate cannot
+// be read, or whose organizational unit is not a team id, contributes
+// nothing.
+func readIdentityTeams(ctx context.Context, identities SigningIdentityLister, names []string) []string {
 	var teams []string
 	seen := map[string]bool{}
 	for _, name := range names {
-		team, err := s.identities.IdentityTeamID(ctx, name)
+		team, err := identities.IdentityTeamID(ctx, name)
 		team = strings.TrimSpace(team)
 		if err != nil || !teamID.MatchString(team) || seen[team] {
 			continue

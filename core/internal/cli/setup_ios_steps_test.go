@@ -65,7 +65,7 @@ func TestIOSSetupSimulatorNeedsNoIproxyOrSigning(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "SIM-1"}, fakeTools{"xcrun": "/usr/bin/xcrun"}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", errors.New("unused")))
 
-	want := "ios-xcode=ok ios-iproxy=ok ios-signing-team=ok"
+	want := "ios-xcode=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok"
 	if code != 0 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 0 and %s", code, statuses(report), want)
 	}
@@ -75,7 +75,7 @@ func TestIOSSetupPhysicalDeviceWithoutIproxyAndTeamIsManual(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, fakeTools{"xcrun": "/usr/bin/xcrun"}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil))
 
-	want := "ios-xcode=ok ios-iproxy=manual ios-signing-team=manual"
+	want := "ios-xcode=ok ios-iproxy=manual ios-signing-team=manual ios-signing-style=ok"
 	if code != 1 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 1 and %s", code, statuses(report), want)
 	}
@@ -89,7 +89,7 @@ func TestIOSSetupPhysicalDeviceIsOkWhenEverythingIsPresent(t *testing.T) {
 	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy"}
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine+otherIdentity, nil))
 
-	if code != 0 || statuses(report) != "ios-xcode=ok ios-iproxy=ok ios-signing-team=ok" {
+	if code != 0 || statuses(report) != "ios-xcode=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok" {
 		t.Fatalf("code = %d, steps = %s", code, statuses(report))
 	}
 }
@@ -143,5 +143,17 @@ func TestIOSSetupTreatsTheMemberIdInTheIdentityNameAsNoTeam(t *testing.T) {
 
 	if code != 1 || report.Steps[2].Status != "manual" || !strings.Contains(report.Steps[2].Remedy, "export ATOMYX_DEV_TEAM="+fakeTeam) {
 		t.Errorf("code = %d, signing step = %+v", code, report.Steps[2])
+	}
+}
+
+func TestIOSSetupManualSigningWithoutAProfileIsManual(t *testing.T) {
+	t.Setenv("ATOMYX_DEV_TEAM", fakeTeam)
+	t.Setenv("ATOMYX_CODE_SIGN_STYLE", "Manual")
+	t.Setenv("ATOMYX_PROVISIONING_PROFILE_SPECIFIER", "")
+	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy"}
+	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil))
+
+	if code != 1 || report.Steps[3].Status != "manual" || !strings.Contains(report.Steps[3].Message, "ATOMYX_PROVISIONING_PROFILE_SPECIFIER") {
+		t.Errorf("code = %d, signing style step = %+v", code, report.Steps[3])
 	}
 }

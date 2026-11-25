@@ -1119,10 +1119,12 @@ happens with `--check`.
 | `ios-xcode` | none | `xcrun` is on `PATH` and the selected developer directory is inside a full Xcode installation. A directory that holds only the command line tools is not enough. | none, the remedy names `xcode-select --install`, or installing Xcode and running `xcode-select -s` for the command line tools case. |
 | `ios-iproxy` | none | `iproxy` is on `PATH`. A simulator needs no tunnel, so the step passes without checking. | none, the remedy names `brew install libusbmuxd`. |
 | `ios-signing-team` | none | A physical device build has a signing team: `ATOMYX_DEV_TEAM` names the team of a development identity in the keychain. A simulator build needs no signing, so the step passes. | none |
+| `ios-signing-style` | none | The signing style in `ATOMYX_CODE_SIGN_STYLE` is usable. `Manual` needs `ATOMYX_PROVISIONING_PROFILE_SPECIFIER`. `Automatic`, the default, passes, with a warning that names the `Manual` variables when the keychain holds no development identity of the team in `ATOMYX_DEV_TEAM`. Any other value needs the operator. A simulator build needs no signing, so the step passes. | none |
 
 The target is a simulator when the resolved device's kind is
 `simulator`, and a physical device for any other resolved kind. When no
-iOS device is resolved, `ios-iproxy` and `ios-signing-team` check what a
+iOS device is resolved, `ios-iproxy`, `ios-signing-team`, and
+`ios-signing-style` check what a
 physical device needs.
 
 `ios-signing-team` lists the development identities with `security

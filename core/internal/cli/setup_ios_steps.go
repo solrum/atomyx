@@ -65,3 +65,12 @@ func iosIproxyEntry(t setupTarget) setup.Entry {
 func iosSigningTeamEntry(t setupTarget) setup.Entry {
 	return setup.Entry{Step: setup.NewIOSSigningTeamStep(iosTarget(t), os.Getenv("ATOMYX_DEV_TEAM"), t.Deps.signingIdentityLister())}
 }
+
+func iosSigningStyleEntry(t setupTarget) setup.Entry {
+	cfg := setup.IOSSigningStyleConfig{
+		Style:               os.Getenv("ATOMYX_CODE_SIGN_STYLE"),
+		ProvisioningProfile: os.Getenv("ATOMYX_PROVISIONING_PROFILE_SPECIFIER"),
+		Team:                os.Getenv("ATOMYX_DEV_TEAM"),
+	}
+	return setup.Entry{Step: setup.NewIOSSigningStyleStep(iosTarget(t), cfg, t.Deps.signingIdentityLister())}
+}
