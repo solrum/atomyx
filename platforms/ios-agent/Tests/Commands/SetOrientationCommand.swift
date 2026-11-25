@@ -43,7 +43,7 @@ final class SetOrientationCommand: CommandHandler {
         bridge.setDeviceOrientation(orientation)
         tracker.record(orientation)
         interfaceOrientationCache.invalidate(bypassingFor: Self.rotationSettleWindow)
-        state.foregroundCandidates.forgetMiss()
+        state.foregroundCandidates.forgetProbeResults()
         return .ok(id: request.id, data: ["orientation": orientation.rawValue])
     }
 }

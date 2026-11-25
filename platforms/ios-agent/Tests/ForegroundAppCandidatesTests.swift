@@ -10,12 +10,12 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         private(set) var probed: [String] = []
         private(set) var apps: [String: XCUIApplication] = [:]
 
-        func probe(_ bundleId: String) -> XCUIApplication? {
+        func probe(_ bundleId: String) -> ForegroundAppMatch.Outcome {
             probed.append(bundleId)
-            guard foreground.contains(bundleId) else { return nil }
+            guard foreground.contains(bundleId) else { return .notInFront }
             let app = apps[bundleId] ?? XCUIApplication(bundleIdentifier: bundleId)
             apps[bundleId] = app
-            return app
+            return .inFront(app)
         }
     }
 

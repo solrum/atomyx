@@ -16,13 +16,16 @@ import XCTest
 /// remembered list is therefore probed in passes of at most
 /// `maxProbesPerPass` candidates that walk the list in turn, and once
 /// probes have covered the whole list without a match, the miss is
-/// remembered until `forgetMiss()` or for `missTimeToLive` seconds,
+/// remembered until `forgetProbeResults()` or for `missTimeToLive` seconds,
 /// whichever comes first.
 ///
 /// Only the capped pass reads the remembered miss. A probe of the whole
 /// list always queries afresh, because a gesture can bring another app
 /// to the front without the runner noticing, and a stale miss there
 /// would send input to a backgrounded app.
+///
+/// Ids seen running in the foreground with no window are skipped by the
+/// capped pass for the same lifetime, see `WindowlessForegroundIds`.
 ///
 /// Not synchronized: every caller runs on the main thread, the same
 /// constraint `DriverState` relies on.
@@ -32,10 +35,11 @@ final class ForegroundAppCandidates {
     /// Sixteen state queries take about 20 ms cold on a simulator, and passes still cover a few hundred apps within a few dozen reads.
     static let maxProbesPerPass = 16
 
-    private let probe: (String) -> XCUIApplication?
+    private let probe: (String) -> ForegroundAppMatch.Outcome
     private let maxProbesPerPass: Int
     private let missTimeToLive: TimeInterval
     private let now: () -> TimeInterval
+    private let windowless: WindowlessForegroundIds
 
     private var remembered: [String] = []
     private var mostRecent: String?
@@ -44,14 +48,14 @@ final class ForegroundAppCandidates {
     private var missKnownAt: TimeInterval?
 
     /// - Parameters:
-    ///   - probe: returns the application for a bundle id when it is in
-    ///     front, else nil.
+    ///   - probe: whether the application for a bundle id is in front.
     ///   - maxProbesPerPass: most candidates one pass over the remembered
     ///     list probes.
-    ///   - missTimeToLive: seconds a miss over the whole list is kept.
+    ///   - missTimeToLive: seconds a miss over the whole list, or an id
+    ///     seen in the foreground without a window, is kept.
     ///   - now: monotonic clock in seconds.
     init(
-        probe: @escaping (String) -> XCUIApplication? = ForegroundAppMatch().application,
+        probe: @escaping (String) -> ForegroundAppMatch.Outcome = ForegroundAppMatch().outcome,
         maxProbesPerPass: Int = ForegroundAppCandidates.maxProbesPerPass,
         missTimeToLive: TimeInterval = CachedInterfaceOrientation.defaultTimeToLive,
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -60,6 +64,7 @@ final class ForegroundAppCandidates {
         self.maxProbesPerPass = max(1, maxProbesPerPass)
         self.missTimeToLive = missTimeToLive
         self.now = now
+        self.windowless = WindowlessForegroundIds(timeToLive: missTimeToLive, now: now)
     }
 
     /// Replaces the remembered list. An empty list keeps the earlier one,
@@ -77,10 +82,15 @@ final class ForegroundAppCandidates {
         mostRecent = bundleId.isEmpty ? nil : bundleId
     }
 
-    /// Drops a remembered miss, so the next pass probes again. Called on
-    /// every change the runner makes that can bring another app to the
-    /// front.
-    func forgetMiss() {
+    /// Drops the remembered miss and the ids seen without a window, so the
+    /// next pass probes every candidate again. Called on every change the
+    /// runner makes that can bring another app to the front.
+    func forgetProbeResults() {
+        forgetMiss()
+        windowless.forgetAll()
+    }
+
+    private func forgetMiss() {
         missKnownAt = nil
         probedWithoutMatch = 0
     }
@@ -109,8 +119,10 @@ final class ForegroundAppCandidates {
         guard !remembered.isEmpty else { return nil }
         let others = remembered.filter { $0 != mostRecent }
         let leadsWithRecent = others.count < remembered.count
+        let capped = limit != nil
+        var probed = Set<String>()
 
-        if leadsWithRecent, let recent = mostRecent, let app = probe(recent) {
+        if leadsWithRecent, let recent = mostRecent, let app = probeOnce(recent, capped: capped, probed: &probed) {
             forgetMiss()
             return (app, recent)
         }
@@ -123,7 +135,7 @@ final class ForegroundAppCandidates {
         }
         for offset in 0..<budget {
             let index = (cursor + offset) % others.count
-            if let app = probe(others[index]) {
+            if let app = probeOnce(others[index], capped: capped, probed: &probed) {
                 // The next pass starts at the match, because an app found
                 // in front while the tracked app is in the background is
                 // not bound and would otherwise be probed last.
@@ -147,8 +159,9 @@ final class ForegroundAppCandidates {
     /// miss. Probes the whole list, so a miss on the remembered list is
     /// remembered for the capped pass.
     func firstForeground(in bundleIds: [String]) -> Match? {
+        var probed = Set<String>()
         for bundleId in probeOrder(bundleIds) {
-            if let app = probe(bundleId) {
+            if let app = probeOnce(bundleId, capped: false, probed: &probed) {
                 forgetMiss()
                 return (app, bundleId)
             }
@@ -157,6 +170,25 @@ final class ForegroundAppCandidates {
             missKnownAt = now()
         }
         return nil
+    }
+
+    /// The application for `bundleId` when it is in front, else nil.
+    /// Probes each id at most once per pass, because a list can name an
+    /// id twice and a second probe would repeat the same queries.
+    private func probeOnce(_ bundleId: String, capped: Bool, probed: inout Set<String>) -> XCUIApplication? {
+        guard probed.insert(bundleId).inserted else { return nil }
+        if capped && windowless.contains(bundleId) { return nil }
+        switch probe(bundleId) {
+        case .inFront(let app):
+            windowless.forget(bundleId)
+            return app
+        case .foregroundWithoutWindow:
+            windowless.remember(bundleId)
+            return nil
+        case .notInFront:
+            windowless.forget(bundleId)
+            return nil
+        }
     }
 
     private func missIsRemembered() -> Bool {

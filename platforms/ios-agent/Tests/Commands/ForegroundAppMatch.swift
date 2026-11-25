@@ -11,6 +11,13 @@ import XCTest
 /// counts as in front only when it is running in the foreground and has
 /// at least one window with a non-empty frame.
 struct ForegroundAppMatch {
+    enum Outcome {
+        case inFront(XCUIApplication)
+        /// Running in the foreground with no window that has a frame.
+        case foregroundWithoutWindow
+        case notInFront
+    }
+
     private let makeApplication: (String) -> XCUIApplication
     private let state: (XCUIApplication) -> XCUIApplication.State
     private let windowFrames: (XCUIApplication) -> [CGRect]
@@ -32,15 +39,15 @@ struct ForegroundAppMatch {
         self.windowFrames = windowFrames
     }
 
-    /// The application for `bundleId` when it is in front, else nil.
-    /// Reading the state and the windows inspects the application proxy
-    /// without launching or attaching to the app.
-    func application(_ bundleId: String) -> XCUIApplication? {
+    /// Whether the application for `bundleId` is in front. Reading the
+    /// state and the windows inspects the application proxy without
+    /// launching or attaching to the app.
+    func outcome(_ bundleId: String) -> Outcome {
         let app = makeApplication(bundleId)
-        guard state(app) == .runningForeground else { return nil }
+        guard state(app) == .runningForeground else { return .notInFront }
         // The windows are read only after the state matched, so the query
         // costs time only on a matched candidate, and a window query on an
         // app that is not running fails the runner's test.
-        return windowFrames(app).contains { !$0.isEmpty } ? app : nil
+        return windowFrames(app).contains { !$0.isEmpty } ? .inFront(app) : .foregroundWithoutWindow
     }
 }

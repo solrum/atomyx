@@ -42,7 +42,7 @@ final class DriverState {
     }
 
     private func foregroundChanged() {
-        foregroundCandidates.forgetMiss()
+        foregroundCandidates.forgetProbeResults()
         onForegroundChange()
     }
 }
