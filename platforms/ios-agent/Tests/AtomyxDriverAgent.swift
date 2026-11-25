@@ -47,15 +47,19 @@ final class AtomyxDriverAgent: XCTestCase {
     func testServeCommands() throws {
         let environment = RunnerEnvironment()
         let orientation = DeviceOrientationTracker()
-        let bridge = DefaultXCUIBridge(orientationSource: orientation)
         let state = DriverState()
+        let interfaceOrientation = ForegroundInterfaceOrientation(cached: orientation) {
+            guard let app = state.currentApp, app.state == .runningForeground else { return nil }
+            return app.frame.size
+        }
+        let bridge = DefaultXCUIBridge(orientationSource: interfaceOrientation)
 
         // The factory probes for the multi-pointer-capable backend
         // and falls back to the coordinate backend on probe failure.
         // Backend selection is internal. No user-facing knob.
         orientation.seed { bridge.deviceOrientationRaw() }
         orientation.seedPortraitSize { DriverState.springboard().frame.size }
-        let synthesizer = EventSynthesizerFactory.make(orientationSource: orientation)
+        let synthesizer = EventSynthesizerFactory.make(orientationSource: interfaceOrientation)
         NSLog("[atomyx] gesture synthesizer mechanism = \(synthesizer.mechanismName)")
 
         // Press-key strategy composition root. Adding a new key =

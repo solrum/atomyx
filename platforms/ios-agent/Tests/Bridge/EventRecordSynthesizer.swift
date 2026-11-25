@@ -66,9 +66,9 @@ final class EventRecordSynthesizer: EventSynthesizer {
     /// size. The system interprets event record coordinates in portrait
     /// device space whatever interface orientation the record names, so
     /// every point is mapped from hierarchy space into portrait device
-    /// space and the record always names portrait. The source is a cache,
-    /// because reading the system's orientation live costs seconds on
-    /// first access and would stall the first gesture of a session.
+    /// space and the record always names portrait. The source must report
+    /// the interface orientation of the app on screen, not the physical
+    /// device orientation, because hierarchy space follows the app.
     private let orientationSource: InterfaceOrientationSource
 
     init(orientationSource: InterfaceOrientationSource = DeviceOrientationTracker()) {

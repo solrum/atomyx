@@ -252,4 +252,139 @@ final class DeviceOrientationTests: XCTestCase {
         let synthesizer: EventSynthesizer = EventRecordSynthesizer(orientationSource: tracker)
         XCTAssertEqual(synthesizer.mechanismName, "event-record")
     }
+
+    // MARK: - Foreground interface orientation
+
+    private let portraitApp = CGSize(width: 428, height: 926)
+    private let landscapeApp = CGSize(width: 926, height: 428)
+
+    private func foreground(
+        _ cached: DeviceOrientationTracker,
+        appSize: CGSize?
+    ) -> ForegroundInterfaceOrientation {
+        return ForegroundInterfaceOrientation(cached: cached) { appSize }
+    }
+
+    private func seededTracker(deviceOrientationRaw raw: Int) -> DeviceOrientationTracker {
+        let tracker = DeviceOrientationTracker()
+        tracker.seedIfUnknown(deviceOrientationRaw: raw)
+        let queue = DispatchQueue(label: "foreground-size-seed")
+        tracker.seedPortraitSize(on: queue) { CGSize(width: 428, height: 926) }
+        queue.sync {}
+        return tracker
+    }
+
+    func testPhysicalLandscapeWithAPortraitAppLeavesPointsUnchanged() {
+        let source = foreground(seededTracker(deviceOrientationRaw: 3), appSize: portraitApp)
+        XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+
+        let mapped = PortraitSpace.map(
+            CGPoint(x: 214, y: 810),
+            interfaceOrientationCode: source.interfaceOrientationCode,
+            portraitSize: source.portraitSize
+        )
+        XCTAssertEqual(mapped, CGPoint(x: 214, y: 810))
+    }
+
+    func testPhysicalPortraitWithALandscapeAppMapsPointsRotated() {
+        let source = foreground(seededTracker(deviceOrientationRaw: 1), appSize: landscapeApp)
+        XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+
+        let mapped = PortraitSpace.map(
+            CGPoint(x: 600, y: 100),
+            interfaceOrientationCode: source.interfaceOrientationCode,
+            portraitSize: source.portraitSize
+        )
+        XCTAssertEqual(mapped, CGPoint(x: 328, y: 600))
+    }
+
+    func testPhysicalLandscapePicksTheSideOfALandscapeApp() {
+        let left = foreground(seededTracker(deviceOrientationRaw: 4), appSize: landscapeApp)
+        XCTAssertEqual(left.interfaceOrientationCode, InterfaceOrientationCode.landscapeLeft)
+
+        let right = foreground(seededTracker(deviceOrientationRaw: 3), appSize: landscapeApp)
+        XCTAssertEqual(right.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+    }
+
+    func testRunnerSetOrientationDrivesTheMappingWhenTheAppRotates() {
+        let tracker = seededTracker(deviceOrientationRaw: 1)
+        let cmd = SetOrientationCommand(tracker: tracker)
+        let resp = cmd.handle(
+            Request(id: 1, type: "setOrientation", args: ["orientation": "landscapeRight"]),
+            bridge: MockXCUIBridge(),
+            state: DriverState()
+        )
+        XCTAssertTrue(resp.ok)
+
+        let source = foreground(tracker, appSize: landscapeApp)
+        XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.landscapeLeft)
+        let mapped = PortraitSpace.map(
+            CGPoint(x: 600, y: 100),
+            interfaceOrientationCode: source.interfaceOrientationCode,
+            portraitSize: source.portraitSize
+        )
+        XCTAssertEqual(mapped, CGPoint(x: 100, y: 326))
+    }
+
+    func testRunnerSetOrientationLeavesAnAppThatStaysPortraitUnmapped() {
+        let tracker = seededTracker(deviceOrientationRaw: 1)
+        tracker.record(.landscapeLeft)
+        let source = foreground(tracker, appSize: portraitApp)
+        XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+    }
+
+    func testNoAppFrameFallsBackToTheCachedOrientation() {
+        let physical = foreground(seededTracker(deviceOrientationRaw: 3), appSize: nil)
+        XCTAssertEqual(physical.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight)
+
+        let recorded = seededTracker(deviceOrientationRaw: 3)
+        recorded.record(.portrait)
+        XCTAssertEqual(foreground(recorded, appSize: nil).interfaceOrientationCode, InterfaceOrientationCode.portrait)
+
+        let empty = foreground(seededTracker(deviceOrientationRaw: 4), appSize: .zero)
+        XCTAssertEqual(empty.interfaceOrientationCode, InterfaceOrientationCode.landscapeLeft)
+    }
+
+    func testLandscapeAppWithNoLandscapeHintDefaultsToLandscapeRight() {
+        for raw in [0, 1, 5, 6] {
+            let source = foreground(seededTracker(deviceOrientationRaw: raw), appSize: landscapeApp)
+            XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.landscapeRight, "raw \(raw)")
+        }
+    }
+
+    func testSquareAppFrameCountsAsPortrait() {
+        XCTAssertEqual(
+            ForegroundInterfaceOrientation.code(
+                appSize: CGSize(width: 500, height: 500),
+                cachedCode: InterfaceOrientationCode.landscapeLeft),
+            InterfaceOrientationCode.portrait)
+    }
+
+    func testAppFrameIsReadOnTheMainThreadFromAGestureQueue() {
+        let lock = NSLock()
+        var readOnMain: Bool?
+        let source = ForegroundInterfaceOrientation(cached: DeviceOrientationTracker()) {
+            lock.lock()
+            readOnMain = Thread.isMainThread
+            lock.unlock()
+            return CGSize(width: 926, height: 428)
+        }
+        let done = expectation(description: "gesture queue read")
+        var code: Int?
+        DispatchQueue.global(qos: .userInitiated).async {
+            code = source.interfaceOrientationCode
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        lock.lock()
+        defer { lock.unlock() }
+        XCTAssertEqual(readOnMain, true)
+        XCTAssertEqual(code, InterfaceOrientationCode.landscapeRight)
+    }
+
+    func testAppFrameReadOnTheMainThreadDoesNotDeadlock() {
+        XCTAssertTrue(Thread.isMainThread)
+        let source = foreground(DeviceOrientationTracker(), appSize: portraitApp)
+        XCTAssertEqual(source.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+    }
 }
