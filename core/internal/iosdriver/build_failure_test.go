@@ -96,6 +96,30 @@ func TestClassifyBuildFailure(t *testing.T) {
 			wantAbsent: []string{"ATOMYX_DEV_TEAM"},
 		},
 		{
+			name:     "signing marker past the quoted length of a long error line",
+			result:   process.Result{Stdout: "/Users/dev/" + strings.Repeat("deep/", 90) + "AtomyxDriver.xcodeproj: error: Signing for \"AtomyxHostApp\" requires a development team.\n", ExitCode: 65},
+			signing:  device,
+			wantCode: XctestErrSigning,
+			wantContains: []string{
+				"Code signing failed for team TEAM123",
+				"xcodebuild errors:\n/Users/dev/deep/",
+				"...",
+			},
+		},
+		{
+			name: "signing marker in the sixth error line",
+			result: process.Result{
+				Stdout: "A.swift:1:1: error: one\nB.swift:1:1: error: two\nC.swift:1:1: error: three\n" +
+					"D.swift:1:1: error: four\nE.swift:1:1: error: five\n" +
+					"error: No profiles were found for 'dev.atomyx.driver.host'\n",
+				ExitCode: 65,
+			},
+			signing:      device,
+			wantCode:     XctestErrSigning,
+			wantContains: []string{"Code signing failed for team TEAM123", "E.swift:1:1: error: five"},
+			wantAbsent:   []string{"F.swift"},
+		},
+		{
 			name:         "no output at all",
 			result:       process.Result{ExitCode: 1},
 			signing:      device,

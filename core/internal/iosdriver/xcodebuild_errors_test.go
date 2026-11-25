@@ -79,8 +79,8 @@ func TestXcodebuildErrorLines(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := xcodebuildErrorLines(tt.output); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("xcodebuildErrorLines() = %q, want %q", got, tt.want)
+			if got := quoteXcodebuildErrorLines(xcodebuildErrorDiagnostics(tt.output)); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("quoted error lines = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -92,11 +92,11 @@ func TestXcodebuildErrorLines_CapsCountAndLength(t *testing.T) {
 		fmt.Fprintf(&b, "File%d.swift:1:1: error: problem %d\n", i, i)
 	}
 	fmt.Fprintf(&b, "error: %s\n", strings.Repeat("x", xcodebuildErrorLineMaxChars))
-	if got := xcodebuildErrorLines(b.String()); len(got) != xcodebuildErrorLineLimit {
+	if got := quoteXcodebuildErrorLines(xcodebuildErrorDiagnostics(b.String())); len(got) != xcodebuildErrorLineLimit {
 		t.Fatalf("len = %d, want %d", len(got), xcodebuildErrorLineLimit)
 	}
 
-	long := xcodebuildErrorLines("error: " + strings.Repeat("x", xcodebuildErrorLineMaxChars))
+	long := quoteXcodebuildErrorLines(xcodebuildErrorDiagnostics("error: " + strings.Repeat("x", xcodebuildErrorLineMaxChars)))
 	if len(long) != 1 || len(long[0]) != xcodebuildErrorLineMaxChars+len("...") {
 		t.Fatalf("long line = %q, want it cut at %d bytes", long, xcodebuildErrorLineMaxChars)
 	}
@@ -118,7 +118,7 @@ func TestXcodebuildErrorLines_CutsOnARuneBoundary(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			line := prefix + strings.Repeat("x", tt.filler) + tt.rune + strings.Repeat("y", 10)
-			got := xcodebuildErrorLines(line)
+			got := quoteXcodebuildErrorLines(xcodebuildErrorDiagnostics(line))
 			if len(got) != 1 {
 				t.Fatalf("lines = %q, want one", got)
 			}

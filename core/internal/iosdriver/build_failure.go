@@ -44,8 +44,8 @@ type buildSigning struct {
 // fills the setup command the message suggests.
 func classifyBuildFailure(result process.Result, signing buildSigning, deviceID string) *XctestLauncherError {
 	output := result.Stdout + "\n" + result.Stderr
-	errorLines := xcodebuildErrorLines(output)
-	details := buildFailureDetails(result, errorLines)
+	errorLines := xcodebuildErrorDiagnostics(output)
+	details := buildFailureDetails(result, quoteXcodebuildErrorLines(errorLines))
 
 	if signing.Device && isSigningBuildFailure(errorLines, output) {
 		if signing.DevTeam == "" {
@@ -88,7 +88,9 @@ func missingDevTeamMessage(deviceID string) string {
 }
 
 // isSigningBuildFailure reports whether a failed build failed on code
-// signing. The error lines decide when xcodebuild printed any, because
+// signing. errorLines are the whole, uncapped diagnostics, so a marker
+// late in a long line or in a late line counts. The error lines decide
+// when xcodebuild printed any, because
 // the full output also carries warnings, and a signing warning such as
 // a profile expiry notice must not turn a compile failure into a
 // signing failure. The full output decides only when no error line was
@@ -118,19 +120,20 @@ func isSigningFailure(output string) bool {
 
 // signingCause returns the one diagnostic that best names a signing
 // failure: the first error line that mentions signing, else the first
-// error line, else the first output line that mentions signing.
+// error line, else the first output line that mentions signing. The
+// lines are searched whole and only the returned text is cut.
 func signingCause(errorLines []string, output string) string {
 	for _, line := range errorLines {
 		if isSigningFailure(line) {
-			return xcodebuildErrorText(line)
+			return quoteXcodebuildErrorLine(xcodebuildErrorText(line))
 		}
 	}
 	if len(errorLines) > 0 {
-		return xcodebuildErrorText(errorLines[0])
+		return quoteXcodebuildErrorLine(xcodebuildErrorText(errorLines[0]))
 	}
 	for _, line := range strings.Split(output, "\n") {
 		if isSigningFailure(line) {
-			return strings.TrimSpace(line)
+			return quoteXcodebuildErrorLine(strings.TrimSpace(line))
 		}
 	}
 	return "unrecognized signing error"
