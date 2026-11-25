@@ -16,7 +16,7 @@ import (
 // CommandResult: a pointerError (a validation, capability, or
 // selector-resolution failure the step can attribute to its own input)
 // becomes a failed step, and any other error propagates as a panic the
-// runner recovers into an "Exception:" step, matching the raw pointer
+// runner recovers into a failed step, matching the raw pointer
 // command's own failure contract.
 func gestureSugarResult(result CommandResult, err error) CommandResult {
 	if err != nil {

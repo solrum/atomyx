@@ -58,8 +58,11 @@ func detailOrEmpty(d *string) string {
 // A command handler calling an Orchestra, Clock, or driver method
 // uses this to propagate a failure without threading an error return
 // through every call site: CommandDefinition.Execute has no error
-// return, so the runner's dispatch recovers the panic into a failed
-// CommandResult carrying an "Exception: " prefixed detail.
+// return, so the runner's dispatch recovers the panic and decides how
+// it surfaces. An error carrying a stable diag code is an expected
+// refusal and becomes an ordinary failed CommandResult with that code
+// and message. Any other error is treated as a handler bug and
+// surfaces with an "Exception: " prefixed detail.
 func must[T any](value T, err error) T {
 	if err != nil {
 		panic(err)
@@ -75,19 +78,32 @@ func must0(err error) {
 }
 
 // commandFailureFor converts err into an ordinary failed CommandResult
-// carrying its diag message, for use in place of must or must0 at a
-// call site whose error can be a known, expected outcome rather than a
-// bug in the handler: an app that is not installed, an app id that
-// fails format validation, a field that never takes input focus. ok is
-// false when err carries no stable diag code, so the caller falls back
-// to must or must0 and lets the deferred recover treat the failure as
-// unexpected.
+// carrying its diag code and message: an app that is not installed, an
+// app id that fails format validation, a field that never takes input
+// focus, an action the device refused. The message is the coded
+// error's own text, which the driver boundary has already sanitized,
+// never the text of an error wrapping it. ok is false when err carries
+// no stable diag code, meaning the failure has no classification and
+// is treated as a handler bug. The runner's dispatch applies it to
+// every error a handler panics with, so a handler calls it directly
+// only to rewrite the detail before returning it.
 func commandFailureFor(err error) (CommandResult, bool) {
 	var coded diag.Coded
 	if !errors.As(err, &coded) {
 		return CommandResult{}, false
 	}
 	return CommandResult{Ok: false, Detail: strPtr(coded.Error()), Code: coded.Code()}, true
+}
+
+// classifiedPanicFailure reports rec, a value a command handler
+// panicked with, as an ordinary failed CommandResult when it is an
+// error carrying a stable diag code. ok is false for any other value.
+func classifiedPanicFailure(rec any) (CommandResult, bool) {
+	err, isErr := rec.(error)
+	if !isErr {
+		return CommandResult{}, false
+	}
+	return commandFailureFor(err)
 }
 
 // obscuredDetail is the step detail for an action refused because

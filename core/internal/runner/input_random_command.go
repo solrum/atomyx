@@ -22,12 +22,7 @@ func (InputRandomCommand) Execute(step script.ScriptStep, ctx *CommandContext) C
 	}
 	value := generateRandomValue(s.Kind, length, ctx.Random)
 
-	if err := ctx.Orchestra.TypeText(ctx.Context, value); err != nil {
-		if failed, ok := commandFailureFor(err); ok {
-			return failed
-		}
-		panic(err)
-	}
+	must0(ctx.Orchestra.TypeText(ctx.Context, value))
 	return CommandResult{Ok: true, Detail: strPtr(fmt.Sprintf(
 		"Typed a random %s of %d characters into focused field", s.Kind, utf8.RuneCountInString(value)))}
 }

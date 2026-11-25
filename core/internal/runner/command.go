@@ -189,10 +189,11 @@ type CommandContext struct {
 // expected failure (an app that is not installed, a field that never
 // takes input focus, a selector that never matches within a timeout)
 // converts it into a failed CommandResult itself, the same way it
-// reports success. Only a genuinely unexpected failure, one the
-// handler has no classification for, panics with the error instead;
-// the runner recovers that panic into a failed CommandResult carrying
-// an "Exception: " prefixed detail, so a real bug in a handler still
+// reports success. A handler may instead panic with an error, usually
+// through must, and the runner recovers it into a failed CommandResult:
+// an error carrying a stable diag code reports its own message and
+// code, and anything else, which the handler has no classification
+// for, reports an "Exception: " prefixed detail. Either way a failure
 // surfaces as an ordinary failed step instead of crashing the run.
 type CommandDefinition interface {
 	// Command is the command name; it must match the value

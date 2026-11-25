@@ -16,11 +16,6 @@ func (SetOrientationCommand) Command() string { return script.CommandSetOrientat
 
 func (SetOrientationCommand) Execute(step script.ScriptStep, ctx *CommandContext) CommandResult {
 	s := step.(*script.SetOrientationStep)
-	if err := ctx.Orchestra.SetOrientation(ctx.Context, s.Orientation); err != nil {
-		if result, ok := commandFailureFor(err); ok {
-			return result
-		}
-		panic(err)
-	}
+	must0(ctx.Orchestra.SetOrientation(ctx.Context, s.Orientation))
 	return CommandResult{Ok: true, Detail: strPtr(fmt.Sprintf("Rotated to %s", s.Orientation))}
 }

@@ -597,13 +597,19 @@ func (r *ScriptRunner) contextFor(ctx context.Context, rs *runState, stepIndex i
 }
 
 // execute runs cmd against step and ctx, recovering a handler panic
-// into a failed CommandResult with an "Exception: " prefixed detail
-// so the run still completes instead of crashing the host process. A
-// panic reaching this point is always a bug in the command handler,
-// never an expected outcome, since every handler converts a known,
-// user-facing failure into an ordinary CommandResult itself.
+// into a failed CommandResult so the run still completes instead of
+// crashing the host process. This is the one place that decides how a
+// panic surfaces:
 //
-// The recovered value is logged at error severity so the failure stays
+//   - an error from a run whose context ended reports "Interrupted".
+//   - an error carrying a stable diag code, such as a classified
+//     refusal from the device that a handler propagated through must,
+//     is an expected outcome and reports the error's own message and
+//     code, exactly like a failure the handler returned itself.
+//   - any other value is a bug in the command handler and reports an
+//     "Exception: " prefixed detail.
+//
+// A recovered handler bug is logged at error severity so the failure stays
 // visible by default, but without the goroutine stack: a stack trace
 // names local file paths and is noise for anyone not debugging the
 // handler itself. The stack is logged separately at debug severity, so
@@ -619,6 +625,10 @@ func (r *ScriptRunner) execute(cmd CommandDefinition, step script.ScriptStep, ct
 		if rec := recover(); rec != nil {
 			if canceled, err := cancellationPanic(rec, ctx.Context); canceled {
 				result = CommandResult{Ok: false, Detail: strPtr(fmt.Sprintf("Interrupted: %v", err))}
+				return
+			}
+			if failed, ok := classifiedPanicFailure(rec); ok {
+				result = failed
 				return
 			}
 			panicText := fmt.Sprintf("%v", rec)

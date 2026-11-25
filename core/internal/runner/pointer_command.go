@@ -31,8 +31,9 @@ const (
 // becomes the step's failed CommandResult detail. Any other error
 // bubbling out of executePointer signals a failure outside the
 // pointer command's own validation, so it propagates as a panic
-// instead: the runner's per-step dispatch recovers it and reports it
-// as an "Exception: " prefixed detail.
+// instead: the runner's per-step dispatch recovers it, reporting an
+// error with a stable diag code as an ordinary failed step and any
+// other error as an "Exception: " prefixed detail.
 type pointerError struct {
 	code   string
 	detail string

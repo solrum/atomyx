@@ -17,12 +17,7 @@ func (SetLocationCommand) Command() string { return script.CommandSetLocation }
 func (SetLocationCommand) Execute(step script.ScriptStep, ctx *CommandContext) CommandResult {
 	s := step.(*script.SetLocationStep)
 	location := driver.Location{Latitude: s.Latitude, Longitude: s.Longitude}
-	if err := ctx.Orchestra.SetLocation(ctx.Context, location); err != nil {
-		if result, ok := commandFailureFor(err); ok {
-			return result
-		}
-		panic(err)
-	}
+	must0(ctx.Orchestra.SetLocation(ctx.Context, location))
 	return CommandResult{Ok: true, Detail: strPtr("Moved to " + describeLocation(location))}
 }
 
@@ -35,12 +30,7 @@ func (TravelCommand) Command() string { return script.CommandTravel }
 
 func (TravelCommand) Execute(step script.ScriptStep, ctx *CommandContext) CommandResult {
 	s := step.(*script.TravelStep)
-	if err := ctx.Orchestra.Travel(ctx.Context, s.Points, s.Speed); err != nil {
-		if result, ok := commandFailureFor(err); ok {
-			return result
-		}
-		panic(err)
-	}
+	must0(ctx.Orchestra.Travel(ctx.Context, s.Points, s.Speed))
 	last := s.Points[len(s.Points)-1]
 	return CommandResult{Ok: true, Detail: strPtr(fmt.Sprintf("Traveled through %d points to %s", len(s.Points), describeLocation(last)))}
 }
