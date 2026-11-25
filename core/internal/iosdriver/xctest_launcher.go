@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"dev.atomyx/internal/clock"
 	"dev.atomyx/internal/process"
@@ -899,13 +900,18 @@ func (l *XctestLauncher) setupDeviceID() string {
 	return l.cfg.UDID
 }
 
-// tailString returns the last n bytes of s, or s unchanged when it is
-// already n bytes or shorter.
+// tailString returns at most the last n bytes of s, starting on a rune
+// boundary so a multi-byte character is never split, or s unchanged when
+// it is already n bytes or shorter.
 func tailString(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return s[len(s)-n:]
+	start := len(s) - n
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
 }
 
 // spawnAndWait starts "xcodebuild test-without-building" through the
