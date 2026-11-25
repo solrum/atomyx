@@ -80,6 +80,22 @@ func TestAndroidAgentSetupAgentHealthUnreachableIsAnError(t *testing.T) {
 	}
 }
 
+// An adb forward accepts the connection even when the agent's server is
+// down, for example after the package was replaced, and then closes it
+// without a reply. That must read as unreachable so setup starts it.
+func TestAndroidAgentSetupAgentHealthEmptyReplyIsAnError(t *testing.T) {
+	closeWithoutReply := func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}
+	setup, _ := setupAgentServer(t, map[string]http.HandlerFunc{"/health": closeWithoutReply})
+	if _, _, err := setup.AgentHealth(context.Background(), "S1"); err == nil {
+		t.Error("an empty reply must be an error, not a not-ready answer")
+	}
+}
+
 func TestAndroidAgentSetupAgentProtocol(t *testing.T) {
 	current := fmt.Sprintf(`{"ok":true,"protocolVersion":%d}`, version.AgentProtocolVersion)
 	cases := []struct {
