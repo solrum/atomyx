@@ -6,8 +6,8 @@
 #
 # Exit codes:
 #   0  the suite passed and every skip is allowlisted
-#   1  a test failed, a skip is not allowlisted, or the runner
-#      prerequisite is not met
+#   1  a test failed, a skip is not allowlisted, or the runner or
+#      agent prerequisite is not met
 #   2  misuse: unknown platform or a missing required environment variable
 #
 # The report lands in e2e-results/<UTC timestamp>-<platform>/ with the
@@ -20,6 +20,8 @@ set -euo pipefail
 
 readonly SIM_RUNNER_HOST="127.0.0.1"
 readonly SIM_RUNNER_PORT="22087"
+readonly ANDROID_AGENT_PORT="8765"
+readonly ANDROID_HEALTH_TIMEOUT_S="5"
 
 usage() {
   echo "usage: scripts/e2e.sh <iossim|android|ios>" >&2
@@ -88,6 +90,31 @@ if [ "$platform" = "iossim" ]; then
   if ! nc -z "$SIM_RUNNER_HOST" "$SIM_RUNNER_PORT" >/dev/null 2>&1; then
     echo "error: no iOS runner answers on ${SIM_RUNNER_HOST}:${SIM_RUNNER_PORT}." >&2
     echo "Start it with 'make serve' in platforms/ios-agent against the booted simulator, then run again." >&2
+    exit 1
+  fi
+fi
+
+# android_agent_serving SERIAL succeeds when the agent on the device
+# answers its health route as ready with accessibility connected. It
+# forwards a free host port so an existing forward is left alone. A
+# reinstalled agent keeps accessibility enabled but stops serving, and
+# without this check every case fails with the same unreachable error.
+android_agent_serving() {
+  local serial="$1" host_port body=""
+  host_port="$(adb -s "$serial" forward tcp:0 "tcp:${ANDROID_AGENT_PORT}" 2>/dev/null)" || return 1
+  host_port="$(printf '%s' "$host_port" | tr -d '[:space:]')"
+  if [ -z "$host_port" ]; then
+    return 1
+  fi
+  body="$(curl -s --max-time "$ANDROID_HEALTH_TIMEOUT_S" "http://127.0.0.1:${host_port}/health" 2>/dev/null)" || body=""
+  adb -s "$serial" forward --remove "tcp:${host_port}" >/dev/null 2>&1 || true
+  printf '%s' "$body" | grep -q '"ok"[[:space:]]*:[[:space:]]*true' &&
+    printf '%s' "$body" | grep -q '"accessibilityConnected"[[:space:]]*:[[:space:]]*true'
+}
+
+if [ "$platform" = "android" ]; then
+  if ! android_agent_serving "$ATOMYX_ANDROID_SERIAL"; then
+    echo "error: the Android agent is not serving on the device. Run core/bin/atomyx setup --platform android --device <serial>, then run again." >&2
     exit 1
   fi
 fi

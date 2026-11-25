@@ -380,6 +380,15 @@ The script exits 2 on an unknown platform or a missing variable, exits
 1 when the iossim runner does not answer or a test fails, and otherwise
 exits with the `go test` status. It never prints variable values.
 
+Before the `android` leg runs any case, the script asks the agent's
+health route through a free forwarded port. When the agent does not
+answer as ready with its accessibility service connected, the script
+exits 1 and tells you to run
+`core/bin/atomyx setup --platform android --device <serial>`. An
+`adb install -r` of the agent leaves accessibility enabled but stops the
+agent's server, so setup must run after a manual reinstall.
+`scripts/check-e2e-agent-gate.sh` checks this gate in `make check`.
+
 Each run writes `e2e-results/<UTC timestamp>-<platform>/`, which git
 ignores:
 

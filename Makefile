@@ -164,6 +164,7 @@ check:
 	bash scripts/check-agent-protocol.sh
 	bash scripts/check-commit-size-hook.sh
 	bash scripts/check-e2e-skip-gate.sh
+	bash scripts/check-e2e-agent-gate.sh
 	bash scripts/check-soak.sh
 	bash scripts/check-nightly.sh
 	bash scripts/check-e2e-trend.sh
