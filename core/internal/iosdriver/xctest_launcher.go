@@ -87,15 +87,11 @@ const (
 	xctestEnvTargetUDID = "TEST_RUNNER_ATOMYX_TARGET_UDID"
 )
 
-// Byte budgets for the stderr excerpt included in a build or spawn
-// failure message, so a caller gets enough context to diagnose
-// without the message growing unbounded on a verbose xcodebuild
-// failure.
-const (
-	xctestSigningStderrTailChars     = 500
-	xctestBuildFailedStderrTailChars = 800
-	xctestSpawnExitStderrTailChars   = 500
-)
+// xctestSpawnExitStderrTailChars bounds the stderr excerpt included
+// in a spawn failure message, so a caller gets enough context to
+// diagnose without the message growing unbounded on a verbose
+// xcodebuild failure.
+const xctestSpawnExitStderrTailChars = 500
 
 // xctestSourceDirNames are the project subdirectories whose files are
 // compiled into the test runner. The build digest covers every file in
@@ -446,15 +442,11 @@ func (l *XctestLauncher) ensureBuilt(ctx context.Context, alwaysLock bool) error
 	projectFileName := l.cfg.projectFileName()
 	xcodeprojPath := filepath.Join(l.cfg.ProjectDir, projectFileName)
 	if _, err := os.Stat(xcodeprojPath); err != nil {
-		deviceID := l.cfg.UDID
-		if deviceID == "" {
-			deviceID = "<id>"
-		}
 		return &XctestLauncherError{
 			Code: XctestErrNoProject,
 			Message: fmt.Sprintf(
 				"%s not found at %s. Run `atomyx setup --platform ios --device %s` to generate it.",
-				projectFileName, xcodeprojPath, deviceID,
+				projectFileName, xcodeprojPath, l.setupDeviceID(),
 			),
 		}
 	}
@@ -587,7 +579,7 @@ func (l *XctestLauncher) findXctestrun(buildDir string) (string, error) {
 	if err != nil {
 		return "", &XctestLauncherError{
 			Code:    XctestErrBuildFailed,
-			Message: fmt.Sprintf("the runner build left no products under %s: %v. Run `cd %s && make setup` to diagnose.", productsDir, err, l.cfg.ProjectDir),
+			Message: fmt.Sprintf("the runner build left no products under %s: %v. Run `atomyx setup --platform ios --device %s --check` to diagnose.", productsDir, err, l.setupDeviceID()),
 		}
 	}
 	var best string
@@ -608,8 +600,8 @@ func (l *XctestLauncher) findXctestrun(buildDir string) (string, error) {
 	if best == "" {
 		return "", &XctestLauncherError{
 			Code: XctestErrBuildFailed,
-			Message: fmt.Sprintf("the runner build wrote no %s*%s file under %s. Run `cd %s && make setup` to diagnose.",
-				prefix, xctestrunSuffix, productsDir, l.cfg.ProjectDir),
+			Message: fmt.Sprintf("the runner build wrote no %s*%s file under %s. Run `atomyx setup --platform ios --device %s --check` to diagnose.",
+				prefix, xctestrunSuffix, productsDir, l.setupDeviceID()),
 		}
 	}
 	return filepath.Join(productsDir, best), nil
@@ -801,10 +793,7 @@ func (l *XctestLauncher) signOverrides() ([]string, error) {
 		}, nil
 	}
 	if l.cfg.DevTeam == "" {
-		return nil, &XctestLauncherError{
-			Code:    XctestErrSigning,
-			Message: "devTeam is required for physical device builds. Set ATOMYX_DEV_TEAM env var or pass devTeam option.",
-		}
+		return nil, &XctestLauncherError{Code: XctestErrSigning, Message: missingDevTeamMessage(l.setupDeviceID())}
 	}
 	style := l.cfg.CodeSignStyle
 	if style == "" {
@@ -876,8 +865,8 @@ func (l *XctestLauncher) spawnArgs(xctestrun, runDerived string) []string {
 
 // build runs "xcodebuild build-for-testing" through the injected
 // Runner and classifies a failure into a named XctestLauncherError: a
-// missing xcodebuild binary, a signing-specific stderr pattern, or a
-// generic build failure carrying a stderr excerpt.
+// missing xcodebuild binary, a signing problem, or a generic build
+// failure carrying the xcodebuild error lines.
 func (l *XctestLauncher) build(ctx context.Context, xcodeprojPath, derivedDataPath string) error {
 	args, err := l.buildArgs(xcodeprojPath, derivedDataPath)
 	if err != nil {
@@ -894,37 +883,20 @@ func (l *XctestLauncher) build(ctx context.Context, xcodeprojPath, derivedDataPa
 	if errors.Is(runErr, exec.ErrNotFound) {
 		return &XctestLauncherError{Code: XctestErrNoXcode, Message: "xcodebuild not found. Install Xcode from the App Store."}
 	}
-	if isSigningFailure(result.Stderr) {
-		return &XctestLauncherError{
-			Code: XctestErrSigning,
-			Message: fmt.Sprintf(
-				"Xcode code signing not configured. Set ATOMYX_DEV_TEAM env var or pass devTeam to IosDriverOptions.\n\n"+
-					"xcodebuild stderr (last %d chars):\n%s",
-				xctestSigningStderrTailChars, tailString(result.Stderr, xctestSigningStderrTailChars),
-			),
-		}
-	}
-	tail := tailString(result.Stderr, xctestBuildFailedStderrTailChars)
-	if tail == "" {
-		tail = "(no stderr)"
-	}
-	return &XctestLauncherError{
-		Code: XctestErrBuildFailed,
-		Message: fmt.Sprintf(
-			"xcodebuild build-for-testing failed (exit code %d).\nRun `cd %s && make setup` to diagnose.\n\n"+
-				"stderr (last %d chars):\n%s",
-			result.ExitCode, l.cfg.ProjectDir, xctestBuildFailedStderrTailChars, tail,
-		),
-	}
+	return classifyBuildFailure(result, buildSigning{
+		Device:        l.cfg.Kind == KindDevice,
+		DevTeam:       l.cfg.DevTeam,
+		CodeSignStyle: l.cfg.CodeSignStyle,
+	}, l.setupDeviceID())
 }
 
-// isSigningFailure reports whether stderr from a failed xcodebuild
-// invocation names a code-signing problem rather than a generic build
-// failure.
-func isSigningFailure(stderr string) bool {
-	return strings.Contains(stderr, "requires a development team") ||
-		strings.Contains(stderr, "No profiles were found") ||
-		strings.Contains(stderr, "Signing for")
+// setupDeviceID is the device id the setup command in a remedy names,
+// or a placeholder when the launch carries none.
+func (l *XctestLauncher) setupDeviceID() string {
+	if l.cfg.UDID == "" {
+		return "<id>"
+	}
+	return l.cfg.UDID
 }
 
 // tailString returns the last n bytes of s, or s unchanged when it is

@@ -665,8 +665,43 @@ func TestXctestLauncher_EnsureRunning_PhysicalDeviceWithoutDevTeam_ReturnsSignin
 	if launchErr.Code != iosdriver.XctestErrSigning {
 		t.Fatalf("Code = %q, want %q", launchErr.Code, iosdriver.XctestErrSigning)
 	}
+	if !strings.Contains(launchErr.Message, "ATOMYX_DEV_TEAM") || !strings.Contains(launchErr.Message, "--device DEV-1 --check") {
+		t.Fatalf("Message = %q, want the team variable and the setup check command", launchErr.Message)
+	}
 	if len(runner.Invocations()) != 0 {
 		t.Fatalf("invocations = %+v, want no xcodebuild call without a devTeam", runner.Invocations())
+	}
+}
+
+func TestXctestLauncher_EnsureRunning_PhysicalDeviceProfileMismatch_NamesTheXcodebuildError(t *testing.T) {
+	projectDir, _ := newTestProjectDir(t)
+	port := freeTCPPort(t)
+	mismatch := `/p/AtomyxDriver.xcodeproj: error: Provisioning profile "iOS Team Provisioning Profile: *" doesn't include signing certificate "Apple Development: Jane Doe (AB12CD34EF)".`
+	runner := &fakeXcodebuildRunner{
+		port:        port,
+		buildResult: process.Result{Stdout: mismatch + "\n** TEST BUILD FAILED **\n", ExitCode: 65},
+		buildErr:    errors.New("exit status 65"),
+	}
+	l := iosdriver.NewXctestLauncher(runner, runner, &fakeClock{}, iosdriver.LaunchConfig{
+		ProjectDir: projectDir,
+		Port:       port,
+		Kind:       iosdriver.KindDevice,
+		UDID:       "DEV-1",
+		DevTeam:    "TEAM123",
+	})
+
+	_, err := l.EnsureRunning(context.Background())
+	var launchErr *iosdriver.XctestLauncherError
+	if !errors.As(err, &launchErr) || launchErr.Code != iosdriver.XctestErrSigning {
+		t.Fatalf("EnsureRunning() error = %v, want an XctestErrSigning launcher error", err)
+	}
+	for _, want := range []string{"doesn't include signing certificate", "ATOMYX_PROVISIONING_PROFILE_SPECIFIER", "--device DEV-1 --check"} {
+		if !strings.Contains(launchErr.Message, want) {
+			t.Errorf("Message = %q, want it to contain %q", launchErr.Message, want)
+		}
+	}
+	if strings.Contains(launchErr.Message, "ATOMYX_DEV_TEAM") {
+		t.Errorf("Message = %q, want no team remedy when the team is set", launchErr.Message)
 	}
 }
 
