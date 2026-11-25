@@ -13,3 +13,7 @@ func SetTunnelPingTimeout(d time.Duration) (restore func()) {
 	tunnelPingTimeout = d
 	return func() { tunnelPingTimeout = old }
 }
+
+// InstalledCandidateRetryIntervalMs exposes the retry spacing of a
+// failed installed-app query so tests advance a fake clock past it.
+const InstalledCandidateRetryIntervalMs = installedCandidateRetryIntervalMs

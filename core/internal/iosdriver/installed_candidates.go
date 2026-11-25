@@ -34,3 +34,44 @@ func installedCandidateQueryTimeout(ctx context.Context) time.Duration {
 	share := time.Duration(float64(time.Until(deadline)) * installedCandidateQueryDeadlineShare)
 	return min(share, installedCandidateQueryMaxTimeout)
 }
+
+// installedCandidateRetryIntervalMs is the shortest time between two
+// installed-app queries for the same tracked app after one fails. A
+// failing device listing can take installedCandidateQueryMaxTimeout, so
+// this keeps a persistent failure to a small share of dump time.
+const installedCandidateRetryIntervalMs int64 = 30_000
+
+// installedCandidateState tracks whether the installed apps have been
+// sent as candidates for the tracked app. The zero value means nothing
+// was sent and no query has failed.
+type installedCandidateState struct {
+	sentFor    string
+	failedFor  string
+	failedAtMs int64
+}
+
+// due reports whether a hierarchy read for bundleID should query the
+// installed apps: none were sent for it yet, and no query for it failed
+// within the last installedCandidateRetryIntervalMs.
+func (s *installedCandidateState) due(bundleID string, nowMs int64) bool {
+	if s.sentFor == bundleID {
+		return false
+	}
+	if s.failedFor == bundleID && nowMs-s.failedAtMs < installedCandidateRetryIntervalMs {
+		return false
+	}
+	return true
+}
+
+func (s *installedCandidateState) recordSent(bundleID string) {
+	*s = installedCandidateState{sentFor: bundleID}
+}
+
+func (s *installedCandidateState) recordFailed(bundleID string, nowMs int64) {
+	s.failedFor = bundleID
+	s.failedAtMs = nowMs
+}
+
+func (s *installedCandidateState) reset() {
+	*s = installedCandidateState{}
+}

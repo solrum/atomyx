@@ -56,11 +56,11 @@ type Options struct {
 	// than one iOS driver runs concurrently.
 	Port int
 
-	// Clock is the time source launchIproxy polls and times out
-	// against while waiting for a freshly spawned USB tunnel to become
-	// reachable. Defaults to clock.SystemClock{} when nil, so only a
-	// test that wants deterministic timing over IproxyErrTunnelTimeout
-	// needs to set it.
+	// Clock is the time source the driver waits and times out against,
+	// for example while a freshly spawned USB tunnel becomes reachable,
+	// and that spaces retries of a failed installed-app query. Defaults
+	// to clock.SystemClock{} when nil, so only a test that wants
+	// deterministic timing needs to set it.
 	Clock clock.Clock
 
 	// Background starts the long-lived iproxy tunnel process. It is
@@ -126,10 +126,10 @@ type IosDriver struct {
 
 	capabilities         driver.Capabilities
 	lastLaunchedBundleID string
-	// installedCandidatesQueriedFor is the tracked bundle id for which
-	// Hierarchy last gathered the installed apps as candidates. The runner
-	// keeps the list it receives, so the query runs once per tracked app.
-	installedCandidatesQueriedFor string
+	// installedCandidates records for which tracked app Hierarchy has
+	// sent the installed apps as candidates, and when the query last
+	// failed. The runner keeps the list it receives.
+	installedCandidates installedCandidateState
 	// connectedRunnerID is the launch identifier the runner reported in
 	// the ping that completed Connect. Empty when the runner reports none.
 	connectedRunnerID string
@@ -242,7 +242,7 @@ func (d *IosDriver) Connect(ctx context.Context) error {
 		return err
 	}
 	d.lastLaunchedBundleID = ""
-	d.installedCandidatesQueriedFor = ""
+	d.installedCandidates.reset()
 	d.connectedRunnerID = ""
 	d.agentInfo = driver.AgentInfo{}
 	connected := false
@@ -356,6 +356,7 @@ func (d *IosDriver) Disconnect() error {
 	_ = d.conn.Close()
 	d.stopIproxy()
 	d.lastLaunchedBundleID = ""
+	d.installedCandidates.reset()
 	return nil
 }
 
@@ -407,11 +408,14 @@ var listRunningUIKitBundleIDsPattern = regexp.MustCompile(`UIKitApplication:([^\
 // installed applications, so the runner can find an app the tracked app
 // hands off to, such as a browser opened from a link. The host cannot
 // tell whether the tracked app is still in front, so the query runs
-// once per tracked app rather than on every dump, which keeps the cost
-// to one bounded app listing per tracked app. A failed query is not
-// retried for that app, so a device whose listing fails does not pay
-// its timeout on every dump. An app installed after that dump is not a
-// candidate until another app is tracked or the driver reconnects.
+// until it once succeeds for the tracked app rather than on every dump,
+// which keeps the cost to one bounded app listing per tracked app. A
+// query that fails or finds no apps is retried on a later dump, at most
+// once per installedCandidateRetryIntervalMs, so a device whose listing
+// fails does not pay its timeout on every dump. Stopping the tracked
+// app, or reconnecting, sends the list again on the next tracked dump.
+// An app installed after a successful query is not a candidate until
+// one of those happens or another app is tracked.
 //
 // Gathering is best effort: a failure yields no candidates rather
 // than surfacing an error, since Hierarchy can still proceed on the
@@ -421,15 +425,20 @@ func (d *IosDriver) Hierarchy(ctx context.Context) (wire.TreeNodeWire, error) {
 		return wire.TreeNodeWire{}, err
 	}
 	args := map[string]any{}
-	queriedInstalledFor := ""
+	sentInstalledFor := ""
+	sentInstalled := false
 	if d.lastLaunchedBundleID == "" {
 		if candidates := d.hierarchyCandidates(ctx); len(candidates) > 0 {
 			args["bundleIdCandidates"] = candidates
+			// On a device the candidates are the installed apps.
+			sentInstalled = d.opts.Kind != KindSimulator
 		}
-	} else if d.installedCandidatesQueriedFor != d.lastLaunchedBundleID {
-		queriedInstalledFor = d.lastLaunchedBundleID
+	} else if d.installedCandidates.due(d.lastLaunchedBundleID, d.opts.Clock.NowMs()) {
 		if candidates := d.boundedInstalledBundleIDs(ctx); len(candidates) > 0 {
 			args["bundleIdCandidates"] = candidates
+			sentInstalledFor = d.lastLaunchedBundleID
+		} else {
+			d.installedCandidates.recordFailed(d.lastLaunchedBundleID, d.opts.Clock.NowMs())
 		}
 	}
 	var resp dumpRawTreeResponse
@@ -438,14 +447,12 @@ func (d *IosDriver) Hierarchy(ctx context.Context) (wire.TreeNodeWire, error) {
 	}
 	if resp.BundleID != "" {
 		d.lastLaunchedBundleID = resp.BundleID
-		// On a device the candidates that found the app were the
-		// installed apps, so they need not be sent again.
-		if d.opts.Kind != KindSimulator {
-			queriedInstalledFor = resp.BundleID
+		if sentInstalled {
+			sentInstalledFor = resp.BundleID
 		}
 	}
-	if queriedInstalledFor != "" {
-		d.installedCandidatesQueriedFor = queriedInstalledFor
+	if sentInstalledFor != "" {
+		d.installedCandidates.recordSent(sentInstalledFor)
 	}
 	root := resp.Root
 	if root == nil {
@@ -725,6 +732,7 @@ func (d *IosDriver) StopApp(ctx context.Context, bundleID string) error {
 	}
 	if d.lastLaunchedBundleID == bundleID {
 		d.lastLaunchedBundleID = ""
+		d.installedCandidates.reset()
 	}
 	return nil
 }

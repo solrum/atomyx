@@ -2,7 +2,6 @@ package iosdriver_test
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"testing"
 
@@ -60,34 +59,6 @@ func TestIosDriver_Hierarchy_TrackedApp_SendsInstalledBundleIdsOncePerTrackedApp
 	}
 	if len(runner.Invocations()) != 2 {
 		t.Fatalf("invocations = %+v, want one installed-app query per tracked app", runner.Invocations())
-	}
-}
-
-func TestIosDriver_Hierarchy_TrackedApp_FailedAppQueryIsNotRetried(t *testing.T) {
-	runner := process.NewFake()
-	runner.Stub(
-		process.ExactMatch("xcrun", "devicectl", "device", "info", "apps", "--device", "DEV-1", "--include-default-apps", "--json-output", "-"),
-		process.Result{},
-		errors.New("devicectl: device not paired"),
-	)
-	conn := newFakeConn()
-	d := iosdriver.New(conn, runner, iosdriver.Options{Background: process.NewFakeBackground(), UDID: "DEV-1", Kind: iosdriver.KindDevice})
-	ctx := context.Background()
-
-	if err := d.LaunchApp(ctx, "dev.atomyx.demo", driver.LaunchArgs{}); err != nil {
-		t.Fatalf("LaunchApp() error = %v", err)
-	}
-	for i := 0; i < 2; i++ {
-		if _, err := d.Hierarchy(ctx); err != nil {
-			t.Fatalf("Hierarchy() call %d error = %v, want the dump to proceed without candidates", i+1, err)
-		}
-	}
-
-	if got := dumpCandidates(conn); !reflect.DeepEqual(got, [][]string{nil, nil}) {
-		t.Fatalf("dumpRawTree candidates = %#v, want none", got)
-	}
-	if len(runner.Invocations()) != 1 {
-		t.Fatalf("invocations = %+v, want a single app query", runner.Invocations())
 	}
 }
 
