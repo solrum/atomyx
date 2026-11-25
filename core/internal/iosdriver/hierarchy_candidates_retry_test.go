@@ -20,14 +20,19 @@ type listOutcome struct {
 }
 
 // scriptedAppLister answers successive app listings from outcomes in
-// order and repeats the last outcome once they run out.
+// order and repeats the last outcome once they run out. Any other
+// command, such as the foreign automation probe Connect starts, gets an
+// empty result and is not counted, so it never consumes an outcome.
 type scriptedAppLister struct {
 	mu       sync.Mutex
 	outcomes []listOutcome
 	calls    int
 }
 
-func (s *scriptedAppLister) Run(_ context.Context, _ string, _ ...string) (process.Result, error) {
+func (s *scriptedAppLister) Run(_ context.Context, _ string, args ...string) (process.Result, error) {
+	if len(args) != 2 || args[1] != simulatorListApps {
+		return process.Result{}, nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := min(s.calls, len(s.outcomes)-1)
@@ -74,6 +79,18 @@ func TestIosDriver_Hierarchy_TrackedApp_InstalledCandidateRetry(t *testing.T) {
 		t.Helper()
 		if err := e.d.StopApp(e.ctx, app); err != nil {
 			t.Fatalf("StopApp() error = %v", err)
+		}
+	}
+	connect := func(t *testing.T, e env) {
+		t.Helper()
+		if err := e.d.Connect(e.ctx); err != nil {
+			t.Fatalf("Connect() error = %v", err)
+		}
+	}
+	disconnect := func(t *testing.T, e env) {
+		t.Helper()
+		if err := e.d.Disconnect(); err != nil {
+			t.Fatalf("Disconnect() error = %v", err)
 		}
 	}
 
@@ -126,6 +143,34 @@ func TestIosDriver_Hierarchy_TrackedApp_InstalledCandidateRetry(t *testing.T) {
 			wantDumps:   [][]string{nil, installed},
 			wantQueries: 2,
 		},
+		{
+			name:        "connect then relaunch queries again",
+			outcomes:    []listOutcome{ok},
+			steps:       []func(*testing.T, env){dump, connect, launch, dump},
+			wantDumps:   [][]string{installed, installed},
+			wantQueries: 2,
+		},
+		{
+			name:        "connect clears a pending retry wait",
+			outcomes:    []listOutcome{failed, ok},
+			steps:       []func(*testing.T, env){dump, connect, launch, dump},
+			wantDumps:   [][]string{nil, installed},
+			wantQueries: 2,
+		},
+		{
+			name:        "disconnect then relaunch queries again",
+			outcomes:    []listOutcome{ok},
+			steps:       []func(*testing.T, env){dump, disconnect, launch, dump},
+			wantDumps:   [][]string{installed, installed},
+			wantQueries: 2,
+		},
+		{
+			name:        "disconnect clears a pending retry wait",
+			outcomes:    []listOutcome{failed, ok},
+			steps:       []func(*testing.T, env){dump, disconnect, launch, dump},
+			wantDumps:   [][]string{nil, installed},
+			wantQueries: 2,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -138,6 +183,7 @@ func TestIosDriver_Hierarchy_TrackedApp_InstalledCandidateRetry(t *testing.T) {
 				Kind:       iosdriver.KindSimulator,
 				Clock:      clk,
 			})
+			t.Cleanup(func() { _ = d.Disconnect() })
 			e := env{ctx: context.Background(), d: d, clk: clk}
 			launch(t, e)
 			for _, step := range tt.steps {
