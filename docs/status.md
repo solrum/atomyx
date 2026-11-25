@@ -190,9 +190,9 @@ locally.
 
 ## Build and checks
 
-- `make check` at the repo root runs the core module's gate, the
-  style-symbol gate, the iOS launcher identifier gate, the banned-phrase
-  gate, and the doc-path gate, in that order.
+- `make check` at the repo root runs the core module's gate first, then
+  the repo-wide gate scripts under `scripts/`, including the style-symbol,
+  banned-phrase, and doc-path gates.
 - `make -C core check` runs the core module's own gate: a format check, a
   build, `go vet`, the `go-arch-lint` layer-import gate, `golangci-lint`, a
   comment gate, a schema-freshness gate, and the full test suite under

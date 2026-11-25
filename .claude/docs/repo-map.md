@@ -150,7 +150,8 @@ Each has its own build and test workflow. See
 
 ## Local checks
 
-There is no hosted CI. `make check` from the repository root runs the
+`.github/workflows/ci.yml` runs these checks on every pull request
+and on pushes to `main` and `dev`. `make check` from the repository root runs the
 core module's gates (delegated to `core/Makefile`) plus the repo-wide
 prose and doc-path lints under `scripts/`. See
 [`development.md`](./development.md) for the full gate list and the

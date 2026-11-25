@@ -34,10 +34,15 @@ jobs:
           cache-dependency-path: core/go.sum
       # core/.golangci.yml is verified against this exact golangci-lint
       # release, and another release can load the same config differently.
-      - name: Install lint tools
-        run: |
-          go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
-          go install "github.com/fe3dback/go-arch-lint@${GO_ARCH_LINT_VERSION}"
+      # This golangci-lint release requires a newer Go than the module
+      # declares, so only its build uses a newer toolchain. The linted
+      # module still builds and tests with the version in core/go.mod.
+      - name: Install golangci-lint
+        env:
+          GOTOOLCHAIN: go1.26.8
+        run: go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
+      - name: Install go-arch-lint
+        run: go install "github.com/fe3dback/go-arch-lint@${GO_ARCH_LINT_VERSION}"
       - name: Run the core gate
         run: make -C core check
 

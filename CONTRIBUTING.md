@@ -52,7 +52,8 @@ tooling. See the "Native agents" section below.
 
 ## Quality gates
 
-There is no hosted CI. Run `make -C core check` from the repository
+The GitHub Actions workflow `.github/workflows/ci.yml` runs the same
+gates on every pull request. Run `make -C core check` from the repository
 root before opening a pull request that touches `core/**`; it runs
 every gate below in order and stops at the first failure. Each gate
 also runs on its own from `core/`:
