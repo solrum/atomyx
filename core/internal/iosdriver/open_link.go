@@ -2,7 +2,6 @@ package iosdriver
 
 import (
 	"context"
-	"time"
 
 	"dev.atomyx/internal/diag"
 	"dev.atomyx/internal/driver"
@@ -11,16 +10,6 @@ import (
 // unsupportedOSReason is the reason the runner reports when the device
 // OS predates the XCUITest link API.
 const unsupportedOSReason = "unsupported-os"
-
-// openLinkCandidateQueryMaxTimeout caps the installed-app query that
-// gathers openLink candidates. On a physical device the query runs
-// devicectl, which can be slow, and the candidates are optional.
-const openLinkCandidateQueryMaxTimeout = 5 * time.Second
-
-// openLinkCandidateQueryDeadlineShare is the fraction of the caller's
-// remaining deadline the candidate query may use, so the openLink call
-// itself always keeps the rest.
-const openLinkCandidateQueryDeadlineShare = 0.5
 
 type openLinkResponse struct {
 	Opened bool   `json:"opened"`
@@ -51,7 +40,7 @@ func (d *IosDriver) OpenLink(ctx context.Context, link string, opts driver.OpenL
 	params := map[string]any{"url": link}
 	if opts.AppID != "" {
 		params["bundleId"] = opts.AppID
-	} else if candidates := d.openLinkCandidates(ctx); len(candidates) > 0 {
+	} else if candidates := d.boundedInstalledBundleIDs(ctx); len(candidates) > 0 {
 		params["bundleIdCandidates"] = candidates
 	}
 	var resp openLinkResponse
@@ -68,23 +57,4 @@ func (d *IosDriver) OpenLink(ctx context.Context, link string, opts driver.OpenL
 		d.lastLaunchedBundleID = opts.AppID
 	}
 	return nil
-}
-
-// openLinkCandidates runs the installed-app query under its own
-// timeout: openLinkCandidateQueryMaxTimeout, shortened to
-// openLinkCandidateQueryDeadlineShare of the caller's remaining time
-// when the caller has a deadline.
-func (d *IosDriver) openLinkCandidates(ctx context.Context) []string {
-	queryCtx, cancel := context.WithTimeout(ctx, openLinkCandidateQueryTimeout(ctx))
-	defer cancel()
-	return d.installedBundleIDs(queryCtx)
-}
-
-func openLinkCandidateQueryTimeout(ctx context.Context) time.Duration {
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		return openLinkCandidateQueryMaxTimeout
-	}
-	share := time.Duration(float64(time.Until(deadline)) * openLinkCandidateQueryDeadlineShare)
-	return min(share, openLinkCandidateQueryMaxTimeout)
 }

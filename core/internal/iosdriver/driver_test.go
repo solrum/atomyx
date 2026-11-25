@@ -1341,19 +1341,32 @@ func TestIosDriver_Hierarchy_Simulator_QueriesRunningBundleIdsWhenNoneTracked(t 
 		process.Result{Stdout: "PID\tStatus\tLabel\n123\t0\tUIKitApplication:dev.atomyx.app[abcd][100]\n"},
 		nil,
 	)
+	runner.Stub(
+		process.ExactMatch("sh", "-c", "xcrun simctl listapps 'SIM-1' | plutil -convert json -o - -- -"),
+		process.Result{Stdout: `{"com.apple.mobilesafari":{"CFBundleDisplayName":"Safari"},"dev.atomyx.app":{"CFBundleDisplayName":"Atomyx"}}`},
+		nil,
+	)
 	conn := newFakeConn()
 	dumpRawTreeCalls := 0
 	conn.Respond("dumpRawTree", func(args map[string]any) (map[string]any, error) {
 		dumpRawTreeCalls++
-		if dumpRawTreeCalls == 1 {
-			candidates, _ := args["bundleIdCandidates"].([]string)
-			if len(candidates) != 1 || candidates[0] != "dev.atomyx.app" {
-				t.Fatalf("dumpRawTree args = %+v, want bundleIdCandidates=[dev.atomyx.app]", args)
+		candidates, _ := args["bundleIdCandidates"].([]string)
+		switch dumpRawTreeCalls {
+		case 1:
+			if !reflect.DeepEqual(candidates, []string{"dev.atomyx.app"}) {
+				t.Fatalf("dumpRawTree args = %+v, want the running bundle ids as candidates", args)
 			}
-		} else if _, present := args["bundleIdCandidates"]; present {
-			t.Fatalf("dumpRawTree args = %+v, want no bundleIdCandidates once an app is tracked", args)
+			return map[string]any{"bundleId": "dev.atomyx.app", "root": map[string]any{"elementType": "window"}}, nil
+		case 2:
+			if !reflect.DeepEqual(candidates, []string{"com.apple.mobilesafari", "dev.atomyx.app"}) {
+				t.Fatalf("dumpRawTree args = %+v, want the installed bundle ids once the app is tracked", args)
+			}
+		default:
+			if _, present := args["bundleIdCandidates"]; present {
+				t.Fatalf("dumpRawTree args = %+v, want no bundleIdCandidates after the installed list was sent", args)
+			}
 		}
-		return map[string]any{"bundleId": "dev.atomyx.app", "root": map[string]any{"elementType": "window"}}, nil
+		return map[string]any{"root": map[string]any{"elementType": "window"}}, nil
 	})
 	d := iosdriver.New(conn, runner, iosdriver.Options{Background: process.NewFakeBackground(), UDID: "SIM-1", Kind: iosdriver.KindSimulator})
 
@@ -1365,38 +1378,16 @@ func TestIosDriver_Hierarchy_Simulator_QueriesRunningBundleIdsWhenNoneTracked(t 
 		t.Fatalf("Hierarchy() = %+v, want the decoded root", tree)
 	}
 
-	// A second Hierarchy call must not repeat the launchctl query: the
-	// bundle id decoded from the first dumpRawTree response is now
-	// tracked internally, which is the same tracking
-	// TestIosDriver_Hierarchy_SkipsBundleQueryOnceAppIsTracked verifies
-	// when it is seeded through LaunchApp instead.
-	if _, err := d.Hierarchy(context.Background()); err != nil {
-		t.Fatalf("second Hierarchy() error = %v", err)
-	}
-	if len(runner.Invocations()) != 1 {
-		t.Fatalf("invocations = %+v, want the launchctl query to run only once", runner.Invocations())
-	}
-}
-
-func TestIosDriver_Hierarchy_SkipsBundleQueryOnceAppIsTracked(t *testing.T) {
-	runner := process.NewFake()
-	conn := newFakeConn()
-	conn.Respond("dumpRawTree", func(args map[string]any) (map[string]any, error) {
-		if _, present := args["bundleIdCandidates"]; present {
-			t.Fatalf("dumpRawTree args = %+v, want no bundleIdCandidates once an app is tracked", args)
+	// The bundle id decoded from the first dumpRawTree response is now
+	// tracked, so later calls skip the running-app query and send the
+	// installed apps once, for an app the tracked app may hand off to.
+	for i := 0; i < 2; i++ {
+		if _, err := d.Hierarchy(context.Background()); err != nil {
+			t.Fatalf("Hierarchy() call %d error = %v", i+2, err)
 		}
-		return map[string]any{"root": map[string]any{"elementType": "window"}}, nil
-	})
-	d := iosdriver.New(conn, runner, iosdriver.Options{Background: process.NewFakeBackground(), UDID: "SIM-1", Kind: iosdriver.KindSimulator})
-	if err := d.LaunchApp(context.Background(), "dev.atomyx.app", driver.LaunchArgs{}); err != nil {
-		t.Fatalf("LaunchApp() error = %v", err)
 	}
-
-	if _, err := d.Hierarchy(context.Background()); err != nil {
-		t.Fatalf("Hierarchy() error = %v", err)
-	}
-	if len(runner.Invocations()) != 0 {
-		t.Fatalf("invocations = %+v, want no launchctl query once an app is tracked", runner.Invocations())
+	if len(runner.Invocations()) != 2 {
+		t.Fatalf("invocations = %+v, want one running-app query and one installed-app query", runner.Invocations())
 	}
 }
 

@@ -126,6 +126,10 @@ type IosDriver struct {
 
 	capabilities         driver.Capabilities
 	lastLaunchedBundleID string
+	// installedCandidatesQueriedFor is the tracked bundle id for which
+	// Hierarchy last gathered the installed apps as candidates. The runner
+	// keeps the list it receives, so the query runs once per tracked app.
+	installedCandidatesQueriedFor string
 	// connectedRunnerID is the launch identifier the runner reported in
 	// the ping that completed Connect. Empty when the runner reports none.
 	connectedRunnerID string
@@ -238,6 +242,7 @@ func (d *IosDriver) Connect(ctx context.Context) error {
 		return err
 	}
 	d.lastLaunchedBundleID = ""
+	d.installedCandidatesQueriedFor = ""
 	d.connectedRunnerID = ""
 	d.agentInfo = driver.AgentInfo{}
 	connected := false
@@ -385,11 +390,11 @@ func (d *IosDriver) Ping(ctx context.Context) error {
 // "UIKitApplication:<bundleId>[<pid>][...".
 var listRunningUIKitBundleIDsPattern = regexp.MustCompile(`UIKitApplication:([^\s\[]+)`)
 
-// Hierarchy captures the current UI snapshot via dumpRawTree. When no
-// app has been launched through this driver yet, it first gathers
-// candidate bundle ids through the injected Runner and passes them to
-// the runner, so it can pick whichever is in the foreground without
-// an explicit LaunchApp round-trip.
+// Hierarchy captures the current UI snapshot via dumpRawTree of the
+// app in front. When no app has been launched through this driver yet,
+// it first gathers candidate bundle ids through the injected Runner and
+// passes them to the runner, so it can pick whichever is in the
+// foreground without an explicit LaunchApp round-trip.
 //
 // Candidate sources by target kind:
 //
@@ -397,6 +402,16 @@ var listRunningUIKitBundleIDsPattern = regexp.MustCompile(`UIKitApplication:([^\
 //   - Physical device: the installed applications, because a device
 //     exposes no list of running bundle ids. The runner probes each
 //     one's state and binds only to the one in the foreground.
+//
+// While an app is tracked, the first dump for that app also sends the
+// installed applications, so the runner can find an app the tracked app
+// hands off to, such as a browser opened from a link. The host cannot
+// tell whether the tracked app is still in front, so the query runs
+// once per tracked app rather than on every dump, which keeps the cost
+// to one bounded app listing per tracked app. A failed query is not
+// retried for that app, so a device whose listing fails does not pay
+// its timeout on every dump. An app installed after that dump is not a
+// candidate until another app is tracked or the driver reconnects.
 //
 // Gathering is best effort: a failure yields no candidates rather
 // than surfacing an error, since Hierarchy can still proceed on the
@@ -406,8 +421,14 @@ func (d *IosDriver) Hierarchy(ctx context.Context) (wire.TreeNodeWire, error) {
 		return wire.TreeNodeWire{}, err
 	}
 	args := map[string]any{}
+	queriedInstalledFor := ""
 	if d.lastLaunchedBundleID == "" {
 		if candidates := d.hierarchyCandidates(ctx); len(candidates) > 0 {
+			args["bundleIdCandidates"] = candidates
+		}
+	} else if d.installedCandidatesQueriedFor != d.lastLaunchedBundleID {
+		queriedInstalledFor = d.lastLaunchedBundleID
+		if candidates := d.boundedInstalledBundleIDs(ctx); len(candidates) > 0 {
 			args["bundleIdCandidates"] = candidates
 		}
 	}
@@ -417,6 +438,14 @@ func (d *IosDriver) Hierarchy(ctx context.Context) (wire.TreeNodeWire, error) {
 	}
 	if resp.BundleID != "" {
 		d.lastLaunchedBundleID = resp.BundleID
+		// On a device the candidates that found the app were the
+		// installed apps, so they need not be sent again.
+		if d.opts.Kind != KindSimulator {
+			queriedInstalledFor = resp.BundleID
+		}
+	}
+	if queriedInstalledFor != "" {
+		d.installedCandidatesQueriedFor = queriedInstalledFor
 	}
 	root := resp.Root
 	if root == nil {
