@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -433,8 +432,8 @@ func (d *IosDriver) hierarchyCandidates(ctx context.Context) []string {
 	return d.installedBundleIDs(ctx)
 }
 
-// installedBundleIDs lists the bundle ids of the installed apps in
-// sorted order, or none when the query fails, because candidates only
+// installedBundleIDs lists the bundle ids of the installed apps as
+// app candidates, or none when the query fails, because candidates only
 // help the runner find an app and their absence is never an error.
 func (d *IosDriver) installedBundleIDs(ctx context.Context) []string {
 	apps, err := d.ListApps(ctx)
@@ -445,8 +444,7 @@ func (d *IosDriver) installedBundleIDs(ctx context.Context) []string {
 	for _, a := range apps {
 		ids = append(ids, a.BundleID)
 	}
-	sort.Strings(ids)
-	return ids
+	return appCandidates(ids)
 }
 
 func (d *IosDriver) listRunningUIKitBundleIDs(ctx context.Context) []string {
@@ -466,8 +464,7 @@ func (d *IosDriver) listRunningUIKitBundleIDs(ctx context.Context) []string {
 	for id := range seen {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
-	return ids
+	return appCandidates(ids)
 }
 
 // WaitForIdle is a defensive no-op: Capabilities reports
