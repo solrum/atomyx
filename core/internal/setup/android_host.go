@@ -7,6 +7,7 @@ type AndroidAgentHost interface {
 	APKResolver
 	AgentInstaller
 	AgentReinstaller
+	AgentBuildDigests
 	AccessibilityControl
 	AgentHealthProbe
 	AgentStarter

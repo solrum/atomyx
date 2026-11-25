@@ -23,6 +23,10 @@ func (absentAndroidHost) InstallAgent(context.Context, string) error { return er
 func (absentAndroidHost) ReinstallAgent(context.Context, string) error {
 	return errSetupHostMissing
 }
+func (absentAndroidHost) LocalAgentDigest(string) (string, error) { return "", errSetupHostMissing }
+func (absentAndroidHost) InstalledAgentDigest(context.Context, string) (string, error) {
+	return "", errSetupHostMissing
+}
 func (absentAndroidHost) AccessibilityServices(context.Context, string) (bool, []string, error) {
 	return false, nil, errSetupHostMissing
 }

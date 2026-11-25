@@ -39,6 +39,8 @@ type fakeAndroidHost struct {
 	axConnected  bool
 	agentProto   int
 	hostProto    int
+	localBuild   string
+	deviceBuild  string
 	calls        []string
 }
 
@@ -57,7 +59,14 @@ func (f *fakeAndroidHost) InstallAgent(context.Context, string) error {
 func (f *fakeAndroidHost) ReinstallAgent(context.Context, string) error {
 	f.calls = append(f.calls, "reinstall")
 	f.agentProto = f.hostProto
+	f.deviceBuild = f.localBuild
 	return nil
+}
+
+func (f *fakeAndroidHost) LocalAgentDigest(string) (string, error) { return f.localBuild, nil }
+
+func (f *fakeAndroidHost) InstalledAgentDigest(context.Context, string) (string, error) {
+	return f.deviceBuild, nil
 }
 
 func (f *fakeAndroidHost) AccessibilityServices(context.Context, string) (bool, []string, error) {
