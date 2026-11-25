@@ -69,7 +69,7 @@ also runs on its own from `core/`:
 | Test | `go test -race ./...` |
 
 Install `go-arch-lint` with
-`go install github.com/fe3dback/go-arch-lint@latest` and
+`go install github.com/fe3dback/go-arch-lint@v1.15.0` and
 `golangci-lint` with
 `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2`.
 Both installed binaries land in `$(go env GOPATH)/bin`, so make sure
