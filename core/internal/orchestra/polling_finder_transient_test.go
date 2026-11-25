@@ -3,6 +3,7 @@ package orchestra
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -86,5 +87,21 @@ func TestWaitFor_NonTransientErrorEndsWaitAtOnce(t *testing.T) {
 	}
 	if clock.NowMs() != 0 {
 		t.Fatalf("clock advanced to %d, want the wait to end without sleeping", clock.NowMs())
+	}
+}
+
+func TestWaitFor_TimeoutNamesTheReadFailureWithoutItsWrapperText(t *testing.T) {
+	d := mock.New()
+	for i := 0; i < 10; i++ {
+		d.StageHierarchyError(fmt.Errorf("GET /tree on 127.0.0.1:8765: %w", transientReadError()))
+	}
+	o, _ := newTestOrchestra(d)
+
+	_, err := o.WaitFor(context.Background(), Selector{Text: lit("Ready")}, WaitOptions{TimeoutMs: 100, PollIntervalMs: 50})
+	if !strings.HasSuffix(err.Error(), ", last hierarchy read failed: the agent could not read the screen yet") {
+		t.Fatalf("timeout message %q, want the read failure's diag message only", err.Error())
+	}
+	if strings.Contains(err.Error(), "/tree") || strings.Contains(err.Error(), "127.0.0.1") {
+		t.Fatalf("timeout message %q names the transport route or host", err.Error())
 	}
 }

@@ -81,8 +81,8 @@ func must0(err error) {
 // carrying its diag code and message: an app that is not installed, an
 // app id that fails format validation, a field that never takes input
 // focus, an action the device refused. The message is the coded
-// error's own text, which the driver boundary has already sanitized,
-// never the text of an error wrapping it. ok is false when err carries
+// error's own text, never the text of an error wrapping it, so
+// transport detail a wrapper adds stays out of the step. ok is false when err carries
 // no stable diag code, meaning the failure has no classification and
 // is treated as a handler bug. The runner's dispatch applies it to
 // every error a handler panics with, so a handler calls it directly

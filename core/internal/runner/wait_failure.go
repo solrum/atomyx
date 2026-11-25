@@ -26,7 +26,8 @@ func pollFailure(err error, timeoutDetail string) CommandResult {
 	if errors.As(err, &timeoutErr) {
 		detail := timeoutDetail
 		if timeoutErr.LastReadErr != nil {
-			detail = fmt.Sprintf("%s (last screen read failed: %v)", timeoutDetail, timeoutErr.LastReadErr)
+			_, readMessage, _ := diag.Describe(timeoutErr.LastReadErr)
+			detail = fmt.Sprintf("%s (last screen read failed: %s)", timeoutDetail, readMessage)
 		}
 		return CommandResult{Ok: false, Detail: strPtr(detail), Code: failureCode(err)}
 	}

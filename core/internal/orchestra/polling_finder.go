@@ -35,10 +35,14 @@ type FindTimeoutError struct {
 	LastReadErr error
 }
 
+// Error names the last read failure by its diag message only, never by
+// the text of an error wrapping it, because this text reaches a step
+// detail and a wrapper can name a route, host, or port.
 func (e *FindTimeoutError) Error() string {
 	msg := fmt.Sprintf("filter produced no matches after %dms (polled %d times)", e.ElapsedMs, e.PollCount)
 	if e.LastReadErr != nil {
-		msg += fmt.Sprintf(", last hierarchy read failed: %v", e.LastReadErr)
+		_, readMessage, _ := diag.Describe(e.LastReadErr)
+		msg += ", last hierarchy read failed: " + readMessage
 	}
 	return msg
 }
