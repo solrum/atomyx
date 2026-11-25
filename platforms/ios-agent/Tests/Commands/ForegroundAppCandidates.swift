@@ -39,14 +39,14 @@ final class ForegroundAppCandidates {
     private var missKnownAt: TimeInterval?
 
     /// - Parameters:
-    ///   - probe: returns the application for a bundle id when it is
-    ///     running in the foreground, else nil.
+    ///   - probe: returns the application for a bundle id when it is in
+    ///     front, else nil.
     ///   - maxProbesPerPass: most candidates one pass over the remembered
     ///     list probes.
     ///   - missTimeToLive: seconds a miss over the whole list is kept.
     ///   - now: monotonic clock in seconds.
     init(
-        probe: @escaping (String) -> XCUIApplication? = ForegroundAppCandidates.foregroundApplication,
+        probe: @escaping (String) -> XCUIApplication? = ForegroundAppMatch().application,
         maxProbesPerPass: Int = ForegroundAppCandidates.maxProbesPerPass,
         missTimeToLive: TimeInterval = CachedInterfaceOrientation.defaultTimeToLive,
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -162,13 +162,5 @@ final class ForegroundAppCandidates {
         ordered.remove(at: index)
         ordered.insert(recent, at: 0)
         return ordered
-    }
-
-    /// The application for `bundleId` when it is in the foreground. Reading
-    /// `state` inspects the application proxy without launching or
-    /// attaching to the app.
-    static func foregroundApplication(_ bundleId: String) -> XCUIApplication? {
-        let app = XCUIApplication(bundleIdentifier: bundleId)
-        return app.state == .runningForeground ? app : nil
     }
 }

@@ -232,6 +232,7 @@ test: check-udid $(PROJECT)
 		-only-testing:AtomyxDriverAgent/DeviceOrientationTests \
 		-only-testing:AtomyxDriverAgent/CachedInterfaceOrientationTests \
 		-only-testing:AtomyxDriverAgent/ForegroundAppCandidatesTests \
+		-only-testing:AtomyxDriverAgent/ForegroundAppMatchTests \
 		-only-testing:AtomyxDriverAgent/KeyboardSpaceTests
 
 # build-for-testing output for the simulator destination. A fresh
@@ -338,6 +339,7 @@ test-device: check-device $(PROJECT)
 		-only-testing:AtomyxDriverAgent/DeviceOrientationTests \
 		-only-testing:AtomyxDriverAgent/CachedInterfaceOrientationTests \
 		-only-testing:AtomyxDriverAgent/ForegroundAppCandidatesTests \
+		-only-testing:AtomyxDriverAgent/ForegroundAppMatchTests \
 		-only-testing:AtomyxDriverAgent/KeyboardSpaceTests \
 		$(SIGN_OVERRIDES)
 
