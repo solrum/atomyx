@@ -50,7 +50,7 @@ the repo-wide lints alongside it, runs these steps in order:
 | Format | `gofmt -l .` (fails if it prints any file) |
 | Build | `go build ./...` |
 | Vet | `go vet ./...` |
-| Layer-import gate | `go-arch-lint check --project-path .` (install with `go install github.com/fe3dback/go-arch-lint@latest`) |
+| Layer-import gate | `go-arch-lint check --project-path .` (install with `go install github.com/fe3dback/go-arch-lint@v1.15.0`) |
 | Lint gate | `golangci-lint run ./...` (install `v2.13.2`, the version `.golangci.yml` is authored and verified against) |
 | Comment gate | `bash scripts/check-comments.sh` |
 | Raw syscall.Open gate | `bash scripts/check-no-raw-syscall-open.sh` |
@@ -60,6 +60,11 @@ the repo-wide lints alongside it, runs these steps in order:
 | Inspector boundary gate | `bash scripts/check-inspector-boundary.sh` |
 | Schema freshness gate | `bash scripts/check-schema-fresh.sh` |
 | Test | `go test -race ./...` |
+
+CI runs every gate in this table on Linux through `make -C core check`,
+with the same pinned `golangci-lint` and `go-arch-lint` versions, and runs
+the repo-wide gate scripts from root `make check` in a separate job. The
+workflow is `.github/workflows/ci.yml`. Device end-to-end runs stay local.
 
 The layer-import gate reads `core/.go-arch-lint.yml`. See
 [`architecture.md`](./architecture.md) for what its rules encode.

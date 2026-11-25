@@ -197,6 +197,18 @@ locally.
   build, `go vet`, the `go-arch-lint` layer-import gate, `golangci-lint`, a
   comment gate, a schema-freshness gate, and the full test suite under
   `go test -race ./...`.
-- The repository carries no continuous-integration workflow and no release
-  pipeline. Every module above is built and checked from source, locally,
-  with the commands listed in its section.
+- The GitHub Actions workflow `.github/workflows/ci.yml` runs on every pull
+  request and on every push to `main` and `dev`. Its jobs are:
+  - `core`: the core module's gate, `make -C core check`, on Linux.
+  - `repo-gates`: the repo-wide gate scripts that root `make check` runs
+    after the core gate.
+  - `actionlint`: a lint of the workflow files.
+  - `gitleaks`: a secret scan of the full git history, configured by
+    `.gitleaks.toml`.
+  - `ci-ok`: passes only when every job above succeeded, and is the one
+    job meant to be a required check.
+- Device end-to-end runs (`make e2e`), the iOS and Android agent builds,
+  and Studio's checks stay local, because they need a device, a simulator,
+  Xcode, or their own toolchain.
+- The repository has no release pipeline. Every module above is built from
+  source, locally, with the commands listed in its section.

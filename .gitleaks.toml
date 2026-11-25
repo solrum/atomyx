@@ -1,0 +1,31 @@
+# Secret scan configuration. The default gitleaks rules apply, and the
+# entries below allow only literal values that test files plant on
+# purpose. Each value matches in a test file only, so the same string in
+# production code is still reported.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Sentinel token the MCP secure gate tests send and expect to see rejected"
+condition = "AND"
+paths = ['''^core/internal/mcp/secure_gate_test\.go$''']
+regexes = ['''^s3cr3t-sentinel-9f3a$''']
+
+[[allowlists]]
+description = "Fake key and hex string the redaction tests feed in to prove they are masked"
+condition = "AND"
+paths = ['''^core/internal/redact/redact_test\.go$''']
+regexes = ['''^sk-live-123456$''', '''^0123456789abcdef0123456789abcdef$''']
+
+[[allowlists]]
+description = "Fake bearer token the HTTP request tests use to prove failures never echo it"
+condition = "AND"
+paths = ['''^core/internal/runner/http_request_command_test\.go$''']
+regexes = ['''^tok-8f3a9c1d$''']
+
+[[allowlists]]
+description = "Token-shaped hex value the secret table tests use to prove it is tagged as secret"
+condition = "AND"
+paths = ['''^core/internal/runner/secret_table_test\.go$''']
+regexes = ['''^0123456789abcdef0123456789abcdef$''']
