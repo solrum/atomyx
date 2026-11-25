@@ -22,8 +22,9 @@ full YAML command reference, see
 - For iOS simulator or physical device: **Xcode 15+** and
   **xcodegen** (`brew install xcodegen`).
 - For iOS simulator: at least one booted simulator.
-- For iOS physical device: an **Apple Developer team** and
-  `libimobiledevice` (`brew install libimobiledevice`).
+- For iOS physical device: an **Apple Developer team**, `iproxy`
+  (`brew install libusbmuxd`), and `idevice_id` so `atomyx devices`
+  lists the device (`brew install libimobiledevice`).
 
 ## 1. Build the core runtime
 
@@ -71,88 +72,64 @@ or ask the agent: "what atomyx tools do you have?"
 
 ## 3. Prepare a device
 
-Bring up at least one device before asking the agent to drive it, or
-before running a script.
+Prepare at least one device before asking the agent to drive it, or
+before running a script. `core/bin/atomyx devices` lists the serials
+of Android devices and the UDIDs of booted simulators and connected
+iPhones. Every command takes the device through `--device`.
+
+`atomyx setup` runs the platform's setup steps in order, applies the
+fixes it can make from this machine, and prints the exact action for
+everything else. Add `--check` to only report.
 
 **Android**:
 
-If more than one device is attached, run `export ANDROID_SERIAL=<serial>`
-first. `adb devices` lists the serials. `core/bin/atomyx` commands take
-the device explicitly through `--device` instead.
-
 ```bash
-adb devices              # confirm the device shows up
-adb shell settings delete secure enabled_accessibility_services
-adb shell settings put secure enabled_accessibility_services dev.atomyx.agent/dev.atomyx.agent.service.AtomyxAccessibilityService
-adb shell am start-foreground-service -n dev.atomyx.agent/dev.atomyx.agent.control.AtomyxForegroundService
-make ready-android       # confirms the driver can reach the device
+(cd platforms/android-agent && ./gradlew :app:assembleDebug)
+core/bin/atomyx devices                                  # confirm the device shows up
+core/bin/atomyx setup --platform android --device <serial>
 ```
 
-**iOS simulator**:
-
-```bash
-xcrun simctl list devices booted
-xcrun simctl boot "iPhone 16 Pro"   # if none are booted
-make ready-ios-sim                  # starts the driver and keeps running
-```
-
-The Xcode project and the test bundle are set up automatically on
-first run, so the first `make ready-ios-sim` takes noticeably longer
-than later ones. Once both are in place, a later run with nothing
-changed skips straight to serving.
-
-`make ready-ios-sim` builds the driver and starts serving in the
-foreground. It does not return while it serves, so leave it running
-in its own terminal. From another terminal, confirm the driver is
-reachable:
-
-```bash
-atomyx doctor --platform ios
-```
-
-Without `--device`, the command targets the device of the runner you are
-serving on its default port, so only one device is involved. With
-`--device <UDID>`, the CLI uses that runner when it belongs to the device
-and otherwise starts a runner of its own, see step 5.
-
-Stop the driver with Ctrl-C in the terminal running
-`make ready-ios-sim`. Stopping only the `make` process itself, for
-example by killing its process id directly instead of sending Ctrl-C
-to the terminal, can leave the underlying test runner still listening
-on its port. Confirm nothing is left listening, and stop it directly
-if something is:
-
-```bash
-lsof -ti tcp:22087
-kill <pid from the command above>
-```
+`atomyx setup` installs the agent APK, enables its accessibility
+service, starts the agent, and checks that its protocol matches the
+host. Enabling the Atomyx accessibility service turns off any other
+enabled accessibility service.
 
 **iOS physical device**:
 
 ```bash
-cp platforms/ios-agent/device.env.example platforms/ios-agent/device.env
-$EDITOR platforms/ios-agent/device.env   # fill in DEVICE_UDID and DEV_TEAM
-make ready-ios                      # starts the driver and keeps running
+export ATOMYX_DEV_TEAM=<team id>
+export ATOMYX_BUNDLE_ID=<a bundle id unique to your team>
+core/bin/atomyx setup --platform ios --device <UDID>
 ```
 
-`make ready-ios` behaves the same way: the project and the test
-bundle are set up automatically on first run, and it does not return
-while the driver serves. Leave it running in its own terminal, then
-confirm readiness the same way:
+The steps run in this order: `ios-xcode`, `ios-project`, `ios-iproxy`,
+`ios-signing-team`, and `ios-signing-style`. `ios-project` generates
+the driver's Xcode project with `xcodegen`, using the bundle id in
+effect, `dev.atomyx.driver.host` when `ATOMYX_BUNDLE_ID` is unset. Set
+both variables before the first `setup`. Running `setup` again after
+changing `ATOMYX_BUNDLE_ID` regenerates the project. When no team is
+set, `ios-signing-team` prints the `export ATOMYX_DEV_TEAM=<id>` line
+to run.
+
+On first use, trust the developer certificate on the iPhone before
+running anything: Settings, General, VPN and Device Management. The
+driver cannot launch until it is trusted.
+
+**iOS simulator**:
 
 ```bash
-atomyx doctor --platform ios
+xcrun simctl boot "iPhone 16 Pro"                        # if none is booted
+core/bin/atomyx devices                                  # note the simulator UDID
+core/bin/atomyx setup --platform ios --device <UDID>
 ```
 
-Without `--device`, the command targets the device of the runner you are
-serving on its default port, so only one device is involved. With
-`--device <UDID>`, the CLI uses that runner when it belongs to the device
-and otherwise starts a runner of its own, see step 5.
-
-Stop it with Ctrl-C in that terminal, the same way as the simulator.
+A simulator needs no `iproxy` and no signing, so `ios-iproxy`,
+`ios-signing-team`, and `ios-signing-style` pass without any signing
+variable set.
 
 Full setup details, troubleshooting, and proxy capture are in
-[`device-setup.md`](./device-setup.md).
+[`device-setup.md`](./device-setup.md). Every setup step and
+environment variable is listed in [`cli.md`](./cli.md#driver-setup).
 
 ## 4. First smoke: ask the agent
 
@@ -191,36 +168,39 @@ atomyx run --file test.yml --platform android --device <serial>
 ```
 
 `<serial>` comes from `atomyx devices` or `adb devices`. For iOS use
-`--platform ios --device <UDID>`.
+`--platform ios --device <UDID>`. The script above targets the Android
+Settings app. On iOS, start with `examples/ios-settings.yml`, which
+drives the stock iOS Settings app and needs nothing else installed:
 
-For iOS with `--device`, `atomyx` starts the driver itself and stops it
-when the command ends, so you do not need `make ready-ios-sim` or
-`make ready-ios` for it. When a driver you serve yourself on the default
-port, 22087, already belongs to that device and matches the host
-protocol, `atomyx` uses it instead and never stops it. Without `--device`
-it does not start one. It asks
-the driver you serve yourself on the default port, 22087, which device it
-belongs to, and runs against that device. A driver that names no device
-is taken to serve the one connected iPhone. When no driver answers, or
-several iPhones are connected, the command fails with DEVICE_NOT_FOUND,
-so serve the driver or pass `--device`.
+```bash
+atomyx run --file examples/ios-settings.yml --platform ios --device <UDID>
+```
+
+For iOS, `atomyx run` builds, installs, and starts the driver, and for
+a physical iPhone also the USB tunnel, and stops the driver when the
+command ends. No other command needs to run first. A physical iPhone uses the
+signing variables exported for `setup`.
+
+If Automatic signing fails at `run` with a provisioning profile or
+certificate mismatch, the error names the xcodebuild line that failed.
+Set the Manual signing variables, then rerun `setup --check` and `run`:
+
+```bash
+export ATOMYX_CODE_SIGN_STYLE=Manual
+export ATOMYX_PROVISIONING_PROFILE_SPECIFIER=<profile name>
+```
 
 The first launch on a machine compiles the driver, which can take
 several minutes, and progress lines are written to stderr. The compile
 happens before the command takes the device, and it is bounded at 300
 seconds. A compile that outlasts that fails with `RUNNER_BUILD_TIMEOUT`.
 
-Driving a physical iPhone this way needs signing settings in the
-environment, because the `atomyx` binary does not read
-`platforms/ios-agent/device.env`:
+`ATOMYX_IOS_DRIVER_DIR=/absolute/path/to/atomyx/platforms/ios-agent` is
+needed only when the binary does not run from inside the checkout. The
+same variables apply to `atomyx-mcp`.
 
-```bash
-export ATOMYX_DEV_TEAM=<your Apple development team id>
-export ATOMYX_IOS_DRIVER_DIR=/absolute/path/to/atomyx/platforms/ios-agent
-```
-
-`ATOMYX_IOS_DRIVER_DIR` is needed only when the binary does not run from
-inside the checkout. The same variables apply to `atomyx-mcp`.
+To keep a driver serving across many commands instead, see the
+optional `make ready-*` path in [`device-setup.md`](./device-setup.md).
 
 Only one Atomyx process can drive a device at a time. A second command
 against a device that is already in use fails with `DEVICE_HELD` and names

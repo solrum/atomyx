@@ -6,14 +6,100 @@
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 
-Atomyx lets an AI agent, or a plain YAML script, drive an iOS or
-Android app the way a human tester would: discovering screens, trying
-flows, and reporting bugs, through one small, stable core runtime.
-Device selection, selector resolution, scroll-into-view, and gesture
-dispatch are handled for you, so the same script or agent session
-works on both platforms.
+Atomyx lets an AI agent, or a plain YAML script, test a real iOS or
+Android app through one small runtime that leaves a reviewable record
+of every run and every bug it finds.
 
 By [Solrum](https://atomyx.dev). MIT.
+
+## What sets Atomyx apart
+
+| Atomyx | Proof |
+|---|---|
+| Drives a physical iPhone over USB, not only the iOS Simulator, from the same CLI and the same scripts | [`docs/device-setup.md`](./docs/device-setup.md#ios-physical-device) |
+| Speaks MCP natively: 29 tools, including run tracking, bug reports, and pass, fail, and flaky statistics persisted on disk for later review | [`docs/mcp-tools.md`](./docs/mcp-tools.md#run-tracking) |
+| Asserts on the app's network traffic inside a UI script: capture a request, check its response, extract values into variables, and branch on the result | [`docs/yml-script-reference.md`](./docs/yml-script-reference.md#api-capture) |
+| Runs the same YAML script from the CLI in CI or from an agent through `run_script`, with no agent required | [`docs/mcp-tools.md`](./docs/mcp-tools.md#run_script) |
+
+## Quick start
+
+No release exists yet, so build from source.
+
+Prerequisites:
+
+- Go and Git, for every platform.
+- For iOS: Xcode and `xcodegen` (`brew install xcodegen`). A physical
+  iPhone also needs an Apple development team, `iproxy`
+  (`brew install libusbmuxd`), and `idevice_id` to list it
+  (`brew install libimobiledevice`).
+- For Android: `adb` on `PATH` and a JDK.
+
+The full list is in
+[`docs/getting-started.md`](./docs/getting-started.md#prerequisites).
+
+Build the CLI once:
+
+```bash
+git clone https://github.com/solrum/atomyx.git
+cd atomyx
+make build-core                    # builds core/bin/atomyx and atomyx-mcp
+```
+
+**Physical iPhone**, connected over USB, with its UDID from
+`core/bin/atomyx devices`:
+
+```bash
+export ATOMYX_DEV_TEAM=<team id>
+export ATOMYX_BUNDLE_ID=<a bundle id unique to your team>
+core/bin/atomyx setup --platform ios --device <UDID>
+core/bin/atomyx run --file examples/ios-settings.yml --platform ios --device <UDID>
+```
+
+Set both variables before the first `setup`, because `setup` generates
+the driver's Xcode project with the bundle id in effect. Running
+`setup` again after changing `ATOMYX_BUNDLE_ID` regenerates it. When no
+team is set, `setup` prints the `export ATOMYX_DEV_TEAM=<id>` line to
+run.
+
+On first use, trust the developer certificate on the iPhone before
+`run`: Settings, General, VPN and Device Management. The driver cannot
+launch until it is trusted.
+
+`atomyx run` builds, installs, and starts the driver and the USB tunnel
+itself. If Automatic signing fails with a provisioning profile or
+certificate mismatch, set `ATOMYX_CODE_SIGN_STYLE=Manual` and
+`ATOMYX_PROVISIONING_PROFILE_SPECIFIER=<profile name>`, then rerun
+`setup --check` and `run`.
+
+**iOS Simulator**, booted: use the simulator UDID that
+`core/bin/atomyx devices` prints in the same two commands. A simulator
+needs no signing variables.
+
+`examples/ios-settings.yml` drives the stock Settings app, so it needs
+nothing else installed.
+
+**Android**, with a device connected over USB debugging or an emulator
+running:
+
+```bash
+(cd platforms/android-agent && ./gradlew :app:assembleDebug)
+core/bin/atomyx devices            # note the device serial
+core/bin/atomyx setup --platform android --device <serial>
+core/bin/atomyx run --file examples/test-login-flow.yml --platform android --device <serial>
+```
+
+`examples/test-login-flow.yml` needs the demo app `dev.atomyx.demo`
+installed first. Build it from `examples/atomyx-demo` as described in
+[`examples/README.md`](./examples/README.md#fixture-app).
+
+`atomyx setup` installs the agent APK, enables its accessibility
+service, starts the agent, and checks that its protocol matches the
+host. Enabling the Atomyx accessibility service turns off any other
+enabled accessibility service. Add `--check` to any `setup` command to
+only report.
+
+Every setup step and environment variable is listed in
+[`docs/cli.md`](./docs/cli.md#driver-setup).
 
 ## How it works
 
@@ -56,31 +142,9 @@ name: Settings smoke test
 - back
 ```
 
-One YAML script, same result on iOS and Android.
-
-## Quick start
-
-If more than one device is attached, run `export ANDROID_SERIAL=<serial>`
-first. `adb devices` lists the serials.
-
-```bash
-git clone https://github.com/solrum/atomyx.git
-cd atomyx
-make build-core                    # builds core/bin/atomyx and atomyx-mcp
-cd platforms/android-agent && ./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell settings delete secure enabled_accessibility_services
-adb shell settings put secure enabled_accessibility_services dev.atomyx.agent/dev.atomyx.agent.service.AtomyxAccessibilityService
-adb shell am start-foreground-service -n dev.atomyx.agent/dev.atomyx.agent.control.AtomyxForegroundService
-cd ../..
-adb forward tcp:8765 tcp:8765
-make ready-android                 # confirms the driver can reach the device
-core/bin/atomyx devices            # confirm the device shows up
-core/bin/atomyx run --file examples/test-login-flow.yml --platform android --device <serial>
-```
-
-For the iOS path and every prerequisite in full, see
-[`docs/getting-started.md`](./docs/getting-started.md).
+One YAML script, same result on iOS and Android. Device selection,
+selector resolution, scroll-into-view, and gesture dispatch are handled
+for you.
 
 ## Use with an AI agent (MCP)
 
