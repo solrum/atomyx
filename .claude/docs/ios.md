@@ -704,8 +704,9 @@ step that the liveness probe classifies as `RunAbortDeviceLost`.
 
 **No system-wide foreground query.** `XCUIApplication()` with no
 bundle id returns the test target, not whatever is on screen. The
-Swift side tracks `DriverState.currentApp` (set by `launchApp`,
-cleared by `forceStopApp`), and the Go side mirrors this in
+Swift side tracks `DriverState.currentApp` (set by `launchApp`, by
+`openLink` with a bundle id, and by binding a candidate while no app is
+tracked, cleared by `forceStopApp`), and the Go side mirrors this in
 `lastLaunchedBundleID`. `CurrentForeground` always returns a typed
 `diag.CodeForegroundUnsupported` error rather than a possibly-stale
 tracked value, because there is no way to truthfully answer it
@@ -717,8 +718,11 @@ The host sends candidate bundle ids as `bundleIdCandidates`:
 
 - with `dumpRawTree` while no app is tracked (running apps on a
   simulator, installed apps on a device);
-- with the first `dumpRawTree` after each newly tracked app (installed
-  apps), so a handoff made by a tap inside the app can be found;
+- with `dumpRawTree` while an app is tracked (installed apps), until a
+  listing for that app returns apps, retried at most every 30 seconds
+  after a failed or empty listing, and again after `StopApp`,
+  `Connect`, or `Disconnect`, so a handoff made by a tap inside the app
+  can be found;
 - with `openLink` without a bundle id (installed apps on both).
 
 The runner remembers the latest list. Each probe reads

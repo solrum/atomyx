@@ -369,17 +369,19 @@ changed although the app rotated.
 - The first actions of a run are gestures on an app in landscape that
   no `launchApp`, `openLink`, or hierarchy read has shown the driver
   yet.
-- The app came to the front after the driver last listed the installed
-  apps, for example an app installed during the run, or the listing
+- The app is missing from the last list of installed apps the driver
+  sent, for example an app installed during the run, or the listing
   failed and is not due for a retry yet.
-- The app is still launching and has no window yet, which lasts about
-  one second.
+- Within one second after a read that found no app in front, for
+  example a tap that opens an app in landscape right after a hierarchy
+  read of the home screen, or an app still launching without a window.
+  Gestures and screen size reads keep that result for one second.
 - An iPad app runs in Split View, Slide Over, or Stage Manager, where
   the window shape does not match the screen orientation.
 
-In the same cases, typing and key presses that need an app fail with
-"the app in front is not known to the driver" instead of reaching a
-hidden app.
+When the launched app is in the background and the app in front is
+not known, typing and key presses that need an app fail with "the app
+in front is not known to the driver" instead of reaching a hidden app.
 
 **Why**: the driver decides between portrait and landscape from the
 shape of the frame of the app it knows is in front, and falls back to
