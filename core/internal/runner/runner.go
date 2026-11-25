@@ -609,6 +609,11 @@ func (r *ScriptRunner) contextFor(ctx context.Context, rs *runState, stepIndex i
 //   - any other value is a bug in the command handler and reports an
 //     "Exception: " prefixed detail.
 //
+// A classified error is logged with its full wrapped text at debug
+// severity only, because the failed step already reports its message
+// and code. The debug line keeps the wire-level cause available on
+// demand.
+//
 // A recovered handler bug is logged at error severity so the failure stays
 // visible by default, but without the goroutine stack: a stack trace
 // names local file paths and is noise for anyone not debugging the
@@ -628,6 +633,14 @@ func (r *ScriptRunner) execute(cmd CommandDefinition, step script.ScriptStep, ct
 				return
 			}
 			if failed, ok := classifiedPanicFailure(rec); ok {
+				errText := classifiedLogText(rec)
+				if script.WrittenFormLost(step) {
+					errText = "withheld"
+				}
+				r.deps.Logger.Debug("command handler failed with a classified error", logging.LogContext{
+					"command": step.StepCommand(),
+					"error":   errText,
+				})
 				result = failed
 				return
 			}

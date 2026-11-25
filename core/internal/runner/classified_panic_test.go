@@ -52,6 +52,39 @@ func TestExecute_ClassifiedDriverRefusalIsAnOrdinaryStepFailure(t *testing.T) {
 					t.Fatalf("logged a classified refusal as a handler panic: %+v", e)
 				}
 			}
+			assertClassifiedDebugLog(t, logger, fmt.Sprintf("%v: raw wire text", tc.err))
+		})
+	}
+}
+
+func assertClassifiedDebugLog(t *testing.T, logger *capturingLogger, want string) {
+	t.Helper()
+	for _, e := range *logger.debugs {
+		if e.msg == "command handler failed with a classified error" {
+			if got := e.ctx["error"]; got != want {
+				t.Fatalf("debug log error = %v, want %q", got, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("no debug log for the classified error, got %+v", *logger.debugs)
+}
+
+func TestExecute_ClassifiedLogTextIncludesTheCodedCause(t *testing.T) {
+	cases := []struct {
+		name string
+		rec  any
+		want string
+	}{
+		{"coded error with a cause", diag.New(diag.CodeAgentRejected, "refused", "", errors.New("wire")), "refused: wire"},
+		{"coded error without a cause", diag.New(diag.CodeAgentRejected, "refused", "", nil), "refused"},
+		{"non-error value", "boom", "boom"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := classifiedLogText(tc.rec); got != tc.want {
+				t.Fatalf("classifiedLogText = %q, want %q", got, tc.want)
+			}
 		})
 	}
 }

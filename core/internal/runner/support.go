@@ -106,6 +106,26 @@ func classifiedPanicFailure(rec any) (CommandResult, bool) {
 	return commandFailureFor(err)
 }
 
+// classifiedLogText is the log text for rec, a classified error a
+// command handler panicked with: the error's own text followed by the
+// text of the cause its diag code wraps. A coded error reports only
+// its caller-facing message, so the cause is what names the wire-level
+// failure for someone debugging the run.
+func classifiedLogText(rec any) string {
+	text := fmt.Sprintf("%v", rec)
+	err, isErr := rec.(error)
+	if !isErr {
+		return text
+	}
+	var coded diag.Coded
+	if errors.As(err, &coded) {
+		if cause := errors.Unwrap(coded); cause != nil {
+			text = fmt.Sprintf("%s: %v", text, cause)
+		}
+	}
+	return text
+}
+
 // obscuredDetail is the step detail for an action refused because
 // another element covers its target. The orchestra reason names the
 // covering element's label, which is screen text, so a step record says
