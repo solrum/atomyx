@@ -48,7 +48,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let orientation = ForegroundInterfaceOrientation(
             landscapeSide: tracker,
             readTrackedAppSize: { [landscapeFrame] in
-                state.resolveForegroundApp { _ in false }.map { _ in landscapeFrame }
+                state.resolveForegroundApp(probing: .nextPass) { _ in false }.map { _ in landscapeFrame }
             },
             readFallbackAppSize: { [portraitFrame] in portraitFrame }
         )
@@ -66,7 +66,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let orientation = ForegroundInterfaceOrientation(
             landscapeSide: DeviceOrientationTracker(),
             readTrackedAppSize: { [landscapeFrame] in
-                state.resolveForegroundApp { _ in false }.map { _ in landscapeFrame }
+                state.resolveForegroundApp(probing: .nextPass) { _ in false }.map { _ in landscapeFrame }
             },
             readFallbackAppSize: { [portraitFrame] in portraitFrame }
         )
@@ -86,7 +86,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         state.currentBundleId = "com.example.app"
         openLink(state, candidates: ["com.example.browser"])
 
-        XCTAssertTrue(state.resolveForegroundApp { $0 === tracked } === tracked)
+        XCTAssertTrue(state.resolveForegroundApp(probing: .nextPass) { $0 === tracked }?.app === tracked)
         XCTAssertTrue(probe.probed.isEmpty)
     }
 
@@ -100,7 +100,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         )
         openLink(state, candidates: ["com.example.alpha", "com.example.browser", "com.example.zeta"])
 
-        XCTAssertNil(state.resolveForegroundApp { _ in false })
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
         XCTAssertEqual(probe.probed, ["com.example.browser", "com.example.alpha", "com.example.zeta"])
     }
 
@@ -109,10 +109,10 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         probe.foreground = ["com.example.zeta"]
         let state = makeState(probe)
         openLink(state, candidates: ["com.example.alpha", "com.example.zeta"])
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         probe.foreground = []
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         XCTAssertEqual(probe.probed, ["com.example.alpha", "com.example.zeta", "com.example.zeta", "com.example.alpha"])
     }
@@ -127,7 +127,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
             state: state
         )
 
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         XCTAssertEqual(probe.probed, ["com.example.browser"])
     }
@@ -146,7 +146,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         probe.foreground = ["com.example.browser"]
         clock.now += 2
 
-        XCTAssertNotNil(state.resolveForegroundApp { _ in false })
+        XCTAssertNotNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
         XCTAssertEqual(state.currentBundleId, "com.example.browser")
     }
 
@@ -216,8 +216,8 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let orientation = ForegroundInterfaceOrientation(
             landscapeSide: tracker,
             readTrackedAppSize: { [landscapeFrame, portraitFrame] in
-                state.resolveForegroundApp { _ in false }.map { app in
-                    app === probe.apps["com.example.browser"] ? landscapeFrame : portraitFrame
+                state.resolveForegroundApp(probing: .nextPass) { _ in false }.map { app in
+                    app.app === probe.apps["com.example.browser"] ? landscapeFrame : portraitFrame
                 }
             },
             readFallbackAppSize: { [portraitFrame] in portraitFrame }
@@ -264,8 +264,8 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         state.currentApp = XCUIApplication(bundleIdentifier: "com.example.app")
         openLink(state, candidates: ["com.example.a", "com.example.b", "com.example.c", "com.example.d"])
 
-        _ = state.resolveForegroundApp { _ in false }
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         XCTAssertEqual(probe.probed, ["com.example.a", "com.example.b", "com.example.c", "com.example.c"])
     }
@@ -290,14 +290,14 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let state = makeState(probe, clock: Clock())
         openLink(state, candidates: ["com.example.a", "com.example.b"])
 
-        XCTAssertNil(state.resolveForegroundApp { _ in false })
-        XCTAssertNil(state.resolveForegroundApp { _ in false })
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
         XCTAssertEqual(probe.probed.count, 2)
 
         state.noteForegroundChange()
         probe.foreground = ["com.example.b"]
 
-        XCTAssertNotNil(state.resolveForegroundApp { _ in false })
+        XCTAssertNotNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
         XCTAssertEqual(probe.probed.count, 4)
     }
 
@@ -305,10 +305,10 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let probe = ScriptedProbe()
         let state = makeState(probe, clock: Clock())
         openLink(state, candidates: ["com.example.a"])
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         state.currentApp = XCUIApplication(bundleIdentifier: "com.example.app")
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         XCTAssertEqual(probe.probed, ["com.example.a", "com.example.a"])
     }
@@ -317,7 +317,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let probe = ScriptedProbe()
         let state = makeState(probe, clock: Clock())
         openLink(state, candidates: ["com.example.a"])
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         _ = SetOrientationCommand(
             tracker: DeviceOrientationTracker(),
@@ -327,7 +327,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
             bridge: MockXCUIBridge(),
             state: state
         )
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         XCTAssertEqual(probe.probed, ["com.example.a", "com.example.a"])
     }
@@ -337,14 +337,14 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let clock = Clock()
         let state = makeState(probe, clock: clock)
         openLink(state, candidates: ["com.example.a"])
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         clock.now += 0.9
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
         XCTAssertEqual(probe.probed.count, 1)
 
         clock.now += 0.2
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
         XCTAssertEqual(probe.probed.count, 2)
     }
 
@@ -359,7 +359,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
             state: state
         )
 
-        XCTAssertNil(state.resolveForegroundApp { _ in false })
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
         XCTAssertEqual(probe.probed, ["com.example.a", "com.example.b"])
     }
 
@@ -371,14 +371,14 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let candidates = (0..<10).map { "com.example.app\($0)" }
         openLink(state, candidates: candidates)
 
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
         XCTAssertEqual(probe.probed, Array(candidates[0..<4]))
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
         XCTAssertEqual(probe.probed, Array(candidates[0..<8]))
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
         XCTAssertEqual(probe.probed, candidates)
 
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
         XCTAssertEqual(probe.probed.count, 10, "the whole list was covered, so the miss is remembered")
     }
 
@@ -390,7 +390,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let candidates = (0..<10).map { "com.example.app\($0)" }
         openLink(state, candidates: candidates)
 
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         XCTAssertEqual(probe.probed, ["com.example.app5", "com.example.app0", "com.example.app1"])
     }
@@ -400,7 +400,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let state = makeState(probe)
         openLink(state, candidates: (0..<300).map { "com.example.app\($0)" })
 
-        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp(probing: .nextPass) { _ in false }
 
         XCTAssertEqual(probe.probed.count, ForegroundAppCandidates.maxProbesPerPass)
     }

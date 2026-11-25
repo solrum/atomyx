@@ -1,6 +1,7 @@
 import Foundation
 
-/// Type text into the currently-focused input field on the tracked app.
+/// Type text into the focused input field of the app in front, which is
+/// the tracked app unless it handed off to another app.
 ///
 /// iOS handles typing natively via `XCUIApplication.typeText(_:)`, with
 /// one call, whatever the system keyboard is showing. XCUITest
@@ -39,7 +40,7 @@ final class TypeTextCommand: CommandHandler {
         guard let text = request.args["text"] as? String else {
             return .error(id: request.id, message: "missing text")
         }
-        let resolved = requireRunningApp(request, bridge: bridge, state: state)
+        let resolved = requireAppInFront(request, bridge: bridge, state: state)
         guard let app = resolved.app else { return resolved.failure! }
         guard bridge.typeText(app: app, text: text) else {
             return .ok(id: request.id, data: [

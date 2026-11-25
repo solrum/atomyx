@@ -7,21 +7,18 @@ import XCTest
 /// sibling lookups, layout-aware matchers) can operate on it.
 ///
 /// Request args:
-///   - none: dump the tracked `currentApp` (set by `launchApp`) while
-///     it is in the foreground. When the tracked app has exited or is
-///     in the background, the dump falls back to the Springboard proxy.
-///   - `bundleIdCandidates: [String]`: when no live app is
-///     tracked, the host can hand the runner a shortlist of bundle
-///     ids that are currently running on the simulator. The
-///     runner queries each one's `XCUIApplication.state` and
-///     picks the first whose state is `.runningForeground`. This
-///     unblocks an inspector that wants to dump whatever the user
-///     is looking at, without forcing an explicit `launchApp`
-///     call. The list is remembered, so gesture mapping and screen
-///     size reads can find the same app later. When no candidate is
-///     in the foreground, the dump is the Springboard tree and
-///     nothing is cached as `currentApp`, so a visibility check
-///     after the app was terminated externally sees the home screen
+///   - none: dump the app in front. That is the tracked app while it is
+///     in the foreground, else the first remembered candidate in the
+///     foreground, so a dump after the tracked app handed off to another
+///     app shows that app. With no known app in front, the dump is the
+///     Springboard tree, and with no app tracked and no candidates it
+///     fails.
+///   - `bundleIdCandidates: [String]`: bundle ids that may be in the
+///     foreground. The runner remembers the list, so later commands can
+///     find the same app, and probes all of it for this dump. A match is
+///     bound as the tracked app only when no app is tracked. When no
+///     candidate is in the foreground, nothing is bound, so a visibility
+///     check after the app was terminated externally sees the home screen
 ///     instead of an error.
 ///
 /// `XCUIApplication()` with no bundle id is intentionally not
@@ -33,37 +30,24 @@ import XCTest
 ///   - `root`: nested dict with fields
 ///     `{elementType, identifier, label, value?, enabled, bounds, children?}`
 ///     maps one-to-one onto the host-side raw-element wire type.
-///   - `bundleId` (optional): set when the runner had to attach
-///     to a candidate to fulfil the request, so the host can
-///     remember it for follow-up calls.
+///   - `bundleId` (optional): set when this dump bound a candidate as
+///     the tracked app, so the host can remember it for follow-up calls.
 final class DumpRawTreeCommand: CommandHandler {
     let type = "dumpRawTree"
 
     func handle(_ request: Request, bridge: XCUIBridge, state: DriverState) -> Response {
-        var attachedBundleId: String? = nil
-        let app: XCUIApplication
+        let candidates = (request.args["bundleIdCandidates"] as? [String]) ?? []
+        state.foregroundCandidates.remember(candidates)
 
-        // A backgrounded tracked app cannot be snapshotted, so only a
-        // foreground one is bound. Anything else goes through the
-        // candidate probe and the Springboard fallback.
-        let tracked = state.resolveTrackedApp(bridge: bridge, requireForeground: true)
-        if case .running(let bound) = tracked {
-            app = bound
-        } else if let candidates = request.args["bundleIdCandidates"] as? [String], !candidates.isEmpty {
-            state.foregroundCandidates.remember(candidates)
-            if let resolved = state.foregroundCandidates.firstForeground(in: candidates) {
-                // Cache for subsequent calls, so the host saves a roundtrip
-                // and we keep snapshot/touch routing consistent.
-                state.currentApp = resolved.app
-                state.currentBundleId = resolved.bundleId
-                attachedBundleId = resolved.bundleId
-                app = resolved.app
-            } else {
-                // Not cached: the home screen is not an app the host asked
-                // to drive, and binding it would hide a later launch.
-                app = DriverState.springboard()
-            }
-        } else if case .notRunning = tracked {
+        let front = state.resolveForegroundApp(probing: candidates.isEmpty ? .allRemembered : .list(candidates)) {
+            bridge.appState(app: $0) == .runningForeground
+        }
+        let app: XCUIApplication
+        if let front = front {
+            app = front.app
+        } else if state.currentApp != nil || !candidates.isEmpty {
+            // Not bound: the home screen is not an app the host asked to
+            // drive, and binding it would hide a later launch.
             app = DriverState.springboard()
         } else {
             return .error(
@@ -83,7 +67,7 @@ final class DumpRawTreeCommand: CommandHandler {
         }
 
         var data: [String: Any] = ["root": root]
-        if let bid = attachedBundleId { data["bundleId"] = bid }
+        if let bid = front?.boundBundleId { data["bundleId"] = bid }
         return .ok(id: request.id, data: data)
     }
 }

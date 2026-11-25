@@ -51,7 +51,7 @@ final class AtomyxDriverAgent: XCTestCase {
         let foregroundOrientation = ForegroundInterfaceOrientation(
             landscapeSide: orientation,
             readTrackedAppSize: {
-                state.resolveForegroundApp { $0.state == .runningForeground }?.frame.size
+                state.resolveForegroundApp(probing: .nextPass) { $0.state == .runningForeground }?.app.frame.size
             },
             readFallbackAppSize: { DriverState.springboard().frame.size }
         )

@@ -6,7 +6,7 @@ import XCTest
 ///
 ///   1. Validate the `key` argument.
 ///   2. Resolve the strategy (registered name, then fallback).
-///   3. Guard `state.currentApp` iff `strategy.requiresApp`.
+///   3. Resolve the app in front iff `strategy.requiresApp`.
 ///   4. Dispatch `strategy.execute(key:app:)` and forward the result
 ///      onto the wire.
 ///
@@ -37,9 +37,9 @@ final class PressKeyCommand: CommandHandler {
 
         let app: XCUIApplication?
         if strategy.requiresApp {
-            let resolved = requireRunningApp(request, bridge: bridge, state: state)
-            guard let tracked = resolved.app else { return resolved.failure! }
-            app = tracked
+            let resolved = requireAppInFront(request, bridge: bridge, state: state)
+            guard let front = resolved.app else { return resolved.failure! }
+            app = front
         } else {
             app = nil
         }

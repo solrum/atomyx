@@ -26,7 +26,7 @@ final class GetKeyboardCommand: CommandHandler {
     let type = "getKeyboard"
 
     func handle(_ request: Request, bridge: XCUIBridge, state: DriverState) -> Response {
-        let resolved = requireRunningApp(request, bridge: bridge, state: state)
+        let resolved = requireAppInFront(request, bridge: bridge, state: state)
         guard let app = resolved.app else { return resolved.failure! }
 
         let info = bridge.getKeyboard(app: app)

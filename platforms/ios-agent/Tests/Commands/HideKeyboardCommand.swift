@@ -24,7 +24,7 @@ final class HideKeyboardCommand: CommandHandler {
     let type = "hideKeyboard"
 
     func handle(_ request: Request, bridge: XCUIBridge, state: DriverState) -> Response {
-        let resolved = requireRunningApp(request, bridge: bridge, state: state)
+        let resolved = requireAppInFront(request, bridge: bridge, state: state)
         guard let app = resolved.app else { return resolved.failure! }
         let result = bridge.hideKeyboard(app: app)
         return .ok(id: request.id, data: [

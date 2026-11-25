@@ -27,8 +27,9 @@ final class GetScreenSizeCommand: CommandHandler {
     let type = "getScreenSize"
 
     func handle(_ request: Request, bridge: XCUIBridge, state: DriverState) -> Response {
-        let app = state.resolveForegroundApp { bridge.appState(app: $0) == .runningForeground }
-            ?? DriverState.springboard()
+        let app = state.resolveForegroundApp(probing: .nextPass) {
+            bridge.appState(app: $0) == .runningForeground
+        }?.app ?? DriverState.springboard()
         let size = bridge.getScreenSize(app: app)
         return .ok(id: request.id, data: [
             "width": Int(size.width),

@@ -84,6 +84,19 @@ final class ForegroundAppCandidates {
     /// next pass of at most `maxProbesPerPass` candidates, or nil when
     /// none of them is or a miss over the whole list is still remembered.
     func firstForeground() -> Match? {
+        pass(limit: maxProbesPerPass)
+    }
+
+    /// First remembered candidate running in the foreground, probing the
+    /// whole list, or nil when none is or a miss over the whole list is
+    /// still remembered. For commands that must not miss the app in
+    /// front, because a capped pass over a long list can take several
+    /// calls to reach it.
+    func firstForegroundOfAll() -> Match? {
+        pass(limit: nil)
+    }
+
+    private func pass(limit: Int?) -> Match? {
         guard !remembered.isEmpty, !missIsRemembered() else { return nil }
         let others = remembered.filter { $0 != mostRecent }
         let leadsWithRecent = others.count < remembered.count
@@ -91,8 +104,13 @@ final class ForegroundAppCandidates {
         if leadsWithRecent, let recent = mostRecent, let app = probe(recent) {
             return (app, recent)
         }
-        let uncovered = max(0, others.count - probedWithoutMatch)
-        let budget = min(uncovered, maxProbesPerPass - (leadsWithRecent ? 1 : 0))
+        let budget: Int
+        if let limit = limit {
+            let uncovered = max(0, others.count - probedWithoutMatch)
+            budget = min(uncovered, limit - (leadsWithRecent ? 1 : 0))
+        } else {
+            budget = others.count
+        }
         for offset in 0..<budget {
             let index = (cursor + offset) % others.count
             if let app = probe(others[index]) {

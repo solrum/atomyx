@@ -694,38 +694,31 @@ final class CommandHandlerUnitTests: XCTestCase {
         XCTAssertEqual(bridge.appStateCallCount, 0)
     }
 
-    // MARK: - Tracked app resolution
+    // MARK: - Acting app resolution
 
-    func testResolveTrackedAppClassifiesStates() {
+    func testActingGuardClassifiesTheTrackedAppStates() {
         let bridge = MockXCUIBridge()
         let state = mockState()
+        let cmd = TypeTextCommand()
+        let req = Request(id: 1, type: "typeText", args: ["text": "x"])
 
         bridge.appStateBehavior = { .runningForeground }
-        if case .running = state.resolveTrackedApp(bridge: bridge) {} else { XCTFail("foreground") }
+        XCTAssertTrue(cmd.requireAppInFront(req, bridge: bridge, state: state).app === state.currentApp)
         bridge.appStateBehavior = { .runningBackground }
-        if case .running = state.resolveTrackedApp(bridge: bridge) {} else { XCTFail("background") }
+        XCTAssertTrue(cmd.requireAppInFront(req, bridge: bridge, state: state).app === state.currentApp)
         bridge.appStateBehavior = { .notRunning }
-        if case .notRunning = state.resolveTrackedApp(bridge: bridge) {} else { XCTFail("exited") }
-        if case .none = DriverState().resolveTrackedApp(bridge: bridge) {} else { XCTFail("none") }
+        XCTAssertNil(cmd.requireAppInFront(req, bridge: bridge, state: state).app)
+        XCTAssertNil(cmd.requireAppInFront(req, bridge: bridge, state: DriverState()).app)
     }
 
-    func testResolveTrackedAppKeepsReferenceWhenAppExited() {
+    func testActingGuardQueriesStateOnceAndKeepsReferenceWhenAppExited() {
         let bridge = MockXCUIBridge()
         bridge.appStateBehavior = { .notRunning }
         let state = mockState()
-        _ = state.resolveTrackedApp(bridge: bridge)
+        _ = TypeTextCommand().requireAppInFront(
+            Request(id: 1, type: "typeText", args: ["text": "x"]), bridge: bridge, state: state)
         XCTAssertNotNil(state.currentApp)
-    }
-
-    func testResolveTrackedAppRequireForegroundTreatsBackgroundAsNotRunning() {
-        let bridge = MockXCUIBridge()
-        let state = mockState()
-
-        bridge.appStateBehavior = { .runningForeground }
-        if case .running = state.resolveTrackedApp(bridge: bridge, requireForeground: true) {} else { XCTFail("foreground") }
-        bridge.appStateBehavior = { .runningBackground }
-        if case .notRunning = state.resolveTrackedApp(bridge: bridge, requireForeground: true) {} else { XCTFail("background") }
-        XCTAssertNotNil(state.currentApp)
+        XCTAssertEqual(bridge.appStateCallCount, 1)
     }
 
     func testActingCommandsReportExitedApp() {
@@ -1632,8 +1625,11 @@ final class MockXCUIBridge: XCUIBridge {
 
     var typeTextResult = true
 
-    func typeText(app _: XCUIApplication, text: String) -> Bool {
+    var typeTextApps: [XCUIApplication] = []
+
+    func typeText(app: XCUIApplication, text: String) -> Bool {
         typeTextCalls.append(text)
+        typeTextApps.append(app)
         return typeTextResult
     }
 
@@ -1655,7 +1651,10 @@ final class MockXCUIBridge: XCUIBridge {
         return hideKeyboardBehavior()
     }
 
-    func dumpRawTree(app _: XCUIApplication) throws -> [String: Any] {
+    var rawTreeApps: [XCUIApplication] = []
+
+    func dumpRawTree(app: XCUIApplication) throws -> [String: Any] {
+        rawTreeApps.append(app)
         guard let tree = rawTreeBehavior() else {
             throw NSError(
                 domain: "MockSnapshot",
@@ -1703,6 +1702,7 @@ final class FakePressKeyStrategy: PressKeyStrategy {
     private(set) var callCount = 0
     private(set) var lastKey: String?
     private(set) var lastAppWasNonNil: Bool = false
+    private(set) var lastApp: XCUIApplication?
 
     init(key: String, requiresApp: Bool, result: PressKeyResult) {
         self.key = key
@@ -1714,6 +1714,7 @@ final class FakePressKeyStrategy: PressKeyStrategy {
         callCount += 1
         lastKey = key
         lastAppWasNonNil = app != nil
+        lastApp = app
         return result
     }
 }
