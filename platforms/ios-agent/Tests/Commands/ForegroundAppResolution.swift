@@ -6,9 +6,10 @@ extension DriverState {
     /// when only the home screen can.
     ///
     /// The tracked app wins while it is in the foreground. Otherwise the
-    /// first remembered candidate in the foreground is bound as the
-    /// tracked app and returned, so later reads skip the probe. With no
-    /// match the tracked app is left unchanged.
+    /// first remembered candidate in the foreground is returned. It is
+    /// bound as the tracked app only when no app is tracked, so later
+    /// reads skip the probe. A tracked app in the background stays
+    /// tracked, and text and keys keep going to it.
     ///
     /// - Parameter isForeground: whether the tracked app is running in the
     ///   foreground.
@@ -17,8 +18,10 @@ extension DriverState {
             return app
         }
         guard let match = foregroundCandidates.firstForeground() else { return nil }
-        currentApp = match.app
-        currentBundleId = match.bundleId
+        if currentApp == nil {
+            currentApp = match.app
+            currentBundleId = match.bundleId
+        }
         return match.app
     }
 }

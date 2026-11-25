@@ -11,17 +11,50 @@ import XCTest
 /// candidate list with some commands, and the latest list replaces the
 /// earlier one.
 ///
+/// On a physical device the list holds every installed app, so a pass
+/// over all of it on the home screen costs one state query per app. The
+/// remembered list is therefore probed in passes of at most
+/// `maxProbesPerPass` candidates that walk the list in turn, and once
+/// consecutive passes have covered the whole list without a match, the
+/// miss is remembered until `forgetMiss()` or for `missTimeToLive`
+/// seconds, whichever comes first.
+///
 /// Not synchronized: every caller runs on the main thread, the same
 /// constraint `DriverState` relies on.
 final class ForegroundAppCandidates {
+    typealias Match = (app: XCUIApplication, bundleId: String)
+
+    /// Sixteen state queries take about 20 ms cold on a simulator, and passes still cover a few hundred apps within a few dozen reads.
+    static let maxProbesPerPass = 16
+
     private let probe: (String) -> XCUIApplication?
+    private let maxProbesPerPass: Int
+    private let missTimeToLive: TimeInterval
+    private let now: () -> TimeInterval
+
     private var remembered: [String] = []
     private var mostRecent: String?
+    private var cursor = 0
+    private var probedWithoutMatch = 0
+    private var missKnownAt: TimeInterval?
 
-    /// - Parameter probe: returns the application for a bundle id when it
-    ///   is running in the foreground, else nil.
-    init(probe: @escaping (String) -> XCUIApplication? = ForegroundAppCandidates.foregroundApplication) {
+    /// - Parameters:
+    ///   - probe: returns the application for a bundle id when it is
+    ///     running in the foreground, else nil.
+    ///   - maxProbesPerPass: most candidates one pass over the remembered
+    ///     list probes.
+    ///   - missTimeToLive: seconds a miss over the whole list is kept.
+    ///   - now: monotonic clock in seconds.
+    init(
+        probe: @escaping (String) -> XCUIApplication? = ForegroundAppCandidates.foregroundApplication,
+        maxProbesPerPass: Int = ForegroundAppCandidates.maxProbesPerPass,
+        missTimeToLive: TimeInterval = CachedInterfaceOrientation.defaultTimeToLive,
+        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
         self.probe = probe
+        self.maxProbesPerPass = max(1, maxProbesPerPass)
+        self.missTimeToLive = missTimeToLive
+        self.now = now
     }
 
     /// Replaces the remembered list. An empty list keeps the earlier one,
@@ -29,6 +62,8 @@ final class ForegroundAppCandidates {
     func remember(_ bundleIds: [String]) {
         guard !bundleIds.isEmpty else { return }
         remembered = bundleIds
+        cursor = 0
+        forgetMiss()
     }
 
     /// Records the app most recently launched, opened, or bound, which is
@@ -37,22 +72,68 @@ final class ForegroundAppCandidates {
         mostRecent = bundleId.isEmpty ? nil : bundleId
     }
 
-    /// First remembered candidate running in the foreground, or nil when
-    /// none is. Each probe is one state query, so the order matters on the
-    /// home screen, where every candidate is probed.
-    func firstForeground() -> (app: XCUIApplication, bundleId: String)? {
-        return firstForeground(in: remembered)
+    /// Drops a remembered miss, so the next pass probes again. Called on
+    /// every change the runner makes that can bring another app to the
+    /// front.
+    func forgetMiss() {
+        missKnownAt = nil
+        probedWithoutMatch = 0
+    }
+
+    /// First remembered candidate running in the foreground among the
+    /// next pass of at most `maxProbesPerPass` candidates, or nil when
+    /// none of them is or a miss over the whole list is still remembered.
+    func firstForeground() -> Match? {
+        guard !remembered.isEmpty, !missIsRemembered() else { return nil }
+        let others = remembered.filter { $0 != mostRecent }
+        let leadsWithRecent = others.count < remembered.count
+
+        if leadsWithRecent, let recent = mostRecent, let app = probe(recent) {
+            return (app, recent)
+        }
+        let uncovered = max(0, others.count - probedWithoutMatch)
+        let budget = min(uncovered, maxProbesPerPass - (leadsWithRecent ? 1 : 0))
+        for offset in 0..<budget {
+            let index = (cursor + offset) % others.count
+            if let app = probe(others[index]) {
+                // The next pass starts at the match, because an app found
+                // in front while the tracked app is in the background is
+                // not bound and would otherwise be probed last.
+                cursor = index
+                probedWithoutMatch = 0
+                return (app, others[index])
+            }
+        }
+        if !others.isEmpty {
+            cursor = (cursor + budget) % others.count
+        }
+        probedWithoutMatch += budget
+        if probedWithoutMatch >= others.count {
+            missKnownAt = now()
+        }
+        return nil
     }
 
     /// First of `bundleIds` running in the foreground, probing the most
-    /// recent app first when it is among them.
-    func firstForeground(in bundleIds: [String]) -> (app: XCUIApplication, bundleId: String)? {
+    /// recent app first when it is among them. Probes the whole list, so
+    /// a miss on the remembered list is remembered.
+    func firstForeground(in bundleIds: [String]) -> Match? {
         for bundleId in probeOrder(bundleIds) {
             if let app = probe(bundleId) {
                 return (app, bundleId)
             }
         }
+        if bundleIds == remembered {
+            missKnownAt = now()
+        }
         return nil
+    }
+
+    private func missIsRemembered() -> Bool {
+        guard let at = missKnownAt else { return false }
+        if now() - at < missTimeToLive { return true }
+        forgetMiss()
+        return false
     }
 
     private func probeOrder(_ bundleIds: [String]) -> [String] {

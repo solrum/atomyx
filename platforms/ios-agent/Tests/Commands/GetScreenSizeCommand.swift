@@ -4,7 +4,7 @@ import XCTest
 /// Return the device's screen frame in points. Resolves against
 /// the tracked app while it is in the foreground, then against the
 /// first remembered candidate in the foreground, which becomes the
-/// tracked app. Otherwise falls back to the Springboard proxy, whose
+/// tracked app only when no app is tracked. Otherwise falls back to the Springboard proxy, whose
 /// `frame` matches the full screen rect without requiring an app
 /// launch. The frame follows the foreground app's interface
 /// orientation, which Springboard's frame does not when another app

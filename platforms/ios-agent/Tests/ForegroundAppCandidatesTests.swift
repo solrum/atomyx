@@ -134,7 +134,8 @@ final class ForegroundAppCandidatesTests: XCTestCase {
 
     func testDumpRawTreeCandidatesAreRemembered() {
         let probe = ScriptedProbe()
-        let state = makeState(probe)
+        let clock = Clock()
+        let state = makeState(probe, clock: clock)
         let bridge = MockXCUIBridge()
         bridge.rawTreeBehavior = { ["elementType": "other"] }
         _ = DumpRawTreeCommand().handle(
@@ -143,6 +144,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
             state: state
         )
         probe.foreground = ["com.example.browser"]
+        clock.now += 2
 
         XCTAssertNotNil(state.resolveForegroundApp { _ in false })
         XCTAssertEqual(state.currentBundleId, "com.example.browser")
@@ -197,5 +199,209 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         XCTAssertEqual(sizedApps.count, 1)
         XCTAssertFalse(sizedApps.first === tracked)
         XCTAssertTrue(state.currentApp === tracked)
+    }
+
+    // MARK: - A tracked app in the background
+
+    func testBackgroundedTrackedAppMapsByTheForegroundCandidateAndStaysTracked() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let state = makeState(probe)
+        let tracked = XCUIApplication(bundleIdentifier: "com.example.app")
+        state.currentApp = tracked
+        state.currentBundleId = "com.example.app"
+        openLink(state, candidates: ["com.example.app", "com.example.browser"])
+        let tracker = DeviceOrientationTracker()
+        tracker.record(.landscapeLeft)
+        let orientation = ForegroundInterfaceOrientation(
+            landscapeSide: tracker,
+            readTrackedAppSize: { [landscapeFrame, portraitFrame] in
+                state.resolveForegroundApp { _ in false }.map { app in
+                    app === probe.apps["com.example.browser"] ? landscapeFrame : portraitFrame
+                }
+            },
+            readFallbackAppSize: { [portraitFrame] in portraitFrame }
+        )
+
+        XCTAssertEqual(orientation.interfaceOrientationCode, tracker.interfaceOrientationCode)
+        XCTAssertNotEqual(tracker.interfaceOrientationCode, InterfaceOrientationCode.portrait)
+        XCTAssertTrue(state.currentApp === tracked)
+        XCTAssertEqual(state.currentBundleId, "com.example.app")
+    }
+
+    func testGetScreenSizeWithABackgroundedTrackedAppReadsTheForegroundCandidateWithoutRebinding() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.browser"]
+        let state = makeState(probe)
+        let tracked = XCUIApplication(bundleIdentifier: "com.example.app")
+        state.currentApp = tracked
+        state.currentBundleId = "com.example.app"
+        openLink(state, candidates: ["com.example.browser"])
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+        var sizedApps: [XCUIApplication] = []
+        bridge.screenSizeForApp = { app in
+            sizedApps.append(app)
+            return CGSize(width: 926, height: 428)
+        }
+
+        let resp = GetScreenSizeCommand().handle(
+            Request(id: 1, type: "getScreenSize", args: [:]),
+            bridge: bridge,
+            state: state
+        )
+
+        XCTAssertEqual(resp.data["width"] as? Int, 926)
+        XCTAssertTrue(sizedApps.first === probe.apps["com.example.browser"])
+        XCTAssertTrue(state.currentApp === tracked)
+        XCTAssertEqual(state.currentBundleId, "com.example.app")
+    }
+
+    func testAnUnboundMatchIsProbedFirstOnTheNextPass() {
+        let probe = ScriptedProbe()
+        probe.foreground = ["com.example.c"]
+        let state = makeState(probe)
+        state.currentApp = XCUIApplication(bundleIdentifier: "com.example.app")
+        openLink(state, candidates: ["com.example.a", "com.example.b", "com.example.c", "com.example.d"])
+
+        _ = state.resolveForegroundApp { _ in false }
+        _ = state.resolveForegroundApp { _ in false }
+
+        XCTAssertEqual(probe.probed, ["com.example.a", "com.example.b", "com.example.c", "com.example.c"])
+    }
+
+    // MARK: - Remembered misses
+
+    private final class Clock {
+        var now: TimeInterval = 100
+    }
+
+    private func makeState(_ probe: ScriptedProbe, clock: Clock, maxProbesPerPass: Int = 16) -> DriverState {
+        return DriverState(foregroundCandidates: ForegroundAppCandidates(
+            probe: probe.probe,
+            maxProbesPerPass: maxProbesPerPass,
+            missTimeToLive: 1.0,
+            now: { clock.now }
+        ))
+    }
+
+    func testAFullMissIsRememberedUntilAForegroundChange() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        openLink(state, candidates: ["com.example.a", "com.example.b"])
+
+        XCTAssertNil(state.resolveForegroundApp { _ in false })
+        XCTAssertNil(state.resolveForegroundApp { _ in false })
+        XCTAssertEqual(probe.probed.count, 2)
+
+        state.noteForegroundChange()
+        probe.foreground = ["com.example.b"]
+
+        XCTAssertNotNil(state.resolveForegroundApp { _ in false })
+        XCTAssertEqual(probe.probed.count, 4)
+    }
+
+    func testAFullMissIsForgottenWhenTheTrackedAppChanges() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        openLink(state, candidates: ["com.example.a"])
+        _ = state.resolveForegroundApp { _ in false }
+
+        state.currentApp = XCUIApplication(bundleIdentifier: "com.example.app")
+        _ = state.resolveForegroundApp { _ in false }
+
+        XCTAssertEqual(probe.probed, ["com.example.a", "com.example.a"])
+    }
+
+    func testAFullMissIsForgottenAfterSetOrientation() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        openLink(state, candidates: ["com.example.a"])
+        _ = state.resolveForegroundApp { _ in false }
+
+        _ = SetOrientationCommand(
+            tracker: DeviceOrientationTracker(),
+            interfaceOrientationCache: CachedInterfaceOrientation(source: DeviceOrientationTracker())
+        ).handle(
+            Request(id: 2, type: "setOrientation", args: ["orientation": "landscapeLeft"]),
+            bridge: MockXCUIBridge(),
+            state: state
+        )
+        _ = state.resolveForegroundApp { _ in false }
+
+        XCTAssertEqual(probe.probed, ["com.example.a", "com.example.a"])
+    }
+
+    func testAFullMissIsProbedAgainAfterItsTimeToLive() {
+        let probe = ScriptedProbe()
+        let clock = Clock()
+        let state = makeState(probe, clock: clock)
+        openLink(state, candidates: ["com.example.a"])
+        _ = state.resolveForegroundApp { _ in false }
+
+        clock.now += 0.9
+        _ = state.resolveForegroundApp { _ in false }
+        XCTAssertEqual(probe.probed.count, 1)
+
+        clock.now += 0.2
+        _ = state.resolveForegroundApp { _ in false }
+        XCTAssertEqual(probe.probed.count, 2)
+    }
+
+    func testAFullMissOfTheDumpIsRemembered() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        let bridge = MockXCUIBridge()
+        bridge.rawTreeBehavior = { ["elementType": "other"] }
+        _ = DumpRawTreeCommand().handle(
+            Request(id: 1, type: "dumpRawTree", args: ["bundleIdCandidates": ["com.example.a", "com.example.b"]]),
+            bridge: bridge,
+            state: state
+        )
+
+        XCTAssertNil(state.resolveForegroundApp { _ in false })
+        XCTAssertEqual(probe.probed, ["com.example.a", "com.example.b"])
+    }
+
+    // MARK: - Probe cap
+
+    func testOnePassProbesAtMostTheCapAndThePassesWalkTheWholeList() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock(), maxProbesPerPass: 4)
+        let candidates = (0..<10).map { "com.example.app\($0)" }
+        openLink(state, candidates: candidates)
+
+        _ = state.resolveForegroundApp { _ in false }
+        XCTAssertEqual(probe.probed, Array(candidates[0..<4]))
+        _ = state.resolveForegroundApp { _ in false }
+        XCTAssertEqual(probe.probed, Array(candidates[0..<8]))
+        _ = state.resolveForegroundApp { _ in false }
+        XCTAssertEqual(probe.probed, candidates)
+
+        _ = state.resolveForegroundApp { _ in false }
+        XCTAssertEqual(probe.probed.count, 10, "the whole list was covered, so the miss is remembered")
+    }
+
+    func testTheMostRecentAppCountsTowardTheCap() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock(), maxProbesPerPass: 3)
+        state.currentApp = XCUIApplication(bundleIdentifier: "com.example.app5")
+        state.currentBundleId = "com.example.app5"
+        let candidates = (0..<10).map { "com.example.app\($0)" }
+        openLink(state, candidates: candidates)
+
+        _ = state.resolveForegroundApp { _ in false }
+
+        XCTAssertEqual(probe.probed, ["com.example.app5", "com.example.app0", "com.example.app1"])
+    }
+
+    func testTheDefaultCapIsHonored() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe)
+        openLink(state, candidates: (0..<300).map { "com.example.app\($0)" })
+
+        _ = state.resolveForegroundApp { _ in false }
+
+        XCTAssertEqual(probe.probed.count, ForegroundAppCandidates.maxProbesPerPass)
     }
 }

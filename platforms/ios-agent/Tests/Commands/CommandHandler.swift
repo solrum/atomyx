@@ -16,7 +16,7 @@ import XCTest
 /// this class must gain a lock or be refactored into an actor.
 final class DriverState {
     var currentApp: XCUIApplication? {
-        didSet { onForegroundChange() }
+        didSet { foregroundChanged() }
     }
     var currentBundleId: String = "" {
         didSet { foregroundCandidates.noteMostRecent(currentBundleId) }
@@ -38,6 +38,11 @@ final class DriverState {
     /// changing the tracked app, such as terminating an app or pressing
     /// home.
     func noteForegroundChange() {
+        foregroundChanged()
+    }
+
+    private func foregroundChanged() {
+        foregroundCandidates.forgetMiss()
         onForegroundChange()
     }
 }
