@@ -17,10 +17,11 @@ const iproxyNotInstalledRemedy = "Install libimobiledevice, which provides iprox
 // runner on this host, which is a missing Xcode, project, or iproxy, a
 // failed build, or a code signing problem, carries
 // diag.CodeAgentSetupFailed, because retrying cannot clear it until the
-// setup is fixed. Every other failure, such as a runner that was
-// launched and never answered or a device that was not available for
-// the build, carries diag.CodeAgentUnreachable. Both
-// keep the launcher's own message, so a signing or build problem names
+// setup is fixed. A build that outlasted the launcher's build timeout
+// carries diag.CodeRunnerBuildTimeout. Every other failure, such as a
+// runner that was launched and never answered or a device that was not
+// available for the build, carries diag.CodeAgentUnreachable. Each
+// keeps the launcher's own message, so a signing or build problem names
 // its xcodebuild line and its remedy. Cancellation and deadline errors,
 // and an error that already carries a code, pass through unchanged. The
 // original error stays reachable through errors.As.
@@ -65,12 +66,15 @@ func tunnelSetupFailure(err error) error {
 
 // launchCode names the diag code of a launcher failure. The runner is
 // prepared on this host before it is started, so a failure in that
-// preparation is a setup failure, and only a failure after the start is
-// an unreachable agent.
+// preparation is a setup failure, except a build that ran out of time,
+// which keeps its own code. A failure after the start, or a device the
+// build could not use, is an unreachable agent.
 func launchCode(err *XctestLauncherError) string {
 	switch err.Code {
 	case XctestErrNoXcode, XctestErrNoProject, XctestErrBuildFailed, XctestErrSigning:
 		return diag.CodeAgentSetupFailed
+	case XctestErrBuildTimeout:
+		return diag.CodeRunnerBuildTimeout
 	default:
 		return diag.CodeAgentUnreachable
 	}
@@ -84,6 +88,8 @@ func launchRemedy(err *XctestLauncherError) string {
 		return "Boot the simulator, then try again."
 	case XctestErrRunnerMismatch:
 		return "Stop the other runner or release the port it uses, then try again."
+	case XctestErrBuildTimeout:
+		return "Check that Xcode is installed and responsive, then try again."
 	case XctestErrDeviceUnavailable:
 		return "Connect and unlock the device, wait until it finishes preparing, then try again."
 	case XctestErrLaunchTimeout, XctestErrSpawnExit:

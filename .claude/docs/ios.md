@@ -285,7 +285,10 @@ Xcode, project, or `iproxy`, a failed build, and a signing problem are
 `AGENT_SETUP_FAILED`. A build that could not use its destination,
 because the device is not connected, not paired, locked, or still
 preparing for development, and a runner that launched but never
-answered are `AGENT_UNREACHABLE`.
+answered are `AGENT_UNREACHABLE`. A build that outlasted the launcher's
+build timeout is `RUNNER_BUILD_TIMEOUT`, and a build stopped because
+the caller canceled or ran out of time returns the caller's own context
+error.
 
 Each launch does the following:
 

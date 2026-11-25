@@ -118,6 +118,9 @@ const (
 	// paired, locked, or still preparing for development, so nothing
 	// was compiled.
 	XctestErrDeviceUnavailable XctestLauncherErrorCode = "device-unavailable"
+	// XctestErrBuildTimeout means the runner build did not finish
+	// within LaunchConfig.BuildTimeoutMs and was stopped.
+	XctestErrBuildTimeout XctestLauncherErrorCode = "build-timeout"
 	// XctestErrRunnerMismatch means a runner answered on the port but
 	// is not the one this launch expects.
 	XctestErrRunnerMismatch XctestLauncherErrorCode = "runner-mismatch"
@@ -871,8 +874,11 @@ func (l *XctestLauncher) spawnArgs(xctestrun, runDerived string) []string {
 
 // build runs "xcodebuild build-for-testing" through the injected
 // Runner and classifies a failure into a named XctestLauncherError: a
-// missing xcodebuild binary, a signing problem, or a generic build
-// failure carrying the xcodebuild error lines.
+// missing xcodebuild binary, a build that outlasted BuildTimeoutMs, an
+// unavailable device, a signing problem, or a generic build failure
+// carrying the xcodebuild error lines. A build stopped because ctx
+// ended returns an error wrapping ctx.Err(), so the caller sees its own
+// cancellation or deadline rather than a build failure.
 func (l *XctestLauncher) build(ctx context.Context, xcodeprojPath, derivedDataPath string) error {
 	args, err := l.buildArgs(xcodeprojPath, derivedDataPath)
 	if err != nil {
@@ -885,6 +891,18 @@ func (l *XctestLauncher) build(ctx context.Context, xcodeprojPath, derivedDataPa
 	result, runErr := l.proc.Run(buildCtx, "xcodebuild", args...)
 	if runErr == nil {
 		return nil
+	}
+	// A killed xcodebuild prints partial output, so the context decides
+	// before the output is classified.
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("xcodebuild build-for-testing stopped: %w", ctxErr)
+	}
+	if buildCtx.Err() != nil {
+		return &XctestLauncherError{
+			Code: XctestErrBuildTimeout,
+			Message: fmt.Sprintf("xcodebuild build-for-testing did not finish within %s and was stopped.",
+				time.Duration(l.cfg.BuildTimeoutMs)*time.Millisecond),
+		}
 	}
 	if errors.Is(runErr, exec.ErrNotFound) {
 		return &XctestLauncherError{Code: XctestErrNoXcode, Message: "xcodebuild not found. Install Xcode from the App Store."}
