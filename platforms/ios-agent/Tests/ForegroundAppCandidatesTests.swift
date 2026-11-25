@@ -613,7 +613,7 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         XCTAssertTrue(state.currentApp === tracked)
     }
 
-    func testTypeTextTypesIntoTheBackgroundedTrackedAppWhenNoCandidateIsInFront() {
+    func testTypeTextRefusesTheBackgroundedTrackedAppWhenNoCandidateIsInFront() {
         let probe = ScriptedProbe()
         let (state, tracked) = handedOff(probe)
         let bridge = MockXCUIBridge()
@@ -622,8 +622,10 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         let resp = TypeTextCommand().handle(
             Request(id: 1, type: "typeText", args: ["text": "hello"]), bridge: bridge, state: state)
 
-        XCTAssertTrue(resp.ok)
-        XCTAssertTrue(bridge.typeTextApps.first === tracked)
+        XCTAssertFalse(resp.ok)
+        XCTAssertEqual(resp.error, "the app in front is not known to the driver, launch it with launchApp first")
+        XCTAssertTrue(bridge.typeTextApps.isEmpty)
+        XCTAssertTrue(state.currentApp === tracked)
     }
 
     func testPressKeyActsOnTheForegroundCandidateAfterAHandoff() {

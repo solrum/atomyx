@@ -705,7 +705,9 @@ final class CommandHandlerUnitTests: XCTestCase {
         bridge.appStateBehavior = { .runningForeground }
         XCTAssertTrue(cmd.requireAppInFront(req, bridge: bridge, state: state).app === state.currentApp)
         bridge.appStateBehavior = { .runningBackground }
-        XCTAssertTrue(cmd.requireAppInFront(req, bridge: bridge, state: state).app === state.currentApp)
+        XCTAssertNil(cmd.requireAppInFront(req, bridge: bridge, state: state).app)
+        bridge.appStateBehavior = { .runningBackgroundSuspended }
+        XCTAssertNil(cmd.requireAppInFront(req, bridge: bridge, state: state).app)
         bridge.appStateBehavior = { .notRunning }
         XCTAssertNil(cmd.requireAppInFront(req, bridge: bridge, state: state).app)
         XCTAssertNil(cmd.requireAppInFront(req, bridge: bridge, state: DriverState()).app)
@@ -736,6 +738,37 @@ final class CommandHandlerUnitTests: XCTestCase {
             XCTAssertFalse(resp.ok, handler.type)
             XCTAssertEqual(resp.error, "the app is not running, launch it first", handler.type)
         }
+    }
+
+    func testActingCommandsRefuseABackgroundedTrackedAppWhenTheAppInFrontIsUnknown() {
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+        let state = mockState()
+        let enter = FakePressKeyStrategy(
+            key: "enter",
+            requiresApp: true,
+            result: PressKeyResult(affordanceFound: true, strategy: "enter")
+        )
+        let registry = PressKeyRegistry(fallback: FallbackTypeStrategy())
+        registry.register(enter)
+        let handlers: [(CommandHandler, [String: Any])] = [
+            (TypeTextCommand(), ["text": "x"]),
+            (PressKeyCommand(registry: registry), ["key": "enter"]),
+            (HideKeyboardCommand(), [:]),
+            (GetKeyboardCommand(), [:]),
+            (ClearFocusedInputCommand(), [:]),
+        ]
+        for (handler, args) in handlers {
+            let resp = handler.handle(Request(id: 1, type: handler.type, args: args), bridge: bridge, state: state)
+            XCTAssertFalse(resp.ok, handler.type)
+            XCTAssertEqual(
+                resp.error,
+                "the app in front is not known to the driver, launch it with launchApp first",
+                handler.type
+            )
+        }
+        XCTAssertNil(enter.lastApp)
+        XCTAssertTrue(bridge.typeTextApps.isEmpty)
     }
 
     func testLaunchWithNoResetRelaunchesWhenTrackedAppExited() {

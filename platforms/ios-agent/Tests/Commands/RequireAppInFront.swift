@@ -8,15 +8,16 @@ extension CommandHandler {
     ///
     /// The whole remembered candidate list is probed, because a capped
     /// pass could send the text to the backgrounded tracked app while the
-    /// app in front waits for it. With no known app in front, a tracked
-    /// app in the background still takes the command.
+    /// app in front waits for it. A tracked app in the background never
+    /// takes the command: with no known app in front, the command fails
+    /// instead of acting on an app the user cannot see.
     func requireAppInFront(
         _ request: Request,
         bridge: XCUIBridge,
         state: DriverState
     ) -> (app: XCUIApplication?, failure: Response?) {
         // One state query serves both the foreground check and the
-        // fallback below.
+        // failure classification below.
         let trackedState = state.currentApp.map { bridge.appState(app: $0) }
         let front = state.resolveForegroundApp(probing: .allRemembered) { _ in
             trackedState == .runningForeground
@@ -25,8 +26,11 @@ extension CommandHandler {
             return (front.app, nil)
         }
         switch (state.currentApp, trackedState) {
-        case (let app?, .runningBackground?):
-            return (app, nil)
+        case (.some, .runningBackground?), (.some, .runningBackgroundSuspended?):
+            return (nil, .error(
+                id: request.id,
+                message: "the app in front is not known to the driver, launch it with launchApp first"
+            ))
         case (.some, _):
             return (nil, .error(id: request.id, message: "the app is not running, launch it first"))
         case (.none, _):
