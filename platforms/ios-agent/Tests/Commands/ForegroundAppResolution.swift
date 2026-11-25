@@ -6,7 +6,8 @@ import XCTest
 enum ForegroundProbe {
     /// The next capped pass over the remembered list. For reads that run
     /// on every gesture, where a few calls to reach the app are cheaper
-    /// than probing a long list each time.
+    /// than probing a long list each time. Probes nothing while a miss
+    /// over the whole list is remembered.
     case nextPass
     /// The whole remembered list, for commands that must find the app in
     /// front on the first call.

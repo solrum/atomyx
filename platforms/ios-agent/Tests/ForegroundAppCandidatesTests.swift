@@ -363,6 +363,76 @@ final class ForegroundAppCandidatesTests: XCTestCase {
         XCTAssertEqual(probe.probed, ["com.example.a", "com.example.b"])
     }
 
+    func testARememberedMissDoesNotBlockAProbeOfAllRemembered() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        openLink(state, candidates: ["com.example.a", "com.example.b"])
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
+
+        probe.foreground = ["com.example.b"]
+        let front = state.resolveForegroundApp(probing: .allRemembered) { _ in false }
+
+        XCTAssertTrue(front?.app === probe.apps["com.example.b"])
+        XCTAssertEqual(probe.probed.count, 4)
+    }
+
+    func testARememberedMissDoesNotBlockAListProbe() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        openLink(state, candidates: ["com.example.a", "com.example.b"])
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
+
+        probe.foreground = ["com.example.b"]
+        let front = state.resolveForegroundApp(probing: .list(["com.example.a", "com.example.b"])) { _ in false }
+
+        XCTAssertTrue(front?.app === probe.apps["com.example.b"])
+    }
+
+    func testTheCappedPassHonorsAMissFoundByAFullProbe() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        openLink(state, candidates: ["com.example.a", "com.example.b"])
+        XCTAssertNil(state.resolveForegroundApp(probing: .allRemembered) { _ in false })
+
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
+        XCTAssertEqual(probe.probed.count, 2)
+    }
+
+    func testAMatchOnAFullProbeLetsTheCappedPassProbeAgain() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        openLink(state, candidates: ["com.example.a", "com.example.b"])
+        XCTAssertNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
+        probe.foreground = ["com.example.b"]
+        XCTAssertNotNil(state.resolveForegroundApp(probing: .allRemembered) { _ in false })
+
+        XCTAssertNotNil(state.resolveForegroundApp(probing: .nextPass) { _ in false })
+    }
+
+    func testTypeTextAfterADumpMissTypesIntoTheAppNowInFront() {
+        let probe = ScriptedProbe()
+        let state = makeState(probe, clock: Clock())
+        let tracked = XCUIApplication(bundleIdentifier: "com.example.app")
+        state.currentApp = tracked
+        state.currentBundleId = "com.example.app"
+        let bridge = MockXCUIBridge()
+        bridge.appStateBehavior = { .runningBackground }
+        bridge.rawTreeBehavior = { ["elementType": "application"] }
+        _ = DumpRawTreeCommand().handle(
+            Request(id: 1, type: "dumpRawTree", args: ["bundleIdCandidates": ["com.example.app", "com.example.browser"]]),
+            bridge: bridge,
+            state: state
+        )
+
+        probe.foreground = ["com.example.browser"]
+        let resp = TypeTextCommand().handle(
+            Request(id: 2, type: "typeText", args: ["text": "hello"]), bridge: bridge, state: state)
+
+        XCTAssertTrue(resp.ok)
+        XCTAssertTrue(bridge.typeTextApps.first === probe.apps["com.example.browser"])
+        XCTAssertTrue(state.currentApp === tracked)
+    }
+
     // MARK: - Probe cap
 
     func testOnePassProbesAtMostTheCapAndThePassesWalkTheWholeList() {

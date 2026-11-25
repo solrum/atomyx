@@ -15,9 +15,14 @@ import XCTest
 /// over all of it on the home screen costs one state query per app. The
 /// remembered list is therefore probed in passes of at most
 /// `maxProbesPerPass` candidates that walk the list in turn, and once
-/// consecutive passes have covered the whole list without a match, the
-/// miss is remembered until `forgetMiss()` or for `missTimeToLive`
-/// seconds, whichever comes first.
+/// probes have covered the whole list without a match, the miss is
+/// remembered until `forgetMiss()` or for `missTimeToLive` seconds,
+/// whichever comes first.
+///
+/// Only the capped pass reads the remembered miss. A probe of the whole
+/// list always queries afresh, because a gesture can bring another app
+/// to the front without the runner noticing, and a stale miss there
+/// would send input to a backgrounded app.
 ///
 /// Not synchronized: every caller runs on the main thread, the same
 /// constraint `DriverState` relies on.
@@ -84,24 +89,29 @@ final class ForegroundAppCandidates {
     /// next pass of at most `maxProbesPerPass` candidates, or nil when
     /// none of them is or a miss over the whole list is still remembered.
     func firstForeground() -> Match? {
-        pass(limit: maxProbesPerPass)
+        guard !missIsRemembered() else { return nil }
+        return pass(limit: maxProbesPerPass)
     }
 
     /// First remembered candidate running in the foreground, probing the
-    /// whole list, or nil when none is or a miss over the whole list is
-    /// still remembered. For commands that must not miss the app in
-    /// front, because a capped pass over a long list can take several
-    /// calls to reach it.
+    /// whole list, or nil when none is. Never reads a remembered miss.
+    /// For commands that must not miss the app in front, because a capped
+    /// pass over a long list can take several calls to reach it.
+    ///
+    /// A miss found here is remembered for the capped pass: the whole
+    /// list was just probed, so the capped reads would only repeat the
+    /// same queries within the miss lifetime.
     func firstForegroundOfAll() -> Match? {
         pass(limit: nil)
     }
 
     private func pass(limit: Int?) -> Match? {
-        guard !remembered.isEmpty, !missIsRemembered() else { return nil }
+        guard !remembered.isEmpty else { return nil }
         let others = remembered.filter { $0 != mostRecent }
         let leadsWithRecent = others.count < remembered.count
 
         if leadsWithRecent, let recent = mostRecent, let app = probe(recent) {
+            forgetMiss()
             return (app, recent)
         }
         let budget: Int
@@ -118,7 +128,7 @@ final class ForegroundAppCandidates {
                 // in front while the tracked app is in the background is
                 // not bound and would otherwise be probed last.
                 cursor = index
-                probedWithoutMatch = 0
+                forgetMiss()
                 return (app, others[index])
             }
         }
@@ -133,11 +143,13 @@ final class ForegroundAppCandidates {
     }
 
     /// First of `bundleIds` running in the foreground, probing the most
-    /// recent app first when it is among them. Probes the whole list, so
-    /// a miss on the remembered list is remembered.
+    /// recent app first when it is among them. Never reads a remembered
+    /// miss. Probes the whole list, so a miss on the remembered list is
+    /// remembered for the capped pass.
     func firstForeground(in bundleIds: [String]) -> Match? {
         for bundleId in probeOrder(bundleIds) {
             if let app = probe(bundleId) {
+                forgetMiss()
                 return (app, bundleId)
             }
         }
