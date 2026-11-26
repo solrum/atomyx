@@ -184,17 +184,19 @@ Enumerate devices reachable from the host across every supported platform.
 
 **Behavior**
 - Scans the host fresh on every call. It does not read from or write to the session, so it never changes which device, if any, is currently selected.
-- A platform whose toolchain is not installed on the host is skipped silently rather than reported as an error, so an empty or partial list can mean "not installed" as well as "nothing connected."
+- A platform whose toolchain is not installed on the host is skipped rather than reported as an error, so an empty or partial list can mean "not installed" as well as "nothing connected." When the scan can tell why a platform's tooling did not run, such as adb missing from PATH, the result carries a warning for it, and the devices of the other platforms are still listed.
 - Devices are returned in the order the underlying scan produces them, with no guaranteed sort order.
 
 **Returns**
 - count: integer, the number of devices in the list.
 - devices: array of objects, each with platform, id, name, state, and kind. State is one of "online", "offline", "unauthorized", or "unavailable". Kind is one of "simulator", "emulator", or "device".
 - hint: string, present only when count is 0, suggesting that the host toolchain or a running device or simulator should be checked.
+- warnings: array of strings, present only when the scan tool of a platform within the platform filter could not run, and omitted otherwise. Each entry names the problem followed by its fix, for example `adb was not found on PATH. Install Android platform-tools and make sure adb is on PATH, then try again.` A warning can appear alongside a non-empty devices list, so an agent sees that Android was not scanned while iOS devices are listed. A warning for a platform outside the filter is not reported.
 
 **Errors and recovery**
 - Passing a platform value outside "ios", "android", or "all" fails argument validation and returns an error naming the tool. Correct the value and retry.
 - An empty result is not an error. Confirm the target platform's toolchain is installed and a device or simulator is actually running, then call list_devices again.
+- A warnings entry means that platform was not scanned. Apply the fix it names before selecting a device of that platform. Devices of the other platforms can be selected right away.
 
 **Example**
 ```json
@@ -241,7 +243,7 @@ Bind the session to one device so every other device-driving tool operates on it
 - ok false with code TOOL_TIMEOUT means the device did not become ready within the acquisition budget. Check that the device is connected and unlocked, then retry.
 - ok false with code AGENT_NOT_READY on an Android device can also mean the installed agent is too old to mark secret fields. select_device first reinstalls the agent when it can find the agent APK, so this error means no current APK was found or the agent is still out of date. Build the agent, or point ATOMYX_ANDROID_APK at a current APK, then call select_device again.
 - ok false with code RUNNER_BUILD_TIMEOUT means building the iOS runner, or waiting for another process that is building it, did not finish within the build timeout. This is a different failure from TOOL_TIMEOUT. Wait for any other Atomyx process that is building the runner to finish, check that Xcode is installed and responsive, then call select_device again.
-- ok false with code AGENT_SETUP_FAILED means the device agent could not be prepared on the host. For an iOS device, Xcode, the driver project, or iproxy is missing, the build failed, or code signing failed, and the reason quotes the failing xcodebuild lines and names the fix. For an Android device, adb is not on PATH, which fails before any device is taken, or the agent APK has not been built, and the hint names the install or build step. Calling select_device again does not help until the operator applies that fix. A runner that was built and launched but never answered is AGENT_UNREACHABLE instead, and so is a build that could not use the device because it is not connected, not paired, locked, or still preparing for development. Connect and unlock the device, wait until it finishes preparing, then call select_device again.
+- ok false with code AGENT_SETUP_FAILED means the device agent could not be prepared on the host. For an iOS device, Xcode, the driver project, or iproxy is missing, the build failed, or code signing failed, and the reason quotes the failing xcodebuild lines and names the fix. For an Android device, adb is not on PATH, which fails before any device is taken, or the agent APK has not been built, and the hint names the install or build step. Calling select_device again does not help until the operator applies that fix. A runner that was built and launched but never answered is AGENT_UNREACHABLE instead, and so is a build that could not use the device because it is not connected, not paired, locked, or still preparing for development. Connect and unlock the device, wait until it finishes preparing, then call select_device again. A build that could not use a simulator, because the simulator is not booted, is still starting, or is not available, is AGENT_UNREACHABLE too, and every one of those cases gets the hint for a simulator that is not booted: boot the simulator and wait until it finishes starting, then try again.
 
 **Example**
 ```json
