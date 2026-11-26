@@ -136,7 +136,6 @@ func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
 	tests := []struct {
 		name          string
 		code          iosdriver.XctestLauncherErrorCode
-		remedy        string
 		wantCode      string
 		wantTransient bool
 		wantRemedy    string
@@ -150,8 +149,7 @@ func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
 		},
 		{
 			name:          "simulator not available",
-			code:          iosdriver.XctestErrDeviceUnavailable,
-			remedy:        "Boot the simulator and wait until it finishes starting, then try again.",
+			code:          iosdriver.XctestErrSimNotBooted,
 			wantCode:      diag.CodeAgentUnreachable,
 			wantTransient: true,
 			wantRemedy:    "Boot the simulator and wait until it finishes starting, then try again.",
@@ -167,7 +165,7 @@ func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := iosdriver.ProvisionFailure("DEV-1", &iosdriver.XctestLauncherError{Code: tt.code, Message: "build stopped", Remedy: tt.remedy})
+			err := iosdriver.ProvisionFailure("DEV-1", &iosdriver.XctestLauncherError{Code: tt.code, Message: "build stopped"})
 			code, message, remedy := diag.Describe(err)
 			if code != tt.wantCode || message != "build stopped" || remedy != tt.wantRemedy {
 				t.Errorf("got %s %q %q, want %s %q %q", code, message, remedy, tt.wantCode, "build stopped", tt.wantRemedy)

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"dev.atomyx/internal/diag"
 	"dev.atomyx/internal/process"
 )
 
@@ -53,7 +54,6 @@ func TestClassifyBuildFailure(t *testing.T) {
 		wantCode     XctestLauncherErrorCode
 		wantContains []string
 		wantAbsent   []string
-		wantRemedy   string
 	}{
 		{
 			name:     "profile and certificate mismatch",
@@ -172,9 +172,8 @@ func TestClassifyBuildFailure(t *testing.T) {
 			name:         "simulator destination not found is an unavailable simulator",
 			result:       process.Result{Stderr: strings.Replace(destinationNotFoundStderr, "platform:iOS, id:00000000", "platform:iOS Simulator, id:11111111", 1), ExitCode: 70},
 			signing:      buildSigning{},
-			wantCode:     XctestErrDeviceUnavailable,
+			wantCode:     XctestErrSimNotBooted,
 			wantContains: []string{"Device DEV-1 is not available for the runner build"},
-			wantRemedy:   simulatorUnavailableRemedy,
 		},
 		{
 			name:     "destination below the deployment target is a setup failure",
@@ -237,9 +236,6 @@ func TestClassifyBuildFailure(t *testing.T) {
 			if got.Code != tt.wantCode {
 				t.Fatalf("Code = %q, want %q (message %q)", got.Code, tt.wantCode, got.Message)
 			}
-			if got.Remedy != tt.wantRemedy {
-				t.Errorf("Remedy = %q, want %q", got.Remedy, tt.wantRemedy)
-			}
 			for _, want := range tt.wantContains {
 				if !strings.Contains(got.Message, want) {
 					t.Errorf("Message = %q\nwant it to contain %q", got.Message, want)
@@ -251,5 +247,47 @@ func TestClassifyBuildFailure(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// physicalIneligibleDeviceID is a synthetic physical device UDID in the
+// hardware format, whose hexadecimal tail differs from a simulator UUID.
+const physicalIneligibleDeviceID = "00008110-000A1B2C3D4E5F60"
+
+// physicalIneligibleDestinationStderr is what xcodebuild prints to
+// stderr when the -destination id names a connected physical device
+// whose iOS version is below the runner's deployment target. The
+// listed destinations are shortened, and their ids and names are
+// placeholders.
+const physicalIneligibleDestinationStderr = `xcodebuild: error: Unable to find a destination matching the provided destination specifier:
+		{ id:00008110-000A1B2C3D4E5F60 }
+
+	Destinations compatible with the "AtomyxDriver" scheme:
+		{ platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-iphoneos:placeholder, name:Any iOS Device }
+
+	Destinations incompatible with the "AtomyxDriver" scheme:
+		{ platform:macOS, arch:arm64e, id:MAC-PLACEHOLDER, name:My Mac, error:My Mac’s macOS platform doesn’t match AtomyxHostApp.app’s supported platforms. }
+		{ platform:iOS, arch:arm64e, id:00008110-000A1B2C3D4E5F60, name:Test iPhone, error:Test iPhone’s iOS 17.5 doesn’t match AtomyxHostApp.app’s iOS 27.0  deployment target. Upgrade Test iPhone’s iOS version or lower AtomyxHostApp.app’s deployment target. }
+`
+
+// TestClassifyBuildFailure_PhysicalDeviceBelowDeploymentTargetIsSetupFailure
+// checks that a physical device whose iOS version is below the runner's
+// deployment target is reported as a setup failure naming the mismatch,
+// not as a device to reconnect.
+func TestClassifyBuildFailure_PhysicalDeviceBelowDeploymentTargetIsSetupFailure(t *testing.T) {
+	got := classifyBuildFailure(
+		process.Result{Stderr: physicalIneligibleDestinationStderr, ExitCode: 70},
+		buildSigning{Device: true, DevTeam: "TEAM123"},
+		physicalIneligibleDeviceID,
+	)
+	if got.Code != XctestErrBuildFailed {
+		t.Fatalf("Code = %q, want %q (message %q)", got.Code, XctestErrBuildFailed, got.Message)
+	}
+	wantMessage := "Device " + physicalIneligibleDeviceID + " cannot run the runner: Test iPhone’s iOS 17.5 doesn’t match AtomyxHostApp.app’s iOS 27.0  deployment target."
+	if !strings.Contains(got.Message, wantMessage) {
+		t.Errorf("Message = %q\nwant it to contain %q", got.Message, wantMessage)
+	}
+	if code, _, _ := diag.Describe(ProvisionFailure(physicalIneligibleDeviceID, got)); code != diag.CodeAgentSetupFailed {
+		t.Errorf("diag code = %s, want %s", code, diag.CodeAgentSetupFailed)
 	}
 }

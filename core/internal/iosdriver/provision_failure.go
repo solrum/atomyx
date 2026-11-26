@@ -86,15 +86,11 @@ func launchCode(err *XctestLauncherError) string {
 }
 
 // launchRemedy names the action that clears a launcher failure, or an
-// empty string when its message already says what to do. A remedy the
-// launcher set on the error wins over the one its code implies.
+// empty string when its message already says what to do.
 func launchRemedy(err *XctestLauncherError) string {
-	if err.Remedy != "" {
-		return err.Remedy
-	}
 	switch err.Code {
 	case XctestErrSimNotBooted:
-		return "Boot the simulator, then try again."
+		return "Boot the simulator and wait until it finishes starting, then try again."
 	case XctestErrRunnerMismatch:
 		return "Stop the other runner or release the port it uses, then try again."
 	case XctestErrBuildTimeout:

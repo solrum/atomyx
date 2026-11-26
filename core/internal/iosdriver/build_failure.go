@@ -65,10 +65,11 @@ type buildSigning struct {
 // "xcodebuild build-for-testing" into a launcher error that names the
 // actual cause. A build whose destination exists but cannot run the
 // runner, because its OS does not meet the runner's deployment target,
-// yields XctestErrBuildFailed with a remedy naming the mismatch. A
+// yields XctestErrBuildFailed with a message naming the mismatch. A
 // build that could not otherwise use its destination yields
-// XctestErrDeviceUnavailable, because no compile or signing step ran,
-// with a remedy that fits a simulator when signing.Device is false. A
+// XctestErrDeviceUnavailable for a physical device and
+// XctestErrSimNotBooted for a simulator, because no compile or signing
+// step ran. A
 // physical device build whose output names a signing problem yields
 // XctestErrSigning, phrased for a missing team or for a profile and
 // certificate mismatch. Every other failure yields
@@ -96,14 +97,14 @@ func classifyBuildFailure(result process.Result, signing buildSigning, deviceID 
 				}
 			}
 		}
-		unavailable := &XctestLauncherError{
-			Code:    XctestErrDeviceUnavailable,
+		code := XctestErrDeviceUnavailable
+		if !signing.Device {
+			code = XctestErrSimNotBooted
+		}
+		return &XctestLauncherError{
+			Code:    code,
 			Message: fmt.Sprintf("Device %s is not available for the runner build: %s", deviceID, cause) + details,
 		}
-		if !signing.Device {
-			unavailable.Remedy = simulatorUnavailableRemedy
-		}
-		return unavailable
 	}
 	if signing.Device && isSigningBuildFailure(errorLines, output) {
 		if signing.DevTeam == "" {
@@ -133,10 +134,6 @@ func classifyBuildFailure(result process.Result, signing buildSigning, deviceID 
 		) + details,
 	}
 }
-
-// simulatorUnavailableRemedy is the remedy for a simulator build that
-// could not use its destination.
-const simulatorUnavailableRemedy = "Boot the simulator and wait until it finishes starting, then try again."
 
 // destinationLookupCause returns the error line that says the build
 // could not use its destination, the marker it carries, and whether
