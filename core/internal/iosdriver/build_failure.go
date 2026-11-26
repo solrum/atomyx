@@ -68,12 +68,11 @@ type buildSigning struct {
 // yields XctestErrBuildFailed with a message naming the mismatch. A
 // build that could not otherwise use its destination yields
 // XctestErrDeviceUnavailable for a physical device and
-// XctestErrSimNotBooted for a simulator, because no compile or signing
-// step ran. A
-// physical device build whose output names a signing problem yields
-// XctestErrSigning, phrased for a missing team or for a profile and
-// certificate mismatch. Every other failure yields
-// XctestErrBuildFailed. Each quotes the distinct xcodebuild error
+// XctestErrSimUnavailable for a simulator, because no compile or
+// signing step ran. A physical device build whose output names a
+// signing problem yields XctestErrSigning, phrased for a missing team
+// or for a profile and certificate mismatch. Every other failure
+// yields XctestErrBuildFailed. Each quotes the distinct xcodebuild error
 // lines, or the tail of the raw output when there are none. deviceID
 // fills the device the message names and the setup command it
 // suggests, and picks the destination whose incompatibility reason
@@ -99,7 +98,7 @@ func classifyBuildFailure(result process.Result, signing buildSigning, deviceID 
 		}
 		code := XctestErrDeviceUnavailable
 		if !signing.Device {
-			code = XctestErrSimNotBooted
+			code = XctestErrSimUnavailable
 		}
 		return &XctestLauncherError{
 			Code:    code,

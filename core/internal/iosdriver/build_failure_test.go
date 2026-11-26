@@ -172,7 +172,7 @@ func TestClassifyBuildFailure(t *testing.T) {
 			name:         "simulator destination not found is an unavailable simulator",
 			result:       process.Result{Stderr: strings.Replace(destinationNotFoundStderr, "platform:iOS, id:00000000", "platform:iOS Simulator, id:11111111", 1), ExitCode: 70},
 			signing:      buildSigning{},
-			wantCode:     XctestErrSimNotBooted,
+			wantCode:     XctestErrSimUnavailable,
 			wantContains: []string{"Device DEV-1 is not available for the runner build"},
 		},
 		{

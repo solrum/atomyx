@@ -89,8 +89,8 @@ func launchCode(err *XctestLauncherError) string {
 // empty string when its message already says what to do.
 func launchRemedy(err *XctestLauncherError) string {
 	switch err.Code {
-	case XctestErrSimNotBooted:
-		return "Boot the simulator and wait until it finishes starting, then try again."
+	case XctestErrSimUnavailable:
+		return "Check that the simulator still exists and has its iOS runtime installed, boot it, then try again."
 	case XctestErrRunnerMismatch:
 		return "Stop the other runner or release the port it uses, then try again."
 	case XctestErrBuildTimeout:
