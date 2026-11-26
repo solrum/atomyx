@@ -63,9 +63,6 @@ type fakeXcodebuildRunner struct {
 	buildResult process.Result
 	buildErr    error
 
-	// simctlList is what the simulator list query prints.
-	simctlList string
-
 	port            int
 	spawnReady      bool
 	spawnStartErr   error
@@ -177,9 +174,6 @@ func (r *fakeXcodebuildRunner) Run(_ context.Context, name string, args ...strin
 			writeBuildProducts(args)
 		}
 		return r.buildResult, r.buildErr
-	}
-	if name == "xcrun" && len(args) > 1 && args[0] == "simctl" && args[1] == "list" {
-		return process.Result{Stdout: r.simctlList}, nil
 	}
 	return process.Result{}, nil
 }

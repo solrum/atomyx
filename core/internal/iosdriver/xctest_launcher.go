@@ -113,18 +113,12 @@ const (
 	XctestErrLaunchTimeout XctestLauncherErrorCode = "launch-timeout"
 	XctestErrSpawnExit     XctestLauncherErrorCode = "spawn-exit"
 	// XctestErrSimUnavailable means the runner build could not find its
-	// simulator destination, so nothing was compiled, while the
-	// simulator list still has the simulator as usable or could not be
-	// read. xcodebuild can build for a simulator that is shut down, so
-	// the causes are a simulator service that is still starting or in a
-	// transient state, or a selected Xcode other than the one that owns
-	// the simulator.
+	// simulator destination, so nothing was compiled. The causes are a
+	// simulator that is not booted yet or a simulator service in a
+	// transient state. A simulator whose iOS runtime is missing never
+	// reaches the build, because resolving the device already reports it
+	// as a setup failure.
 	XctestErrSimUnavailable XctestLauncherErrorCode = "sim-unavailable"
-	// XctestErrSimRuntimeUnavailable means the runner build could not
-	// find its simulator destination and the simulator list lacks the
-	// simulator or marks it unusable, which is how a missing or
-	// unavailable iOS runtime shows.
-	XctestErrSimRuntimeUnavailable XctestLauncherErrorCode = "sim-runtime-unavailable"
 	// XctestErrDeviceUnavailable means the runner build could not use
 	// its physical device destination, because the device is not
 	// connected, not paired, locked, or still preparing for
@@ -888,9 +882,7 @@ func (l *XctestLauncher) spawnArgs(xctestrun, runDerived string) []string {
 // Runner and classifies a failure into a named XctestLauncherError: a
 // missing xcodebuild binary, a build that outlasted BuildTimeoutMs, an
 // unavailable device, a signing problem, or a generic build failure
-// carrying the xcodebuild error lines. A simulator build that could not
-// find its destination is checked against the simulator list, so a
-// missing or unavailable iOS runtime gets its own code. A build stopped because ctx
+// carrying the xcodebuild error lines. A build stopped because ctx
 // ended returns an error wrapping ctx.Err(), so the caller sees its own
 // cancellation or deadline rather than a build failure.
 func (l *XctestLauncher) build(ctx context.Context, xcodeprojPath, derivedDataPath string) error {
@@ -921,16 +913,11 @@ func (l *XctestLauncher) build(ctx context.Context, xcodeprojPath, derivedDataPa
 	if errors.Is(runErr, exec.ErrNotFound) {
 		return &XctestLauncherError{Code: XctestErrNoXcode, Message: "xcodebuild not found. Install Xcode from the App Store."}
 	}
-	launchErr := classifyBuildFailure(result, buildSigning{
+	return classifyBuildFailure(result, buildSigning{
 		Device:        l.cfg.Kind == KindDevice,
 		DevTeam:       l.cfg.DevTeam,
 		CodeSignStyle: l.cfg.CodeSignStyle,
 	}, l.setupDeviceID())
-	if launchErr.Code == XctestErrSimUnavailable {
-		availability, reason := lookupSimulatorAvailability(ctx, l.proc, l.cfg.UDID)
-		launchErr = refineSimulatorUnavailable(launchErr, availability, reason, l.cfg.UDID)
-	}
-	return launchErr
 }
 
 // setupDeviceID is the device id the setup command in a remedy names,
