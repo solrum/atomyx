@@ -7,7 +7,6 @@ import (
 	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/diag"
 	"dev.atomyx/internal/driver"
-	"dev.atomyx/internal/process"
 	"dev.atomyx/internal/storage"
 )
 
@@ -16,22 +15,31 @@ const unavailableSimulatorUDID = "5A1C0DE0-0000-4000-8000-000000000002"
 const unavailableSimulatorWarning = "Simulator iPhone 17 Pro (" + unavailableSimulatorUDID + ") is unavailable: runtime profile not found. " +
 	"Install the simulator's iOS runtime in Xcode, or pick an available simulator, then try again."
 
-// unavailableSimulatorProbe scans through the real iOS probe over a
-// fake simctl that reports one booted simulator and one whose runtime
-// is missing.
+// unavailableSimulatorIosStub stands in for the iOS probe on a host
+// with one booted simulator and one whose runtime is missing. The
+// device package's probe tests cover turning simctl output into this
+// report.
+type unavailableSimulatorIosStub struct{}
+
+func (s unavailableSimulatorIosStub) Scan(ctx context.Context) []device.Descriptor {
+	return s.ScanReport(ctx).Devices
+}
+
+func (unavailableSimulatorIosStub) ProbePlatform() device.Platform { return device.PlatformIOS }
+
+func (unavailableSimulatorIosStub) ScanReport(context.Context) device.ScanReport {
+	return device.ScanReport{
+		Devices: []device.Descriptor{
+			{ID: "SIM-BOOTED", Platform: device.PlatformIOS, Name: "iPhone 15", Kind: device.KindSimulator, State: device.StateOnline},
+		},
+		Unavailable: []device.UnavailableSimulator{
+			{UDID: unavailableSimulatorUDID, Name: "iPhone 17 Pro", Reason: "runtime profile not found"},
+		},
+	}
+}
+
 func unavailableSimulatorProbe() device.Probe {
-	fake := process.NewFake()
-	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "--json"), process.Result{Stdout: `{
-		"devices": {
-			"com.apple.CoreSimulator.SimRuntime.iOS-26-0": [
-				{"udid": "SIM-BOOTED", "name": "iPhone 15", "state": "Booted", "isAvailable": true},
-				{"udid": "` + unavailableSimulatorUDID + `", "name": "iPhone 17 Pro", "state": "Shutdown",
-				 "isAvailable": false, "availabilityError": "runtime profile not found"}
-			]
-		}
-	}`}, nil)
-	fake.Stub(process.ExactMatch("idevice_id", "-l"), process.Result{}, nil)
-	return device.NewCompositeProbe(nil, device.NewIosProbe(fake))
+	return device.NewCompositeProbe(nil, unavailableSimulatorIosStub{})
 }
 
 func TestListDevicesWarnsAboutAnUnavailableSimulator(t *testing.T) {
