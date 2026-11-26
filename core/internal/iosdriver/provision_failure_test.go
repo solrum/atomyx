@@ -152,7 +152,13 @@ func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
 			code:          iosdriver.XctestErrSimUnavailable,
 			wantCode:      diag.CodeAgentUnreachable,
 			wantTransient: true,
-			wantRemedy:    "Check that the simulator still exists and has its iOS runtime installed, boot it, then try again.",
+			wantRemedy:    "Boot the simulator and wait until it finishes starting, and make sure the selected Xcode is the one that has this simulator, then try again.",
+		},
+		{
+			name:       "simulator runtime not available",
+			code:       iosdriver.XctestErrSimRuntimeUnavailable,
+			wantCode:   diag.CodeAgentSetupFailed,
+			wantRemedy: "Install the simulator's iOS runtime in Xcode, or pick an available simulator, then try again.",
 		},
 		{
 			name:       "build timeout",

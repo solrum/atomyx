@@ -20,7 +20,8 @@ const runnerBuildTimeoutRemedy = "Wait for any other Atomyx process that is buil
 // ProvisionFailure turns an error from bringing the runner up for udid
 // into the coded error a caller reports. A failure to prepare the
 // runner on this host, which is a missing Xcode, project, or iproxy, a
-// failed build, or a code signing problem, carries
+// failed build, a code signing problem, or a simulator whose iOS
+// runtime is missing or unavailable, carries
 // diag.CodeAgentSetupFailed, because retrying cannot clear it until the
 // setup is fixed. A build that outlasted the launcher's build timeout
 // carries diag.CodeRunnerBuildTimeout. Every other failure, such as a
@@ -72,11 +73,13 @@ func tunnelSetupFailure(err error) error {
 // launchCode names the diag code of a launcher failure. The runner is
 // prepared on this host before it is started, so a failure in that
 // preparation is a setup failure, except a build that ran out of time,
-// which keeps its own code. A failure after the start, or a device the
-// build could not use, is an unreachable agent.
+// which keeps its own code. A simulator whose iOS runtime is missing or
+// unavailable is a setup failure too, because retrying cannot clear it.
+// A failure after the start, or another device the build could not use,
+// is an unreachable agent.
 func launchCode(err *XctestLauncherError) string {
 	switch err.Code {
-	case XctestErrNoXcode, XctestErrNoProject, XctestErrBuildFailed, XctestErrSigning:
+	case XctestErrNoXcode, XctestErrNoProject, XctestErrBuildFailed, XctestErrSigning, XctestErrSimRuntimeUnavailable:
 		return diag.CodeAgentSetupFailed
 	case XctestErrBuildTimeout:
 		return diag.CodeRunnerBuildTimeout
@@ -90,7 +93,9 @@ func launchCode(err *XctestLauncherError) string {
 func launchRemedy(err *XctestLauncherError) string {
 	switch err.Code {
 	case XctestErrSimUnavailable:
-		return "Check that the simulator still exists and has its iOS runtime installed, boot it, then try again."
+		return "Boot the simulator and wait until it finishes starting, and make sure the selected Xcode is the one that has this simulator, then try again."
+	case XctestErrSimRuntimeUnavailable:
+		return "Install the simulator's iOS runtime in Xcode, or pick an available simulator, then try again."
 	case XctestErrRunnerMismatch:
 		return "Stop the other runner or release the port it uses, then try again."
 	case XctestErrBuildTimeout:
