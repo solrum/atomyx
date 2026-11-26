@@ -1196,8 +1196,9 @@ an `atomyx-mcp` server, can drive a device at a time.
   So does a build that could not use the device, because it is not
   connected, not paired, locked, or still preparing for development.
   Connect and unlock the device, wait until it finishes preparing, then
-  run the command again. For a simulator, boot it and wait until it
-  finishes starting.
+  run the command again. For a simulator that xcodebuild cannot find,
+  check that the simulator still exists and has its iOS runtime
+  installed, boot it, then run the command again.
 - After the build, taking the device and launching its driver has its
   own budget of 120 seconds by default, which excludes the build. A
   runner that is already fresh launches without waiting for another
