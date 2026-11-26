@@ -1187,7 +1187,10 @@ an `atomyx-mcp` server, can drive a device at a time.
   too. An Android target
   fails with the same code when `adb` is not on `PATH`, before any device
   is taken, or when the agent APK has not been built. The message names
-  the missing piece and the remedy names the install or build step. A
+  the missing piece and the remedy names the install or build step. When
+  `adb` is missing, no platform was named through `--platform` or the
+  selected config environment, and iOS devices are connected, the remedy
+  also says to pass `--platform ios` to use one of them. A
   runner that was built and launched but never answered fails with
   `AGENT_UNREACHABLE`.
   So does a build that could not use the device, because it is not

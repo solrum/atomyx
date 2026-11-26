@@ -20,7 +20,7 @@ func (missingAdbStub) Scan(context.Context) []device.Descriptor { return nil }
 func (missingAdbStub) ProbePlatform() device.Platform           { return device.PlatformAndroid }
 func (missingAdbStub) ScanReport(context.Context) device.ScanReport {
 	err := diag.New(diag.CodeAgentSetupFailed, "adb was not found on PATH",
-		"Install Android platform-tools and make sure adb is on PATH, then run atomyx setup again.", nil)
+		"Install Android platform-tools and make sure adb is on PATH, then try again.", nil)
 	return device.ScanReport{Failures: []device.ScanFailure{{Platform: device.PlatformAndroid, Err: err}}}
 }
 

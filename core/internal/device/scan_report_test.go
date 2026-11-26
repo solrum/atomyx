@@ -106,3 +106,37 @@ func TestResolveDescriptor_MissingAdbDoesNotHideAnIOSTarget(t *testing.T) {
 		t.Fatalf("unknown iOS id: err = %v, want *DeviceNotFoundError", err)
 	}
 }
+
+func TestResolveDescriptor_MissingAdbWithoutAPlatformNamesTheIOSDevices(t *testing.T) {
+	_, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, "", "")
+	var unavailable *DefaultPlatformUnavailableError
+	if !errors.As(err, &unavailable) {
+		t.Fatalf("err = %v, want *DefaultPlatformUnavailableError", err)
+	}
+	if len(unavailable.IOSDevices) != 1 || unavailable.IOSDevices[0].ID != missingAdbIOSUDID {
+		t.Fatalf("iOS devices = %+v, want the simulator", unavailable.IOSDevices)
+	}
+	code, message, remedy := diag.Describe(err)
+	if code != diag.CodeAgentSetupFailed || message != "adb was not found on PATH" || remedy != noAdbRemedy {
+		t.Fatalf("got %s %q %q, want the Android failure unchanged", code, message, remedy)
+	}
+}
+
+func TestResolveDescriptor_MissingAdbWithAnExplicitAndroidPlatformIsNotWrapped(t *testing.T) {
+	_, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, PlatformAndroid, "")
+	var unavailable *DefaultPlatformUnavailableError
+	if errors.As(err, &unavailable) {
+		t.Fatalf("err = %v, want the bare Android failure for an explicit platform", err)
+	}
+}
+
+func TestResolveDescriptor_MissingAdbWithoutIOSDevicesIsNotWrapped(t *testing.T) {
+	_, err := ResolveDescriptor(context.Background(), NewCompositeProbe(nil, missingAdbProbe()), nil, "", "")
+	var unavailable *DefaultPlatformUnavailableError
+	if errors.As(err, &unavailable) {
+		t.Fatalf("err = %v, want the bare Android failure when no iOS device is found", err)
+	}
+	if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
+		t.Fatalf("code = %q, want AGENT_SETUP_FAILED", code)
+	}
+}

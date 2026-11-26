@@ -31,6 +31,39 @@ func (e *DeviceNotFoundError) Error() string {
 	return fmt.Sprintf("no reachable %s device with id %q", e.Platform, e.ID)
 }
 
+// DefaultPlatformUnavailableError reports that a caller who named no
+// platform got the Android default, whose tooling could not run, while
+// the scan found iOS devices the caller could target instead. Err is the
+// coded Android failure, so diag.Describe still reports its code,
+// message, and remedy. A caller that lets the user name a platform adds
+// its own wording for doing so.
+type DefaultPlatformUnavailableError struct {
+	Err        error
+	IOSDevices []Descriptor
+}
+
+// Error implements error.
+func (e *DefaultPlatformUnavailableError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the Android failure.
+func (e *DefaultPlatformUnavailableError) Unwrap() error { return e.Err }
+
+// withOtherPlatformDevices wraps androidErr in a
+// *DefaultPlatformUnavailableError when probe sees iOS devices, and
+// returns it unchanged otherwise.
+func withOtherPlatformDevices(ctx context.Context, probe Probe, androidErr error) error {
+	var ios []Descriptor
+	for _, d := range scanPlatformReport(ctx, probe, PlatformIOS).Devices {
+		if d.Platform == PlatformIOS {
+			ios = append(ios, d)
+		}
+	}
+	if len(ios) == 0 {
+		return androidErr
+	}
+	return &DefaultPlatformUnavailableError{Err: androidErr, IOSDevices: ios}
+}
+
 // ResolveDescriptor builds the Descriptor a caller targets from a
 // platform and an optional device id, deciding the device kind from
 // the device's identity rather than from a caller-supplied hint.
@@ -41,7 +74,10 @@ func (e *DeviceNotFoundError) Error() string {
 //     the Android scan reports that its tooling could not run, such as
 //     adb missing from PATH, that failure is returned with its
 //     AGENT_SETUP_FAILED code, because no Android device can be driven
-//     until it is fixed. Otherwise the id is used as given, defaulting
+//     until it is fixed. When platform is empty and a scan of the iOS
+//     probes finds devices, that failure is wrapped in a
+//     *DefaultPlatformUnavailableError that names them, so a caller can
+//     tell the user how to name iOS instead. Otherwise the id is used as given, defaulting
 //     to the serial adb assigns a single booted emulator when empty.
 //     The kind is the one probe reports for a listed serial. A serial the probe does
 //     not list, such as one reachable over the network, or a nil
@@ -84,6 +120,9 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 		}
 		report := scanPlatformReport(ctx, probe, PlatformAndroid)
 		if err := report.FailureFor(PlatformAndroid); err != nil {
+			if platform == "" {
+				return Descriptor{}, withOtherPlatformDevices(ctx, probe, err)
+			}
 			return Descriptor{}, err
 		}
 		return Descriptor{ID: id, Platform: PlatformAndroid, Kind: resolveAndroidKind(report.Devices, id)}, nil

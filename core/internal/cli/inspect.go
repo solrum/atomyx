@@ -61,7 +61,7 @@ func Inspect(ctx context.Context, deps Deps, flags map[string]FlagValue) int {
 		_, _ = fmt.Fprintf(stderr, "error: Unknown platform %q. Use --platform android or --platform ios.\n", platform)
 		return 2
 	}
-	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, platform, resolveDeviceID(flags, nil))
+	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, nil), resolveDeviceID(flags, nil))
 	if err != nil {
 		return reportUncaught(ctx, stderr, deps.Debug, err)
 	}

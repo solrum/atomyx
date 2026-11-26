@@ -55,7 +55,7 @@ func Doctor(ctx context.Context, deps Deps, flags map[string]FlagValue) int {
 	deviceID := resolveDeviceID(flags, nil)
 	jsonOutput := flagBool(flags, "--json")
 
-	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, platform, deviceID)
+	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, nil), deviceID)
 	if err != nil {
 		return reportUncaught(ctx, stderr, deps.Debug, err)
 	}

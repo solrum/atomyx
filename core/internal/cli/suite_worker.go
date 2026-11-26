@@ -47,7 +47,7 @@ func runSuiteWorker(ctx context.Context, deps Deps, flags map[string]FlagValue, 
 	}
 	cfg.cwd = cwd
 
-	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, resolvePlatform(flags, cfg.environment), deviceID)
+	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, cfg.environment), deviceID)
 	if err != nil {
 		return reportWorkerFailure(ctx, deps, err)
 	}

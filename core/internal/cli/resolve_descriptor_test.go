@@ -33,7 +33,7 @@ func (missingAdbStub) Scan(context.Context) []device.Descriptor { return nil }
 func (missingAdbStub) ProbePlatform() device.Platform           { return device.PlatformAndroid }
 func (missingAdbStub) ScanReport(context.Context) device.ScanReport {
 	err := diag.New(diag.CodeAgentSetupFailed, "adb was not found on PATH",
-		"Install Android platform-tools and make sure adb is on PATH, then run atomyx setup again.", nil)
+		"Install Android platform-tools and make sure adb is on PATH, then try again.", nil)
 	return device.ScanReport{Failures: []device.ScanFailure{{Platform: device.PlatformAndroid, Err: err}}}
 }
 
@@ -181,5 +181,52 @@ func TestDoctorUnknownIosUdidFailsBeforeBuilding(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), diag.CodeDeviceNotFound) {
 		t.Errorf("stderr %q lacks %s", stderr.String(), diag.CodeDeviceNotFound)
+	}
+}
+
+const wantDefaultAndroidRemedy = "Install Android platform-tools and make sure adb is on PATH, then try again. To use one of the connected iOS devices instead, pass --platform ios."
+
+func TestResolveDescriptorDefaultPlatformWithAdbMissingSuggestsIOS(t *testing.T) {
+	_, err := resolveDescriptor(context.Background(), missingAdbWithIOSProbe(), nil, "", "")
+	code, message, remedy := diag.Describe(err)
+	if code != diag.CodeAgentSetupFailed || message != "adb was not found on PATH" || remedy != wantDefaultAndroidRemedy {
+		t.Fatalf("got %s %q %q, want AGENT_SETUP_FAILED with remedy %q", code, message, remedy, wantDefaultAndroidRemedy)
+	}
+}
+
+func TestResolveDescriptorExplicitAndroidWithAdbMissingDoesNotSuggestIOS(t *testing.T) {
+	_, err := resolveDescriptor(context.Background(), missingAdbWithIOSProbe(), nil, "android", "")
+	if _, _, remedy := diag.Describe(err); strings.Contains(remedy, "--platform ios") {
+		t.Fatalf("remedy %q suggests --platform ios for an explicit android platform", remedy)
+	}
+}
+
+func TestResolveDescriptorDefaultPlatformWithAdbMissingAndNoIOSDeviceDoesNotSuggestIOS(t *testing.T) {
+	_, err := resolveDescriptor(context.Background(), device.NewCompositeProbe(nil, missingAdbStub{}), nil, "", "")
+	code, _, remedy := diag.Describe(err)
+	if code != diag.CodeAgentSetupFailed || strings.Contains(remedy, "--platform ios") {
+		t.Fatalf("got %s %q, want AGENT_SETUP_FAILED without the iOS suggestion", code, remedy)
+	}
+}
+
+func TestDoctorWithoutAPlatformAndAdbMissingSuggestsIOS(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	factory := &recordingFactory{inner: singleMockDriverFactory{driver: mockdriver.New()}}
+	deps := Deps{Probe: missingAdbWithIOSProbe(), Factory: factory, Stdout: &stdout, Stderr: &stderr}
+
+	if code := Doctor(context.Background(), deps, map[string]FlagValue{}); code != 1 {
+		t.Fatalf("exit code %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "--platform ios") {
+		t.Fatalf("stderr %q does not suggest --platform ios", stderr.String())
+	}
+}
+
+func TestRequestedPlatformIsEmptyOnlyWhenNoneIsNamed(t *testing.T) {
+	if got := requestedPlatform(map[string]FlagValue{}, nil); got != "" {
+		t.Errorf("no flag and no env: got %q, want empty", got)
+	}
+	if got := requestedPlatform(map[string]FlagValue{"--platform": "android"}, nil); got != "android" {
+		t.Errorf("--platform android: got %q, want android", got)
 	}
 }

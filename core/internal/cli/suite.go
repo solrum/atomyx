@@ -111,7 +111,7 @@ func RunSuite(ctx context.Context, deps Deps, flags map[string]FlagValue, positi
 	platform := resolvePlatform(flags, cfg.environment)
 	deviceID := resolveDeviceID(flags, cfg.environment)
 
-	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, platform, deviceID)
+	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, cfg.environment), deviceID)
 	if err != nil {
 		return reportUncaught(ctx, stderr, deps.Debug, err)
 	}

@@ -60,7 +60,7 @@ func runSetup(ctx context.Context, deps Deps, flags map[string]FlagValue, steps 
 	}
 
 	target := setupTarget{Platform: platform, DeviceID: resolveDeviceID(flags, nil), Deps: deps}
-	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, platform, target.DeviceID)
+	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, nil), target.DeviceID)
 	if err != nil {
 		_, message, _ := diag.Describe(err)
 		_, _ = fmt.Fprintf(stderr, "note: no device was resolved, so no device lease is taken: %s\n", message)

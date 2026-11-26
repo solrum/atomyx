@@ -13,7 +13,7 @@ import (
 
 const (
 	adbRemedy       = "Check that the device is connected and unlocked and that adb can reach it, then run atomyx setup again."
-	noAdbRemedy     = "Install Android platform-tools and make sure adb is on PATH, then run atomyx setup again."
+	noAdbRemedy     = "Install Android platform-tools and make sure adb is on PATH, then try again."
 	noAPKRemedy     = "Build the agent APK or set ATOMYX_ANDROID_APK to a built agent APK, then run atomyx setup again."
 	installRemedy   = "Make sure the device is unlocked and allows installs over USB, then run atomyx setup again."
 	rebindRemedy    = "Enable Atomyx in Settings, Accessibility on the device, then run atomyx setup again."

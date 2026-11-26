@@ -210,7 +210,7 @@ func TestListDevicesTextWithAdbMissingListsIOSAndOneAdbLine(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	out := buf.String()
-	wantAdb := "Android (via adb):\n  adb was not found on PATH. Install Android platform-tools and make sure adb is on PATH, then run atomyx setup again.\n"
+	wantAdb := "Android (via adb):\n  adb was not found on PATH. Install Android platform-tools and make sure adb is on PATH, then try again.\n"
 	if !strings.Contains(out, wantAdb) {
 		t.Errorf("output missing the adb line; got:\n%s", out)
 	}

@@ -84,13 +84,25 @@ func resolvePreconditionsOverride(cli, scenarioOverride, configOverride runner.P
 // precedence first: the --platform flag, the selected config
 // environment's own platform, then "android".
 func resolvePlatform(flags map[string]FlagValue, env *config.ResolvedEnvironment) string {
+	if v := requestedPlatform(flags, env); v != "" {
+		return v
+	}
+	return "android"
+}
+
+// requestedPlatform is the platform the user named, through the
+// --platform flag or the selected config environment, or empty when
+// neither names one and the run falls back to the default. Passing it to
+// resolveDescriptor lets a failure of the default platform say how to
+// name another one.
+func requestedPlatform(flags map[string]FlagValue, env *config.ResolvedEnvironment) string {
 	if v, ok := flagString(flags, "--platform"); ok {
 		return v
 	}
 	if env != nil {
 		return env.Platform
 	}
-	return "android"
+	return ""
 }
 
 // resolveDeviceID picks the device a run targets, highest precedence
@@ -129,12 +141,22 @@ func parseCaptureFlag(flag string) *netcapture.Config {
 	return netcapture.ParseConfigString(flag)
 }
 
+const passIOSPlatformRemedy = "To use one of the connected iOS devices instead, pass --platform ios."
+
 // resolveDescriptor builds the device.Descriptor a command targets
 // through device.ResolveDescriptor, so the device kind comes from the
 // device's identity as the probe sees it. An iOS --device that no
-// scan finds is reported as DEVICE_NOT_FOUND with a remedy.
+// scan finds is reported as DEVICE_NOT_FOUND with a remedy. platform is
+// empty when the user named none, and the Android default then applies.
+// When that default cannot be driven while iOS devices are connected,
+// the remedy also says to pass --platform ios.
 func resolveDescriptor(ctx context.Context, probe device.Probe, runners device.RunnerIdentifier, platform, deviceID string) (device.Descriptor, error) {
 	desc, err := device.ResolveDescriptor(ctx, probe, runners, device.Platform(platform), deviceID)
+	var unavailable *device.DefaultPlatformUnavailableError
+	if errors.As(err, &unavailable) {
+		code, message, remedy := diag.Describe(unavailable.Err)
+		return device.Descriptor{}, diag.New(code, message, remedy+" "+passIOSPlatformRemedy, err)
+	}
 	var notFound *device.DeviceNotFoundError
 	if errors.As(err, &notFound) && notFound.ID == "" {
 		return device.Descriptor{}, diag.New(
