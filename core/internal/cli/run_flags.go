@@ -84,8 +84,13 @@ func resolvePreconditionsOverride(cli, scenarioOverride, configOverride runner.P
 // precedence first: the --platform flag, the selected config
 // environment's own platform, then "android".
 func resolvePlatform(flags map[string]FlagValue, env *config.ResolvedEnvironment) string {
-	if v := requestedPlatform(flags, env); v != "" {
+	// An explicit --platform "" is returned as given rather than replaced
+	// by the default, so the caller rejects it as an unknown platform.
+	if v, ok := flagString(flags, "--platform"); ok {
 		return v
+	}
+	if env != nil {
+		return env.Platform
 	}
 	return "android"
 }

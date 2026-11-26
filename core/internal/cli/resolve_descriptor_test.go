@@ -268,3 +268,22 @@ func TestResolveDescriptorDefaultPlatformSuggestionWithoutABaseRemedyHasNoLeadin
 		t.Fatalf("remedy = %q, want %q", remedy, passIOSPlatformRemedy)
 	}
 }
+
+func TestExplicitEmptyPlatformIsRejected(t *testing.T) {
+	parsed, err := ParseArgv([]string{"doctor", "--platform="})
+	if err != nil {
+		t.Fatalf("ParseArgv error = %v", err)
+	}
+	if got := resolvePlatform(parsed.Flags, nil); got != "" {
+		t.Fatalf("resolvePlatform = %q, want the empty value as given", got)
+	}
+	var stdout, stderr bytes.Buffer
+	factory := &recordingFactory{inner: singleMockDriverFactory{driver: mockdriver.New()}}
+	deps := Deps{Probe: missingAdbWithIOSProbe(), Factory: factory, Stdout: &stdout, Stderr: &stderr}
+	if code := Doctor(context.Background(), deps, parsed.Flags); code != 2 {
+		t.Fatalf("exit code %d, want 2", code)
+	}
+	if !strings.Contains(stderr.String(), `Unknown platform ""`) {
+		t.Fatalf("stderr %q does not reject the empty platform", stderr.String())
+	}
+}
