@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,19 +90,33 @@ func TestRunSuiteRejectsAnEmptyOrUnknownPlatform(t *testing.T) {
 	}
 	for name, extra := range modes {
 		for _, platform := range rejectedPlatforms {
-			flags := map[string]FlagValue{"--glob": []string{"*.yml"}, "--platform": platform}
-			if name == "no selector" {
-				delete(flags, "--glob")
-			}
-			for k, v := range extra {
-				flags[k] = v
-			}
-			var stdout, stderr bytes.Buffer
-			code := RunSuite(context.Background(), mockDeps(&stdout, &stderr), flags, nil)
-			t.Run(name, func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s with platform %q", name, platform), func(t *testing.T) {
+				flags := map[string]FlagValue{"--glob": []string{"*.yml"}, "--platform": platform}
+				if name == "no selector" {
+					delete(flags, "--glob")
+				}
+				for k, v := range extra {
+					flags[k] = v
+				}
+				var stdout, stderr bytes.Buffer
+				code := RunSuite(context.Background(), mockDeps(&stdout, &stderr), flags, nil)
 				assertPlatformRejected(t, platform, code, stderr.String())
 				if strings.Contains(stderr.String(), passIOSPlatformRemedy) {
 					t.Errorf("stderr %q suggests --platform ios after the user passed --platform", stderr.String())
+				}
+				if stdout.Len() != 0 {
+					t.Errorf("stdout = %q, want nothing written before the platform is rejected", stdout.String())
+				}
+				entries, err := os.ReadDir(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(entries) != 1 || entries[0].Name() != "pass.yml" {
+					names := make([]string, 0, len(entries))
+					for _, e := range entries {
+						names = append(names, e.Name())
+					}
+					t.Errorf("working directory holds %q, want only pass.yml and no run folder", names)
 				}
 			})
 		}
