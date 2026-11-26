@@ -83,11 +83,11 @@ func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runne
 //     until it is fixed. Otherwise the id is used as given, defaulting
 //     to the serial adb assigns a single booted emulator when empty.
 //     The kind is the one probe reports for a listed serial. A serial
-//     the probe does not list, such as one reachable over the network, or a nil
-//     probe, gets the kind its name implies: an emulator-prefixed
-//     serial is an emulator and any other is a physical device. The
-//     id is never rejected, because the Android driver only needs a
-//     serial adb accepts.
+//     the probe does not list, such as one reachable over the network,
+//     or a nil probe, gets the kind its name implies: an
+//     emulator-prefixed serial is an emulator and any other is a
+//     physical device. The id is never rejected, because the Android
+//     driver only needs a serial adb accepts.
 //     Only the probes that can report Android are scanned, so a
 //     composite probe does not run its iOS tooling for an Android id.
 //   - iOS with an id: probe is scanned for a reachable iOS device
