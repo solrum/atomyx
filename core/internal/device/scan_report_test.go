@@ -140,3 +140,24 @@ func TestResolveDescriptor_MissingAdbWithoutIOSDevicesIsNotWrapped(t *testing.T)
 		t.Fatalf("code = %q, want AGENT_SETUP_FAILED", code)
 	}
 }
+
+func TestScanReport_WarningsRenderTheFailuresOfOnePlatform(t *testing.T) {
+	report := ScanWithReport(context.Background(), iosWithMissingAdb())
+	want := "adb was not found on PATH. " + noAdbRemedy
+	for _, platform := range []Platform{"", PlatformAndroid} {
+		got := report.Warnings(platform)
+		if len(got) != 1 || got[0] != want {
+			t.Fatalf("Warnings(%q) = %q, want [%q]", platform, got, want)
+		}
+	}
+	if got := report.Warnings(PlatformIOS); got != nil {
+		t.Fatalf("Warnings(ios) = %q, want nil", got)
+	}
+}
+
+func TestScanFailure_WarningWithoutARemedyIsTheMessage(t *testing.T) {
+	f := ScanFailure{Platform: PlatformAndroid, Err: errors.New("adb failed")}
+	if got := f.Warning(); got != "adb failed" {
+		t.Fatalf("Warning() = %q, want the message alone", got)
+	}
+}

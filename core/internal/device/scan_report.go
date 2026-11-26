@@ -1,6 +1,10 @@
 package device
 
-import "context"
+import (
+	"context"
+
+	"dev.atomyx/internal/diag"
+)
 
 // ScanFailure reports that the tooling of one platform's probe could
 // not run, so that platform was not scanned at all. Err carries a
@@ -8,6 +12,29 @@ import "context"
 type ScanFailure struct {
 	Platform Platform
 	Err      error
+}
+
+// Warning renders the failure as one line: its message, followed by
+// its remedy when it has one.
+func (f ScanFailure) Warning() string {
+	_, message, remedy := diag.Describe(f.Err)
+	if remedy == "" {
+		return message
+	}
+	return message + ". " + remedy
+}
+
+// Warnings renders one line for each failure of platform, in the order
+// the failures were reported, or of every platform when platform is
+// empty. It returns nil when no such failure was reported.
+func (r ScanReport) Warnings(platform Platform) []string {
+	var out []string
+	for _, f := range r.Failures {
+		if platform == "" || f.Platform == platform {
+			out = append(out, f.Warning())
+		}
+	}
+	return out
 }
 
 // ScanReport is the result of one scan: every device the probes that

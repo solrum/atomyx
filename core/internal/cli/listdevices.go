@@ -7,7 +7,6 @@ import (
 	"io"
 
 	"dev.atomyx/internal/device"
-	"dev.atomyx/internal/diag"
 )
 
 // deviceEntry is the JSON shape of one entry in list-devices' device
@@ -50,7 +49,7 @@ func ListDevices(ctx context.Context, deps Deps, jsonOutput bool, w io.Writer) i
 	warnings := make(map[device.Platform]string, len(report.Failures))
 	warningList := make([]string, 0, len(report.Failures))
 	for _, f := range report.Failures {
-		line := scanFailureLine(f.Err)
+		line := f.Warning()
 		if _, seen := warnings[f.Platform]; !seen {
 			warnings[f.Platform] = line
 		}
@@ -82,16 +81,6 @@ func ListDevices(ctx context.Context, deps Deps, jsonOutput bool, w io.Writer) i
 
 	renderDevicesText(w, descriptors, leases, warnings)
 	return 0
-}
-
-// scanFailureLine renders a scan failure as its message followed by
-// its remedy.
-func scanFailureLine(err error) string {
-	_, message, remedy := diag.Describe(err)
-	if remedy == "" {
-		return message
-	}
-	return message + ". " + remedy
 }
 
 func deviceKey(d device.Descriptor) string {
