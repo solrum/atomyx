@@ -26,7 +26,8 @@ type deviceEntry struct {
 
 // devicesEnvelope is the JSON shape list-devices --json writes.
 // Warnings holds one line for each platform whose scan tool could not
-// run, naming the problem and its fix. It is empty when every scan ran.
+// run and one for each iOS simulator that exists but is unavailable,
+// naming the problem and its fix. It is empty when there is neither.
 type devicesEnvelope struct {
 	Devices  []deviceEntry `json:"devices"`
 	Warnings []string      `json:"warnings"`
@@ -47,13 +48,14 @@ func ListDevices(ctx context.Context, deps Deps, jsonOutput bool, w io.Writer) i
 	report := device.ScanWithReport(ctx, deps.Probe)
 	descriptors := report.Devices
 	warnings := make(map[device.Platform]string, len(report.Failures))
-	warningList := make([]string, 0, len(report.Failures))
 	for _, f := range report.Failures {
-		line := f.Warning()
 		if _, seen := warnings[f.Platform]; !seen {
-			warnings[f.Platform] = line
+			warnings[f.Platform] = f.Warning()
 		}
-		warningList = append(warningList, line)
+	}
+	warningList := report.Warnings("")
+	if warningList == nil {
+		warningList = []string{}
 	}
 	leases := make(map[string]bundleLeaseJSON, len(descriptors))
 	for _, d := range descriptors {
@@ -79,7 +81,7 @@ func ListDevices(ctx context.Context, deps Deps, jsonOutput bool, w io.Writer) i
 		return 0
 	}
 
-	renderDevicesText(w, descriptors, leases, warnings)
+	renderDevicesText(w, descriptors, leases, warnings, report.Unavailable)
 	return 0
 }
 
@@ -87,7 +89,7 @@ func deviceKey(d device.Descriptor) string {
 	return string(d.Platform) + "/" + d.ID
 }
 
-func renderDevicesText(w io.Writer, descriptors []device.Descriptor, leases map[string]bundleLeaseJSON, warnings map[device.Platform]string) {
+func renderDevicesText(w io.Writer, descriptors []device.Descriptor, leases map[string]bundleLeaseJSON, warnings map[device.Platform]string, unavailable []device.UnavailableSimulator) {
 	_, _ = io.WriteString(w, "Atomyx: connected devices\n\n")
 
 	android := filterDescriptors(descriptors, func(d device.Descriptor) bool {
@@ -107,6 +109,9 @@ func renderDevicesText(w io.Writer, descriptors []device.Descriptor, leases map[
 	})
 	_, _ = io.WriteString(w, "iOS Simulators (booted):\n")
 	writeDeviceGroup(w, iosSims, false, leases)
+	for _, u := range unavailable {
+		_, _ = fmt.Fprintf(w, "  %s\n", u.Warning())
+	}
 
 	_, _ = io.WriteString(w, "\n")
 
