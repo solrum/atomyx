@@ -57,8 +57,8 @@ type BrowserOpener interface {
 func Inspect(ctx context.Context, deps Deps, flags map[string]FlagValue) int {
 	stdout, stderr := deps.stdout(), deps.stderr()
 	platform := resolvePlatform(flags, nil)
-	if platform != "android" && platform != "ios" {
-		_, _ = fmt.Fprintf(stderr, "error: Unknown platform %q. Use --platform android or --platform ios.\n", platform)
+	if err := validatePlatform(platform); err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
 		return 2
 	}
 	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, nil), resolveDeviceID(flags, nil))

@@ -95,6 +95,17 @@ func resolvePlatform(flags map[string]FlagValue, env *config.ResolvedEnvironment
 	return "android"
 }
 
+// validatePlatform reports an error naming the supported platforms
+// unless platform is one of them. An explicitly empty --platform reaches
+// here unchanged and is rejected like any other unknown value.
+func validatePlatform(platform string) error {
+	if platform != "android" && platform != "ios" {
+		//nolint:staticcheck // the message is printed as a full sentence after "error: ", and the existing CLI wording is kept verbatim
+		return fmt.Errorf("Unknown platform %q. Use --platform android or --platform ios.", platform)
+	}
+	return nil
+}
+
 // requestedPlatform is the platform the user named, through the
 // --platform flag or the selected config environment, or empty when
 // neither names one and the run falls back to the default. Passing it to
@@ -153,9 +164,8 @@ const passIOSPlatformRemedy = "To use one of the connected iOS devices instead, 
 // kind comes from the device's identity as the probe sees it. An iOS
 // --device that no scan finds is reported as DEVICE_NOT_FOUND with a
 // remedy. platform is empty when the user named none, and the Android
-// default then applies.
-// When that default cannot be driven while iOS devices are connected,
-// the remedy also says to pass --platform ios.
+// default then applies. When that default cannot be driven while iOS
+// devices are connected, the remedy also says to pass --platform ios.
 func resolveDescriptor(ctx context.Context, probe device.Probe, runners device.RunnerIdentifier, platform, deviceID string) (device.Descriptor, error) {
 	desc, err := device.ResolveDescriptorSuggestingPlatform(ctx, probe, runners, device.Platform(platform), deviceID)
 	var unavailable *device.DefaultPlatformUnavailableError

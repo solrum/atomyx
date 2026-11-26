@@ -49,8 +49,8 @@ func Setup(ctx context.Context, deps Deps, flags map[string]FlagValue) int {
 func runSetup(ctx context.Context, deps Deps, flags map[string]FlagValue, steps map[string][]setupStepFactory) int {
 	stdout, stderr := deps.stdout(), deps.stderr()
 	platform := resolvePlatform(flags, nil)
-	if platform != "android" && platform != "ios" {
-		_, _ = fmt.Fprintf(stderr, "error: Unknown platform %q. Use --platform android or --platform ios.\n", platform)
+	if err := validatePlatform(platform); err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
 		return 2
 	}
 	jsonOutput := flagBool(flags, "--json")

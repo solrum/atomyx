@@ -51,6 +51,11 @@ func RunSuite(ctx context.Context, deps Deps, flags map[string]FlagValue, positi
 		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
 		return 2
 	}
+	platform := resolvePlatform(flags, cfg.environment)
+	if err := validatePlatform(platform); err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
+		return 2
+	}
 	selector, err := resolveSuiteSelector(positional, flags, cfg.loaded)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
@@ -94,7 +99,7 @@ func RunSuite(ctx context.Context, deps Deps, flags map[string]FlagValue, positi
 		}
 		return runShardedSuite(ctx, deps, shardedSuite{
 			flags: flags, positional: positional, settings: cfg, request: *shardPlan,
-			platform: resolvePlatform(flags, cfg.environment), paths: paths,
+			platform: platform, paths: paths,
 			jsonOutput: jsonOutput, humanOut: humanOut, stdout: stdout, stderr: stderr, environment: environmentName,
 		})
 	}
@@ -108,7 +113,6 @@ func RunSuite(ctx context.Context, deps Deps, flags map[string]FlagValue, positi
 		entries[i] = scenario.SuiteEntry{Path: flow.Path, Content: string(content)}
 	}
 
-	platform := resolvePlatform(flags, cfg.environment)
 	deviceID := resolveDeviceID(flags, cfg.environment)
 
 	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, cfg.environment), deviceID)

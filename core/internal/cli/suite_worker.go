@@ -41,6 +41,10 @@ func runSuiteWorker(ctx context.Context, deps Deps, flags map[string]FlagValue, 
 		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
 		return 2
 	}
+	if err := validatePlatform(resolvePlatform(flags, cfg.environment)); err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
+		return 2
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return reportWorkerFailure(ctx, deps, err)

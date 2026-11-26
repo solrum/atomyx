@@ -48,8 +48,8 @@ func Doctor(ctx context.Context, deps Deps, flags map[string]FlagValue) int {
 	}
 
 	platform := resolvePlatform(flags, nil)
-	if platform != "android" && platform != "ios" {
-		_, _ = fmt.Fprintf(stderr, "error: Unknown platform %q. Use --platform android or --platform ios.\n", platform)
+	if err := validatePlatform(platform); err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
 		return 2
 	}
 	deviceID := resolveDeviceID(flags, nil)
