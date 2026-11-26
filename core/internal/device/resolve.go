@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -56,10 +57,13 @@ func (e *DefaultPlatformUnavailableError) Unwrap() error { return e.Err }
 // that scan finds a device it wraps the failure in a
 // *DefaultPlatformUnavailableError so the caller can tell the user how
 // to name iOS instead. The extra scan runs the iOS tooling, so only a
-// caller that can act on the suggestion should pay for it.
+// caller that can act on the suggestion should pay for it. A
+// *SimulatorUnavailableError is returned unwrapped, because it already
+// names the iOS simulator the caller meant.
 func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string) (Descriptor, error) {
 	desc, err := ResolveDescriptor(ctx, probe, runners, platform, id)
-	if err == nil || platform != "" {
+	var unavailable *SimulatorUnavailableError
+	if err == nil || platform != "" || errors.As(err, &unavailable) {
 		return desc, err
 	}
 	for _, d := range scanPlatformReport(ctx, probe, PlatformIOS).Devices {
@@ -86,13 +90,21 @@ func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runne
 //     the probe does not list, such as one reachable over the network,
 //     or a nil probe, gets the kind its name implies: an
 //     emulator-prefixed serial is an emulator and any other is a
-//     physical device. The id is never rejected, because the Android
-//     driver only needs a serial adb accepts.
-//     Only the probes that can report Android are scanned, so a
-//     composite probe does not run its iOS tooling for an Android id.
+//     physical device. The id is not rejected for being unknown,
+//     because the Android driver only needs a serial adb accepts.
+//     When platform is Android, only the probes that can report
+//     Android are scanned, so a composite probe does not run its iOS
+//     tooling for an Android id. When platform is empty and the caller
+//     named an id adb does not list, the iOS probes are scanned too,
+//     and an id that names an unavailable iOS simulator returns a
+//     *SimulatorUnavailableError, because the caller most likely meant
+//     that simulator and it cannot be driven until it is set up.
 //   - iOS with an id: probe is scanned for a reachable iOS device
 //     whose id matches, ignoring case, and the match's Kind
-//     (simulator or physical device) is returned. An id no scan finds
+//     (simulator or physical device) is returned. An id that names a
+//     simulator simctl reports as unavailable, such as one whose
+//     runtime is missing, returns a *SimulatorUnavailableError with
+//     the AGENT_SETUP_FAILED code. Any other id no scan finds
 //     returns a *DeviceNotFoundError, because a driver built with a
 //     guessed kind either dials a control port nothing serves or
 //     skips the USB tunnel a physical device needs. When the runner
@@ -118,10 +130,16 @@ func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runne
 //     returns a *DeviceNotFoundError with an empty id.
 func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string) (Descriptor, error) {
 	if platform != PlatformIOS {
-		if id == "" {
+		named := id != ""
+		if !named {
 			id = defaultAndroidSerial
 		}
 		report := scanPlatformReport(ctx, probe, PlatformAndroid)
+		if platform == "" && named && !listsAndroidSerial(report.Devices, id) {
+			if err := unavailableSimulatorError(scanPlatformReport(ctx, probe, PlatformIOS).Unavailable, id); err != nil {
+				return Descriptor{}, err
+			}
+		}
 		if err := report.FailureFor(PlatformAndroid); err != nil {
 			return Descriptor{}, err
 		}
@@ -130,7 +148,8 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 	if id == "" {
 		return resolveServedRunner(ctx, probe, runners)
 	}
-	for _, d := range probe.Scan(ctx) {
+	report := scanPlatformReport(ctx, probe, PlatformIOS)
+	for _, d := range report.Devices {
 		if d.Platform == PlatformIOS && strings.EqualFold(d.ID, id) {
 			desc := Descriptor{ID: d.ID, Platform: PlatformIOS, Name: d.Name, Kind: d.Kind, State: d.State}
 			if err := reuseServedRunner(ctx, runners, &desc); err != nil {
@@ -139,7 +158,20 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 			return desc, nil
 		}
 	}
+	if err := unavailableSimulatorError(report.Unavailable, id); err != nil {
+		return Descriptor{}, err
+	}
 	return Descriptor{}, &DeviceNotFoundError{Platform: PlatformIOS, ID: id}
+}
+
+// listsAndroidSerial reports whether scanned holds the Android device id.
+func listsAndroidSerial(scanned []Descriptor, id string) bool {
+	for _, d := range scanned {
+		if d.Platform == PlatformAndroid && d.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveAndroidKind reports the kind of the Android device id, from
