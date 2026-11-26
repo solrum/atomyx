@@ -30,11 +30,10 @@ func main() {
 	// This scan backs list-devices and also resolves an iOS --device
 	// udid to a simulator or a physical device. list-devices renders
 	// devices for a human to read, so it scans
-	// iOS through IosBootedSimulatorProbe rather than IosProbe: the
-	// same probe the sidecar uses for device selection would filter by
-	// simulator availability, append a runtime-label suffix to each
-	// simulator's name, and reorder booted simulators first, none of
-	// which a plain device listing should do.
+	// iOS through IosBootedSimulatorProbe rather than IosProbe, because
+	// the probe the sidecar uses for device selection appends a
+	// runtime-label suffix to each simulator's name and reorders booted
+	// simulators first, which a plain device listing should not do.
 	probe := device.NewCompositeProbe(
 		logger,
 		device.NewAndroidAdbProbe(procRunner),
