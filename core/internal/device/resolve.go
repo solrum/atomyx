@@ -33,13 +33,15 @@ func (e *DeviceNotFoundError) Error() string {
 
 // DefaultPlatformUnavailableError reports that a caller who named no
 // platform got the Android default, whose tooling could not run, while
-// the scan found iOS devices the caller could target instead. Err is the
+// a scan found iOS devices the caller could target instead. Err is the
 // coded Android failure, so diag.Describe still reports its code,
 // message, and remedy. A caller that lets the user name a platform adds
 // its own wording for doing so.
 type DefaultPlatformUnavailableError struct {
-	Err        error
-	IOSDevices []Descriptor
+	Err error
+	// IOSDevicesConnected reports that the scan found at least one iOS
+	// device.
+	IOSDevicesConnected bool
 }
 
 // Error implements error.
@@ -48,20 +50,24 @@ func (e *DefaultPlatformUnavailableError) Error() string { return e.Err.Error() 
 // Unwrap returns the Android failure.
 func (e *DefaultPlatformUnavailableError) Unwrap() error { return e.Err }
 
-// withOtherPlatformDevices wraps androidErr in a
-// *DefaultPlatformUnavailableError when probe sees iOS devices, and
-// returns it unchanged otherwise.
-func withOtherPlatformDevices(ctx context.Context, probe Probe, androidErr error) error {
-	var ios []Descriptor
+// ResolveDescriptorSuggestingPlatform resolves like ResolveDescriptor.
+// In addition, when platform is empty and the Android default fails
+// because its tooling could not run, it scans the iOS probes, and when
+// that scan finds a device it wraps the failure in a
+// *DefaultPlatformUnavailableError so the caller can tell the user how
+// to name iOS instead. The extra scan runs the iOS tooling, so only a
+// caller that can act on the suggestion should pay for it.
+func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string) (Descriptor, error) {
+	desc, err := ResolveDescriptor(ctx, probe, runners, platform, id)
+	if err == nil || platform != "" {
+		return desc, err
+	}
 	for _, d := range scanPlatformReport(ctx, probe, PlatformIOS).Devices {
 		if d.Platform == PlatformIOS {
-			ios = append(ios, d)
+			return Descriptor{}, &DefaultPlatformUnavailableError{Err: err, IOSDevicesConnected: true}
 		}
 	}
-	if len(ios) == 0 {
-		return androidErr
-	}
-	return &DefaultPlatformUnavailableError{Err: androidErr, IOSDevices: ios}
+	return Descriptor{}, err
 }
 
 // ResolveDescriptor builds the Descriptor a caller targets from a
@@ -74,13 +80,10 @@ func withOtherPlatformDevices(ctx context.Context, probe Probe, androidErr error
 //     the Android scan reports that its tooling could not run, such as
 //     adb missing from PATH, that failure is returned with its
 //     AGENT_SETUP_FAILED code, because no Android device can be driven
-//     until it is fixed. When platform is empty and a scan of the iOS
-//     probes finds devices, that failure is wrapped in a
-//     *DefaultPlatformUnavailableError that names them, so a caller can
-//     tell the user how to name iOS instead. Otherwise the id is used as given, defaulting
+//     until it is fixed. Otherwise the id is used as given, defaulting
 //     to the serial adb assigns a single booted emulator when empty.
-//     The kind is the one probe reports for a listed serial. A serial the probe does
-//     not list, such as one reachable over the network, or a nil
+//     The kind is the one probe reports for a listed serial. A serial
+//     the probe does not list, such as one reachable over the network, or a nil
 //     probe, gets the kind its name implies: an emulator-prefixed
 //     serial is an emulator and any other is a physical device. The
 //     id is never rejected, because the Android driver only needs a
@@ -120,9 +123,6 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 		}
 		report := scanPlatformReport(ctx, probe, PlatformAndroid)
 		if err := report.FailureFor(PlatformAndroid); err != nil {
-			if platform == "" {
-				return Descriptor{}, withOtherPlatformDevices(ctx, probe, err)
-			}
 			return Descriptor{}, err
 		}
 		return Descriptor{ID: id, Platform: PlatformAndroid, Kind: resolveAndroidKind(report.Devices, id)}, nil

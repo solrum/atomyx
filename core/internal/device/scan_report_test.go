@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"sync/atomic"
 	"testing"
 
 	"dev.atomyx/internal/diag"
@@ -107,14 +108,14 @@ func TestResolveDescriptor_MissingAdbDoesNotHideAnIOSTarget(t *testing.T) {
 	}
 }
 
-func TestResolveDescriptor_MissingAdbWithoutAPlatformNamesTheIOSDevices(t *testing.T) {
-	_, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, "", "")
+func TestResolveDescriptorSuggestingPlatform_MissingAdbWithoutAPlatformFlagsTheIOSDevices(t *testing.T) {
+	_, err := ResolveDescriptorSuggestingPlatform(context.Background(), iosWithMissingAdb(), nil, "", "")
 	var unavailable *DefaultPlatformUnavailableError
 	if !errors.As(err, &unavailable) {
 		t.Fatalf("err = %v, want *DefaultPlatformUnavailableError", err)
 	}
-	if len(unavailable.IOSDevices) != 1 || unavailable.IOSDevices[0].ID != missingAdbIOSUDID {
-		t.Fatalf("iOS devices = %+v, want the simulator", unavailable.IOSDevices)
+	if !unavailable.IOSDevicesConnected {
+		t.Fatal("IOSDevicesConnected = false, want true")
 	}
 	code, message, remedy := diag.Describe(err)
 	if code != diag.CodeAgentSetupFailed || message != "adb was not found on PATH" || remedy != noAdbRemedy {
@@ -122,22 +123,50 @@ func TestResolveDescriptor_MissingAdbWithoutAPlatformNamesTheIOSDevices(t *testi
 	}
 }
 
-func TestResolveDescriptor_MissingAdbWithAnExplicitAndroidPlatformIsNotWrapped(t *testing.T) {
-	_, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, PlatformAndroid, "")
+func TestResolveDescriptorSuggestingPlatform_MissingAdbWithAnExplicitAndroidPlatformIsNotWrapped(t *testing.T) {
+	_, err := ResolveDescriptorSuggestingPlatform(context.Background(), iosWithMissingAdb(), nil, PlatformAndroid, "")
 	var unavailable *DefaultPlatformUnavailableError
 	if errors.As(err, &unavailable) {
 		t.Fatalf("err = %v, want the bare Android failure for an explicit platform", err)
 	}
 }
 
-func TestResolveDescriptor_MissingAdbWithoutIOSDevicesIsNotWrapped(t *testing.T) {
-	_, err := ResolveDescriptor(context.Background(), NewCompositeProbe(nil, missingAdbProbe()), nil, "", "")
+func TestResolveDescriptorSuggestingPlatform_MissingAdbWithoutIOSDevicesIsNotWrapped(t *testing.T) {
+	_, err := ResolveDescriptorSuggestingPlatform(context.Background(), NewCompositeProbe(nil, missingAdbProbe()), nil, "", "")
 	var unavailable *DefaultPlatformUnavailableError
 	if errors.As(err, &unavailable) {
 		t.Fatalf("err = %v, want the bare Android failure when no iOS device is found", err)
 	}
 	if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
 		t.Fatalf("code = %q, want AGENT_SETUP_FAILED", code)
+	}
+}
+
+// countingScopedProbe is a scopedStaticProbe that counts its scans.
+type countingScopedProbe struct {
+	scopedStaticProbe
+	scans atomic.Int32
+}
+
+func (p *countingScopedProbe) Scan(ctx context.Context) []Descriptor {
+	p.scans.Add(1)
+	return p.scopedStaticProbe.Scan(ctx)
+}
+
+func TestResolveDescriptor_MissingAdbWithoutAPlatformDoesNotScanIOS(t *testing.T) {
+	ios := &countingScopedProbe{scopedStaticProbe: scopedStaticProbe{platform: PlatformIOS, devices: []Descriptor{
+		{ID: missingAdbIOSUDID, Platform: PlatformIOS, Kind: KindSimulator, State: StateOnline},
+	}}}
+	_, err := ResolveDescriptor(context.Background(), NewCompositeProbe(nil, missingAdbProbe(), ios), nil, "", "")
+	var unavailable *DefaultPlatformUnavailableError
+	if errors.As(err, &unavailable) {
+		t.Fatalf("err = %v, want the bare Android failure", err)
+	}
+	if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
+		t.Fatalf("code = %q, want AGENT_SETUP_FAILED", code)
+	}
+	if n := ios.scans.Load(); n != 0 {
+		t.Fatalf("iOS probe scanned %d times, want 0", n)
 	}
 }
 

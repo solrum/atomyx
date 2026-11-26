@@ -144,18 +144,22 @@ func parseCaptureFlag(flag string) *netcapture.Config {
 const passIOSPlatformRemedy = "To use one of the connected iOS devices instead, pass --platform ios."
 
 // resolveDescriptor builds the device.Descriptor a command targets
-// through device.ResolveDescriptor, so the device kind comes from the
-// device's identity as the probe sees it. An iOS --device that no
-// scan finds is reported as DEVICE_NOT_FOUND with a remedy. platform is
-// empty when the user named none, and the Android default then applies.
+// through device.ResolveDescriptorSuggestingPlatform, so the device
+// kind comes from the device's identity as the probe sees it. An iOS
+// --device that no scan finds is reported as DEVICE_NOT_FOUND with a
+// remedy. platform is empty when the user named none, and the Android
+// default then applies.
 // When that default cannot be driven while iOS devices are connected,
 // the remedy also says to pass --platform ios.
 func resolveDescriptor(ctx context.Context, probe device.Probe, runners device.RunnerIdentifier, platform, deviceID string) (device.Descriptor, error) {
-	desc, err := device.ResolveDescriptor(ctx, probe, runners, device.Platform(platform), deviceID)
+	desc, err := device.ResolveDescriptorSuggestingPlatform(ctx, probe, runners, device.Platform(platform), deviceID)
 	var unavailable *device.DefaultPlatformUnavailableError
-	if errors.As(err, &unavailable) {
+	if errors.As(err, &unavailable) && unavailable.IOSDevicesConnected {
 		code, message, remedy := diag.Describe(unavailable.Err)
-		return device.Descriptor{}, diag.New(code, message, remedy+" "+passIOSPlatformRemedy, err)
+		if remedy != "" {
+			remedy += " "
+		}
+		return device.Descriptor{}, diag.New(code, message, remedy+passIOSPlatformRemedy, err)
 	}
 	var notFound *device.DeviceNotFoundError
 	if errors.As(err, &notFound) && notFound.ID == "" {

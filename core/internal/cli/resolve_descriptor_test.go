@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"dev.atomyx/internal/config"
 	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/diag"
 	mockdriver "dev.atomyx/internal/driver/mock"
@@ -228,5 +229,42 @@ func TestRequestedPlatformIsEmptyOnlyWhenNoneIsNamed(t *testing.T) {
 	}
 	if got := requestedPlatform(map[string]FlagValue{"--platform": "android"}, nil); got != "android" {
 		t.Errorf("--platform android: got %q, want android", got)
+	}
+}
+
+func TestRequestedPlatformComesFromTheConfigEnvironment(t *testing.T) {
+	for _, want := range []string{"android", "ios"} {
+		env := &config.ResolvedEnvironment{Name: "e", Platform: want}
+		if got := requestedPlatform(map[string]FlagValue{}, env); got != want {
+			t.Errorf("env platform %s: got %q, want %q", want, got, want)
+		}
+	}
+}
+
+func TestResolveDescriptorConfigEnvironmentAndroidWithAdbMissingDoesNotSuggestIOS(t *testing.T) {
+	env := &config.ResolvedEnvironment{Name: "e", Platform: "android"}
+	_, err := resolveDescriptor(context.Background(), missingAdbWithIOSProbe(), nil, requestedPlatform(map[string]FlagValue{}, env), "")
+	if _, _, remedy := diag.Describe(err); strings.Contains(remedy, "--platform ios") {
+		t.Fatalf("remedy %q suggests --platform ios for a config environment that names android", remedy)
+	}
+}
+
+// remedylessAdbStub reports an Android setup failure that carries no
+// remedy of its own.
+type remedylessAdbStub struct{ missingAdbStub }
+
+func (remedylessAdbStub) ScanReport(context.Context) device.ScanReport {
+	err := diag.New(diag.CodeAgentSetupFailed, "adb was not found on PATH", "", nil)
+	return device.ScanReport{Failures: []device.ScanFailure{{Platform: device.PlatformAndroid, Err: err}}}
+}
+
+func TestResolveDescriptorDefaultPlatformSuggestionWithoutABaseRemedyHasNoLeadingSpace(t *testing.T) {
+	sim := []device.Descriptor{
+		{ID: testSimulatorUDID, Platform: device.PlatformIOS, Kind: device.KindSimulator, State: device.StateOnline},
+	}
+	probe := device.NewCompositeProbe(nil, remedylessAdbStub{}, device.NewStaticProbe(sim, sim))
+	_, err := resolveDescriptor(context.Background(), probe, nil, "", "")
+	if _, _, remedy := diag.Describe(err); remedy != passIOSPlatformRemedy {
+		t.Fatalf("remedy = %q, want %q", remedy, passIOSPlatformRemedy)
 	}
 }
