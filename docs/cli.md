@@ -1180,7 +1180,11 @@ an `atomyx-mcp` server, can drive a device at a time.
   a lease conflict.
 - A runner that cannot be prepared on the host fails with code
   `AGENT_SETUP_FAILED`. The causes are a missing Xcode, driver project,
-  or `iproxy`, a failed build, and a code signing problem. The message
+  or `iproxy`, a failed build, a code signing problem, and a simulator
+  whose iOS runtime is missing or unavailable, which shows as a build
+  that cannot find a simulator the selected Xcode's simulator list lacks
+  or marks unavailable. For that last cause the remedy is to install the
+  simulator's iOS runtime in Xcode, or pick an available simulator. The message
   quotes the failing xcodebuild lines and names the fix, and running the
   command again without that fix fails the same way. A device whose iOS
   version is below the driver's deployment target is a setup problem
@@ -1196,9 +1200,11 @@ an `atomyx-mcp` server, can drive a device at a time.
   So does a build that could not use the device, because it is not
   connected, not paired, locked, or still preparing for development.
   Connect and unlock the device, wait until it finishes preparing, then
-  run the command again. For a simulator that xcodebuild cannot find,
-  check that the simulator still exists and has its iOS runtime
-  installed, boot it, then run the command again.
+  run the command again. A simulator that xcodebuild cannot find while
+  the simulator list still has it as available, or while the list cannot
+  be read, also fails with `AGENT_UNREACHABLE`. Boot the simulator and
+  wait until it finishes starting, make sure the selected Xcode is the
+  one that has this simulator, then run the command again.
 - After the build, taking the device and launching its driver has its
   own budget of 120 seconds by default, which excludes the build. A
   runner that is already fresh launches without waiting for another
