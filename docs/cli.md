@@ -1180,13 +1180,13 @@ an `atomyx-mcp` server, can drive a device at a time.
   a lease conflict.
 - A runner that cannot be prepared on the host fails with code
   `AGENT_SETUP_FAILED`. The causes are a missing Xcode, driver project,
-  or `iproxy`, a failed build, a code signing problem, and a simulator
-  whose iOS runtime is missing or unavailable, which shows as a build
-  that cannot find a simulator the selected Xcode's simulator list lacks
-  or marks unavailable. For that last cause the remedy is to install the
-  simulator's iOS runtime in Xcode, or pick an available simulator. The message
+  or `iproxy`, a failed build, and a code signing problem. The message
   quotes the failing xcodebuild lines and names the fix, and running the
-  command again without that fix fails the same way. A device whose iOS
+  command again without that fix fails the same way. A simulator that
+  exists but is unavailable, usually because its iOS runtime is missing,
+  fails with the same code when the device is resolved, before any
+  build. The remedy is to install the simulator's iOS runtime in Xcode,
+  or pick an available simulator. A device whose iOS
   version is below the driver's deployment target is a setup problem
   too. An Android target
   fails with the same code when `adb` is not on `PATH`, before any device
@@ -1200,11 +1200,11 @@ an `atomyx-mcp` server, can drive a device at a time.
   So does a build that could not use the device, because it is not
   connected, not paired, locked, or still preparing for development.
   Connect and unlock the device, wait until it finishes preparing, then
-  run the command again. A simulator that xcodebuild cannot find while
-  the simulator list still has it as available, or while the list cannot
-  be read, also fails with `AGENT_UNREACHABLE`. Boot the simulator and
-  wait until it finishes starting, make sure the selected Xcode is the
-  one that has this simulator, then run the command again.
+  run the command again. A build that could not use an available
+  simulator, because it is not booted yet or the simulator service is in
+  a transient state, also fails with `AGENT_UNREACHABLE`. Boot the
+  simulator and wait until it finishes starting, then run the command
+  again.
 - After the build, taking the device and launching its driver has its
   own budget of 120 seconds by default, which excludes the build. A
   runner that is already fresh launches without waiting for another
@@ -1280,8 +1280,16 @@ Atomyx process drives.
 When `adb` is not on `PATH`, the listing still shows every iOS device.
 The Android group then holds one line, `adb was not found on PATH`,
 followed by the install remedy, in place of `(none)`. With `--json`, the
-same line is the one entry of the `warnings` array, which is empty when
-every scan ran. Neither case changes the exit code.
+same line is an entry of the `warnings` array, which is empty when
+every scan ran and every simulator is available. Neither case changes
+the exit code.
+
+An iOS simulator that exists but is unavailable, usually because its
+iOS runtime is missing, is not listed as a device. The listing prints a
+warning line for it instead, naming the simulator, its id, and the
+reason simctl gives, followed by the remedy to install the simulator's
+iOS runtime in Xcode, or pick an available simulator. With `--json`,
+that line is an entry of the `warnings` array.
 
 Usage:
 

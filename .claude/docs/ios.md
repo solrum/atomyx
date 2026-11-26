@@ -284,25 +284,19 @@ launcher's own message, so a signing problem still names
 Xcode, project, or `iproxy`, a failed build, and a signing problem are
 `AGENT_SETUP_FAILED`, and so is a destination that xcodebuild lists as
 incompatible because its OS does not meet the runner's deployment
-target. A simulator build that cannot find its destination runs one
-`xcrun simctl list devices --json` query and looks up the simulator id
-across every runtime's entries. A simulator the list lacks, or lists
-with `isAvailable` false, has a missing or unavailable iOS runtime: it
-gets the launcher code `sim-runtime-unavailable`, is
-`AGENT_SETUP_FAILED`, and its message adds the list's
-`availabilityError` when there is one. The remedy is to install the
-simulator's iOS runtime in Xcode, or pick an available simulator. A
-simulator the list has as available, or a list query that fails or
-prints output that does not parse, keeps the code `sim-unavailable`.
-xcodebuild can build for a shut-down simulator, so the causes are a
-simulator still starting, a simulator service in a transient state, or
-a selected Xcode other than the one that has the simulator. That case,
-a build that could not use a physical device because it is not
+target. A simulator that simctl reports as unavailable, usually because
+its iOS runtime is missing, never reaches the build: resolving the
+device fails first with `AGENT_SETUP_FAILED` and the remedy to install
+the simulator's iOS runtime in Xcode, or pick an available simulator,
+and listing devices shows it as a warning instead of a device. A
+simulator build that still cannot find its destination gets the
+launcher code `sim-unavailable`. The causes are a simulator that is not
+booted yet or a simulator service in a transient state. That case, a
+build that could not use a physical device because it is not
 connected, not paired, locked, or still preparing for development, and
 a runner that launched but never answered are `AGENT_UNREACHABLE`. The
 simulator remedy is to boot the simulator and wait until it finishes
-starting, and make sure the selected Xcode is the one that has this
-simulator, then try again. A build that outlasted the launcher's
+starting, then try again. A build that outlasted the launcher's
 build timeout is `RUNNER_BUILD_TIMEOUT`, and a build stopped because
 the caller canceled or ran out of time returns the caller's own context
 error.
