@@ -132,6 +132,7 @@ func (c *CompositeProbe) scan(ctx context.Context, probes []Probe) ScanReport {
 	for _, r := range results {
 		out.Devices = append(out.Devices, r.Devices...)
 		out.Failures = append(out.Failures, r.Failures...)
+		out.Unavailable = append(out.Unavailable, r.Unavailable...)
 	}
 	return out
 }

@@ -20,7 +20,10 @@ import (
 // Only devices the host can currently talk to are reported: a
 // shutdown simulator is installed but not reachable, and listing it
 // alongside booted simulators would make a device picker list dozens
-// of inert choices. Its simulator name carries a " · <runtime>"
+// of inert choices. A simulator simctl reports as unavailable, such as
+// one whose runtime is not installed, is never a device: ScanReport
+// lists it under Unavailable so a caller can say why it cannot be
+// used. Its simulator name carries a " · <runtime>"
 // suffix and its result orders booted simulators first, both to make
 // a device picker usable when several simulators are reachable at
 // once. The CLI's list-devices command renders devices for a human
@@ -37,6 +40,7 @@ func NewIosProbe(runner process.Runner) *IosProbe {
 
 var (
 	_ Probe          = (*IosProbe)(nil)
+	_ ReportingProbe = (*IosProbe)(nil)
 	_ PlatformScoped = (*IosProbe)(nil)
 )
 
@@ -45,7 +49,14 @@ func (*IosProbe) ProbePlatform() Platform { return PlatformIOS }
 
 // Scan implements Probe.
 func (p *IosProbe) Scan(ctx context.Context) []Descriptor {
-	entries := p.listDevices(ctx)
+	return p.ScanReport(ctx).Devices
+}
+
+// ScanReport implements ReportingProbe. It reports the reachable
+// devices and every unavailable simulator, and never a failure.
+func (p *IosProbe) ScanReport(ctx context.Context) ScanReport {
+	sims, unavailable := p.listSimulators(ctx)
+	entries := append(sortBootedFirst(sims), listPhysicalIosDevices(ctx, p.runner)...)
 	out := make([]Descriptor, 0, len(entries))
 	for _, e := range entries {
 		if !iosReachable(e.state) {
@@ -67,7 +78,7 @@ func (p *IosProbe) Scan(ctx context.Context) []Descriptor {
 			State:    StateOnline,
 		})
 	}
-	return out
+	return ScanReport{Devices: out, Unavailable: unavailable}
 }
 
 // iosReachable reports whether a simctl "Booted" simulator or an
@@ -78,8 +89,8 @@ func iosReachable(state string) bool {
 	return state == "Booted" || state == "device"
 }
 
-// iosDeviceEntry is one simulator or physical device found by
-// listDevices, before the reachability filter in Scan.
+// iosDeviceEntry is one simulator or physical device found by a scan,
+// before the reachability filter in ScanReport.
 type iosDeviceEntry struct {
 	udid    string
 	name    string
@@ -88,20 +99,18 @@ type iosDeviceEntry struct {
 	runtime string
 }
 
-func (p *IosProbe) listDevices(ctx context.Context) []iosDeviceEntry {
-	sims := sortBootedFirst(p.listSimulators(ctx))
-	phys := listPhysicalIosDevices(ctx, p.runner)
-	out := make([]iosDeviceEntry, 0, len(sims)+len(phys))
-	out = append(out, sims...)
-	out = append(out, phys...)
-	return out
+type simctlDevice struct {
+	UDID  string `json:"udid"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+	// IsAvailable is a pointer so an entry that omits the field counts
+	// as available: only an explicit false marks a simulator unusable.
+	IsAvailable       *bool  `json:"isAvailable"`
+	AvailabilityError string `json:"availabilityError"`
 }
 
-type simctlDevice struct {
-	UDID        string `json:"udid"`
-	Name        string `json:"name"`
-	State       string `json:"state"`
-	IsAvailable bool   `json:"isAvailable"`
+func (d simctlDevice) available() bool {
+	return d.IsAvailable == nil || *d.IsAvailable
 }
 
 type simctlListOutput struct {
@@ -110,28 +119,45 @@ type simctlListOutput struct {
 
 var simRuntimePrefix = regexp.MustCompile(`^com\.apple\.CoreSimulator\.SimRuntime\.`)
 
-func (p *IosProbe) listSimulators(ctx context.Context) []iosDeviceEntry {
-	result, err := p.runner.Run(ctx, "xcrun", "simctl", "list", "devices", "--json")
+func (p *IosProbe) listSimulators(ctx context.Context) ([]iosDeviceEntry, []UnavailableSimulator) {
+	return listAllSimulators(ctx, p.runner)
+}
+
+// listAllSimulators runs `xcrun simctl list devices --json` and parses
+// it with parseSimctlOutput. A failing or missing xcrun reports
+// nothing.
+func listAllSimulators(ctx context.Context, runner process.Runner) ([]iosDeviceEntry, []UnavailableSimulator) {
+	result, err := runner.Run(ctx, "xcrun", "simctl", "list", "devices", "--json")
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	return parseSimctlOutput(result.Stdout)
 }
 
-// parseSimctlOutput parses `xcrun simctl list devices --json`. Only
-// devices simctl reports as available are returned; the runtime
-// identifier prefix common to every entry is stripped to a short
-// label (e.g. "iOS-17-4").
-func parseSimctlOutput(raw string) []iosDeviceEntry {
+// parseSimctlOutput parses `xcrun simctl list devices --json` into the
+// available simulators and the unavailable ones. An available entry's
+// runtime identifier has the prefix common to every entry stripped to
+// a short label (e.g. "iOS-17-4"). Runtimes are visited in sorted key
+// order, because Go map iteration order is randomized per run and the
+// result must be deterministic.
+func parseSimctlOutput(raw string) ([]iosDeviceEntry, []UnavailableSimulator) {
 	var parsed simctlListOutput
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		return nil
+		return nil, nil
 	}
+	runtimes := make([]string, 0, len(parsed.Devices))
+	for runtime := range parsed.Devices {
+		runtimes = append(runtimes, runtime)
+	}
+	sort.Strings(runtimes)
+
 	var out []iosDeviceEntry
-	for runtime, entries := range parsed.Devices {
+	var unavailable []UnavailableSimulator
+	for _, runtime := range runtimes {
 		label := simRuntimePrefix.ReplaceAllString(runtime, "")
-		for _, e := range entries {
-			if !e.IsAvailable {
+		for _, e := range parsed.Devices[runtime] {
+			if !e.available() {
+				unavailable = append(unavailable, UnavailableSimulator{UDID: e.UDID, Name: e.Name, Reason: e.AvailabilityError})
 				continue
 			}
 			out = append(out, iosDeviceEntry{
@@ -143,7 +169,7 @@ func parseSimctlOutput(raw string) []iosDeviceEntry {
 			})
 		}
 	}
-	return out
+	return out, unavailable
 }
 
 // listPhysicalIosDevices lists paired physical iOS devices via
@@ -186,14 +212,18 @@ func physicalIosDeviceName(ctx context.Context, runner process.Runner, udid stri
 	return name
 }
 
-// IosBootedSimulatorProbe scans already-booted iOS simulators via
-// `xcrun simctl list devices booted` and physical devices the same
-// way IosProbe does. Unlike IosProbe, it reports a booted simulator
-// exactly as simctl names it, with no runtime-label suffix, no
-// availability filter, and no reordering: this is the scan behind the
-// CLI's list-devices command, which renders devices for a human to
-// read rather than feeding a device-selection port, so it carries
-// none of IosProbe's picker-usability behavior.
+// IosBootedSimulatorProbe scans booted iOS simulators via `xcrun simctl
+// list devices --json` and physical devices the same way IosProbe
+// does. Unlike IosProbe, it reports a booted simulator exactly as
+// simctl names it, with no runtime-label suffix and no reordering:
+// this is the scan behind the CLI's list-devices command, which
+// renders devices for a human to read rather than feeding a
+// device-selection port, so it carries none of IosProbe's
+// picker-usability behavior. Like IosProbe, it never lists an
+// unavailable simulator as a device and reports it under Unavailable
+// instead. It lists every simulator rather than asking simctl for
+// booted ones only, because an unavailable simulator is never booted
+// and would otherwise go unreported.
 type IosBootedSimulatorProbe struct {
 	runner process.Runner
 }
@@ -206,6 +236,7 @@ func NewIosBootedSimulatorProbe(runner process.Runner) *IosBootedSimulatorProbe 
 
 var (
 	_ Probe          = (*IosBootedSimulatorProbe)(nil)
+	_ ReportingProbe = (*IosBootedSimulatorProbe)(nil)
 	_ PlatformScoped = (*IosBootedSimulatorProbe)(nil)
 )
 
@@ -214,51 +245,26 @@ func (*IosBootedSimulatorProbe) ProbePlatform() Platform { return PlatformIOS }
 
 // Scan implements Probe.
 func (p *IosBootedSimulatorProbe) Scan(ctx context.Context) []Descriptor {
-	sims := p.listBootedSimulators(ctx)
+	return p.ScanReport(ctx).Devices
+}
+
+// ScanReport implements ReportingProbe. It reports the booted
+// simulators and connected physical devices, and every unavailable
+// simulator, and never a failure.
+func (p *IosBootedSimulatorProbe) ScanReport(ctx context.Context) ScanReport {
+	sims, unavailable := listAllSimulators(ctx, p.runner)
 	phys := listPhysicalIosDevices(ctx, p.runner)
 	out := make([]Descriptor, 0, len(sims)+len(phys))
 	for _, e := range sims {
+		if e.state != "Booted" {
+			continue
+		}
 		out = append(out, Descriptor{ID: e.udid, Platform: PlatformIOS, Name: e.name, Kind: KindSimulator, State: StateOnline})
 	}
 	for _, e := range phys {
 		out = append(out, Descriptor{ID: e.udid, Platform: PlatformIOS, Name: e.name, Kind: KindDevice, State: StateOnline})
 	}
-	return out
-}
-
-func (p *IosBootedSimulatorProbe) listBootedSimulators(ctx context.Context) []iosDeviceEntry {
-	result, err := p.runner.Run(ctx, "xcrun", "simctl", "list", "devices", "booted", "--json")
-	if err != nil {
-		return nil
-	}
-	return parseBootedSimctlOutput(result.Stdout)
-}
-
-// parseBootedSimctlOutput parses `xcrun simctl list devices booted
-// --json`: simctl itself has already restricted the result to booted
-// simulators, so every entry is included as-is, with no availability
-// filter and no runtime-label suffix on its name. Runtimes are
-// visited in sorted key order for a deterministic result: Go map
-// iteration order is randomized per run, unlike the insertion-order
-// object iteration a JavaScript JSON.parse result preserves.
-func parseBootedSimctlOutput(raw string) []iosDeviceEntry {
-	var parsed simctlListOutput
-	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		return nil
-	}
-	runtimes := make([]string, 0, len(parsed.Devices))
-	for runtime := range parsed.Devices {
-		runtimes = append(runtimes, runtime)
-	}
-	sort.Strings(runtimes)
-
-	var out []iosDeviceEntry
-	for _, runtime := range runtimes {
-		for _, e := range parsed.Devices[runtime] {
-			out = append(out, iosDeviceEntry{udid: e.UDID, name: e.Name, kind: "simulator", state: e.State})
-		}
-	}
-	return out
+	return ScanReport{Devices: out, Unavailable: unavailable}
 }
 
 // sortBootedFirst orders entries with any "Booted" simulator first,

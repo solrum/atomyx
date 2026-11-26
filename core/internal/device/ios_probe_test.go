@@ -92,32 +92,27 @@ func TestIosProbe_Scan_IdeviceIdMissing_StillReturnsSimulators(t *testing.T) {
 	}
 }
 
-func TestIosBootedSimulatorProbe_Scan_ReportsEveryBootedEntryUnfiltered(t *testing.T) {
+func TestIosBootedSimulatorProbe_Scan_ReportsBootedEntriesWithoutRuntimeSuffix(t *testing.T) {
 	fake := process.NewFake()
-	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "booted", "--json"), process.Result{Stdout: `{
-		"devices": {
-			"com.apple.CoreSimulator.SimRuntime.iOS-17-4": [
-				{"udid": "SIM-BOOTED", "name": "iPhone 15", "state": "Booted", "isAvailable": false}
-			]
-		}
-	}`}, nil)
+	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "--json"), process.Result{Stdout: simctlJSON}, nil)
 	fake.Stub(process.ExactMatch("idevice_id", "-l"), process.Result{Stdout: ""}, nil)
 
-	got := NewIosBootedSimulatorProbe(fake).Scan(context.Background())
-	// No runtime-label suffix and no availability filter, unlike
-	// IosProbe: isAvailable is false above yet the entry is still
-	// reported, matching the TypeScript CLI's own booted-only scan.
+	report := NewIosBootedSimulatorProbe(fake).ScanReport(context.Background())
 	want := []Descriptor{
 		{ID: "SIM-BOOTED", Platform: PlatformIOS, Name: "iPhone 15", Kind: KindSimulator, State: StateOnline},
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Scan() = %+v, want %+v", got, want)
+	if !reflect.DeepEqual(report.Devices, want) {
+		t.Fatalf("Devices = %+v, want %+v", report.Devices, want)
+	}
+	wantUnavailable := []UnavailableSimulator{{UDID: "SIM-UNAVAILABLE", Name: "iPad Air"}}
+	if !reflect.DeepEqual(report.Unavailable, wantUnavailable) {
+		t.Fatalf("Unavailable = %+v, want %+v", report.Unavailable, wantUnavailable)
 	}
 }
 
 func TestIosBootedSimulatorProbe_Scan_OrdersRuntimesDeterministically(t *testing.T) {
 	fake := process.NewFake()
-	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "booted", "--json"), process.Result{Stdout: `{
+	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "--json"), process.Result{Stdout: `{
 		"devices": {
 			"com.apple.CoreSimulator.SimRuntime.iOS-18-0": [
 				{"udid": "SIM-B", "name": "iPad", "state": "Booted", "isAvailable": true}
@@ -137,7 +132,7 @@ func TestIosBootedSimulatorProbe_Scan_OrdersRuntimesDeterministically(t *testing
 
 func TestIosBootedSimulatorProbe_Scan_IncludesPhysicalDevices(t *testing.T) {
 	fake := process.NewFake()
-	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "booted", "--json"), process.Result{Stdout: `{"devices":{}}`}, nil)
+	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "--json"), process.Result{Stdout: `{"devices":{}}`}, nil)
 	fake.Stub(process.ExactMatch("idevice_id", "-l"), process.Result{Stdout: "00008030-ABCDEF\n"}, nil)
 	fake.Stub(process.ExactMatch("idevicename", "-u", "00008030-ABCDEF"), process.Result{Stdout: "Hieu's iPhone\n"}, nil)
 
@@ -147,6 +142,42 @@ func TestIosBootedSimulatorProbe_Scan_IncludesPhysicalDevices(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Scan() = %+v, want %+v", got, want)
+	}
+}
+
+func TestParseSimctlOutput_AvailabilityField(t *testing.T) {
+	sims, unavailable := parseSimctlOutput(`{
+		"devices": {
+			"com.apple.CoreSimulator.SimRuntime.iOS-26-0": [
+				{"udid": "SIM-YES", "name": "iPhone 17", "state": "Booted", "isAvailable": true},
+				{"udid": "SIM-UNKNOWN", "name": "iPhone 16", "state": "Shutdown"},
+				{"udid": "SIM-NO", "name": "iPhone 17 Pro", "state": "Shutdown", "isAvailable": false,
+				 "availabilityError": "runtime profile not found using \"System\" match policy"}
+			]
+		}
+	}`)
+	if len(sims) != 2 || sims[0].udid != "SIM-YES" || sims[1].udid != "SIM-UNKNOWN" {
+		t.Fatalf("available = %+v, want SIM-YES and SIM-UNKNOWN, a missing field counting as available", sims)
+	}
+	want := []UnavailableSimulator{{UDID: "SIM-NO", Name: "iPhone 17 Pro", Reason: `runtime profile not found using "System" match policy`}}
+	if !reflect.DeepEqual(unavailable, want) {
+		t.Fatalf("unavailable = %+v, want %+v", unavailable, want)
+	}
+}
+
+func TestIosProbe_ScanReport_ListsUnavailableSimulatorsApart(t *testing.T) {
+	fake := process.NewFake()
+	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "--json"), process.Result{Stdout: simctlJSON}, nil)
+	fake.Stub(process.ExactMatch("idevice_id", "-l"), process.Result{Stdout: ""}, nil)
+
+	report := NewIosProbe(fake).ScanReport(context.Background())
+	for _, d := range report.Devices {
+		if d.ID == "SIM-UNAVAILABLE" {
+			t.Fatalf("Devices = %+v, an unavailable simulator must not be listed", report.Devices)
+		}
+	}
+	if len(report.Unavailable) != 1 || report.Unavailable[0].UDID != "SIM-UNAVAILABLE" || len(report.Failures) != 0 {
+		t.Fatalf("report = %+v, want SIM-UNAVAILABLE under Unavailable and no failure", report)
 	}
 }
 

@@ -25,8 +25,9 @@ func (f ScanFailure) Warning() string {
 }
 
 // Warnings renders one line for each failure of platform, in the order
-// the failures were reported, or of every platform when platform is
-// empty. It returns nil when no such failure was reported.
+// the failures were reported, followed by one line for each unavailable
+// simulator when platform is iOS. An empty platform covers every
+// platform. It returns nil when there is nothing to report.
 func (r ScanReport) Warnings(platform Platform) []string {
 	var out []string
 	for _, f := range r.Failures {
@@ -34,15 +35,23 @@ func (r ScanReport) Warnings(platform Platform) []string {
 			out = append(out, f.Warning())
 		}
 	}
+	if platform == "" || platform == PlatformIOS {
+		for _, u := range r.Unavailable {
+			out = append(out, u.Warning())
+		}
+	}
 	return out
 }
 
 // ScanReport is the result of one scan: every device the probes that
-// ran could see, and a failure for each platform whose tooling could
-// not run. A failure never removes the devices of another platform.
+// ran could see, a failure for each platform whose tooling could not
+// run, and every iOS simulator that exists but is unavailable. A
+// failure never removes the devices of another platform. An
+// unavailable simulator is never among Devices.
 type ScanReport struct {
-	Devices  []Descriptor
-	Failures []ScanFailure
+	Devices     []Descriptor
+	Failures    []ScanFailure
+	Unavailable []UnavailableSimulator
 }
 
 // FailureFor returns the error of the first failure reported for
