@@ -188,6 +188,8 @@ Fuller rationale and boundary enforcement: [`.claude/docs/architecture.md`](./.c
 | Write or edit any comment or docstring | [`.claude/rules/comments.md`](./.claude/rules/comments.md) |
 | Write or edit any file under `docs/` or `.claude/docs/` | [`.claude/rules/docs.md`](./.claude/rules/docs.md) |
 | Edit anything under `apps/studio/` | [`.claude/rules/studio-architecture.md`](./.claude/rules/studio-architecture.md) |
+| Change an MCP tool, parameter, or prompt, the default `get_ui_tree` output, a device condition, a release artifact, or anything that starts an agent process | [`.claude/rules/agent-surface.md`](./.claude/rules/agent-surface.md) |
+| Commit, write a commit message, add a test fixture, or push (the repo is public) | [`.claude/rules/public-repo.md`](./.claude/rules/public-repo.md) |
 
 Updating a tool without reading `.claude/docs/tools.md` first is how
 regressions get reintroduced. Treat these docs as required reading
