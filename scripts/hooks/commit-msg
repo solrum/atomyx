@@ -2,9 +2,9 @@
 #
 # commit-msg hook: keeps each commit small enough to review. It counts
 # the lines the staged change adds and removes, and rejects the commit
-# above the limit unless the message carries a Large-Commit trailer
-# that states the reason. A commit-msg hook is used instead of a
-# pre-commit hook because only commit-msg can read the message.
+# above the limit unless the environment variable ATOMYX_LARGE_COMMIT
+# holds a reason for that one commit. An empty or whitespace-only value
+# does not count.
 #
 # Not counted:
 #   - binary files, which git reports with "-" instead of a line count
@@ -14,10 +14,6 @@
 # progress, because those replay changes that were already reviewed.
 # An amend is measured by the staged delta only, and
 # `git commit --no-verify` bypasses the hook.
-#
-# The Large-Commit line counts only when it is a real trailer, that is,
-# in the final block of the message. The same text in the body is
-# ignored.
 set -euo pipefail
 
 readonly MAX_CHANGED_LINES=400
@@ -37,12 +33,10 @@ for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do
   fi
 done
 
-# has_large_commit_trailer reports whether the message carries a
-# Large-Commit trailer that states a reason.
-has_large_commit_trailer() {
-  git stripspace --strip-comments < "$message_file" \
-    | git interpret-trailers --parse \
-    | grep -Eq '^Large-Commit:[[:space:]]*[^[:space:]]'
+# has_large_commit_reason reports whether ATOMYX_LARGE_COMMIT holds a
+# non-blank reason.
+has_large_commit_reason() {
+  [[ "${ATOMYX_LARGE_COMMIT:-}" =~ [^[:space:]] ]]
 }
 
 is_generated() {
@@ -70,11 +64,11 @@ if [ "$total" -le "$MAX_CHANGED_LINES" ]; then
   exit 0
 fi
 
-if has_large_commit_trailer; then
+if has_large_commit_reason; then
   exit 0
 fi
 
 echo "commit size hook FAILED: this commit changes $total lines, above the limit of $MAX_CHANGED_LINES." >&2
-echo "  Split it into smaller commits, or add a trailer line to the message:" >&2
-echo "    Large-Commit: <reason this change cannot be split>" >&2
+echo "  Split it into smaller commits, or state why it cannot be split:" >&2
+echo "    ATOMYX_LARGE_COMMIT=\"<reason this change cannot be split>\" git commit ..." >&2
 exit 1

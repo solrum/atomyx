@@ -108,11 +108,12 @@ change and rejects a commit above 400 changed lines. Binary files and
 the four generated JSON Schema files are not counted, and a merge
 commit is skipped.
 
-A commit that cannot be split carries a trailer line in its message
-stating why:
+A commit that cannot be split states why in the environment variable
+`ATOMYX_LARGE_COMMIT`, set for that one commit. An empty or
+whitespace-only value does not count:
 
 ```
-Large-Commit: <reason this change cannot be split>
+ATOMYX_LARGE_COMMIT="<reason this change cannot be split>" git commit ...
 ```
 
 An amend counts only the staged delta, not the lines already in the

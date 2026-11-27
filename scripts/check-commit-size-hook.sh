@@ -3,9 +3,8 @@
 # Behavior test for scripts/hooks/commit-msg. It builds a throwaway git
 # repository, stages changes of known size, and asserts that the hook
 # passes under the limit, fails over it, passes over it with a
-# Large-Commit trailer, ignores binary files and generated schema
-# files, ignores a Large-Commit line that is not a trailer, and does
-# nothing during a merge, a cherry-pick or a revert. One case also
+# ATOMYX_LARGE_COMMIT reason, ignores binary files and generated
+# schema files, rejects a blank reason, and does nothing during a merge, a cherry-pick or a revert. One case also
 # drives a real `git commit` through core.hooksPath to prove the
 # wiring.
 #
@@ -40,12 +39,17 @@ stage_lines() {
   git -C "$work/repo" add "$1"
 }
 
-# expect NAME WANT MESSAGE runs the hook in the repo and compares its
-# exit status with WANT (0 or 1).
+# expect NAME WANT MESSAGE [REASON] runs the hook in the repo and
+# compares its exit status with WANT (0 or 1). ATOMYX_LARGE_COMMIT is
+# unset unless REASON is given, and then it is set to REASON.
 expect() {
   local name="$1" want="$2" message="$3" got=0
   printf '%s\n' "$message" > "$work/msg"
-  (cd "$work/repo" && "$hook" "$work/msg") >/dev/null 2>&1 || got=$?
+  if [ "$#" -ge 4 ]; then
+    (cd "$work/repo" && ATOMYX_LARGE_COMMIT="$4" "$hook" "$work/msg") >/dev/null 2>&1 || got=$?
+  else
+    (cd "$work/repo" && env -u ATOMYX_LARGE_COMMIT "$hook" "$work/msg") >/dev/null 2>&1 || got=$?
+  fi
   if [ "$got" -ne "$want" ]; then
     echo "FAIL: $name (exit $got, want $want)" >&2
     failures=$((failures + 1))
@@ -64,11 +68,15 @@ expect "fails over the limit" 1 "subject"
 
 new_repo
 stage_lines a.txt 401
-expect "passes over the limit with the trailer" 0 "$(printf 'subject\n\nLarge-Commit: one generated table')"
+expect "passes over the limit with a reason" 0 "subject" "one generated table"
 
 new_repo
 stage_lines a.txt 401
-expect "fails when the trailer has no reason" 1 "$(printf 'subject\n\nLarge-Commit:')"
+expect "fails when the reason is empty" 1 "subject" ""
+
+new_repo
+stage_lines a.txt 401
+expect "fails when the reason is only whitespace" 1 "subject" "   "
 
 new_repo
 stage_lines a.txt 10
@@ -102,11 +110,7 @@ expect "skips during a revert" 0 "subject"
 
 new_repo
 stage_lines a.txt 401
-expect "ignores a Large-Commit line in the body" 1 "$(printf 'subject\n\nLarge-Commit: one generated table\n\nMore explanation follows.')"
-
-new_repo
-stage_lines a.txt 401
-expect "accepts the trailer after other trailers" 0 "$(printf 'subject\n\nbody text\n\nLarge-Commit: one generated table\nCo-Authored-By: Someone <someone@example.com>')"
+expect "ignores a reason written in the message" 1 "$(printf 'subject\n\nLarge-Commit: one generated table')"
 
 # The hook's generated file list must equal the schema files the schema
 # freshness gate regenerates.
@@ -129,10 +133,10 @@ stage_lines a.txt 401
 if git -C "$work/repo" commit -q -m "subject" >/dev/null 2>&1; then
   echo "FAIL: installed hook rejects an oversized commit" >&2
   failures=$((failures + 1))
-elif git -C "$work/repo" commit -q -m "subject" -m "Large-Commit: test" >/dev/null 2>&1; then
-  echo "PASS: installed hook rejects an oversized commit and accepts the trailer"
+elif ATOMYX_LARGE_COMMIT="test" git -C "$work/repo" commit -q -m "subject" >/dev/null 2>&1; then
+  echo "PASS: installed hook rejects an oversized commit and accepts a stated reason"
 else
-  echo "FAIL: installed hook rejects the trailer commit" >&2
+  echo "FAIL: installed hook rejects the commit that states a reason" >&2
   failures=$((failures + 1))
 fi
 
