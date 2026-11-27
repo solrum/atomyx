@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 
 	"dev.atomyx/internal/clock"
@@ -429,11 +428,7 @@ func (s *DeviceSession) checkPinned(input SelectDeviceInput) error {
 	if s.pinned == nil {
 		return nil
 	}
-	sameID := input.ID == s.pinned.ID
-	if input.Platform == device.PlatformIOS {
-		sameID = strings.EqualFold(input.ID, s.pinned.ID)
-	}
-	if input.Platform == s.pinned.Platform && sameID {
+	if input.Platform == s.pinned.Platform && device.SameDeviceID(input.Platform, input.ID, s.pinned.ID) {
 		return nil
 	}
 	return diag.New(

@@ -150,3 +150,25 @@ func TestIdentity_IOSWithoutUDIDIsUnresolved(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestSameDeviceID(t *testing.T) {
+	cases := []struct {
+		name     string
+		platform Platform
+		a, b     string
+		want     bool
+	}{
+		{"ios ignores case", PlatformIOS, "00008110-ABCDEF", "00008110-abcdef", true},
+		{"ios different ids", PlatformIOS, "00008110-ABCDEF", "00008110-ABCDE0", false},
+		{"android is exact", PlatformAndroid, "R58N90", "R58N90", true},
+		{"android is case sensitive", PlatformAndroid, "R58N90", "r58n90", false},
+		{"unknown platform is exact", Platform("other"), "a", "A", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := SameDeviceID(c.platform, c.a, c.b); got != c.want {
+				t.Fatalf("SameDeviceID(%q, %q, %q) = %v, want %v", c.platform, c.a, c.b, got, c.want)
+			}
+		})
+	}
+}

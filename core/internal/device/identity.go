@@ -40,6 +40,16 @@ func (e *IdentityUnresolvedError) Error() string {
 	return fmt.Sprintf("device %s reports no usable hardware identity", e.ID)
 }
 
+// SameDeviceID reports whether a and b name the same device on
+// platform. An iOS id compares without regard to case, because the
+// scan that resolves it does. Any other platform compares exactly.
+func SameDeviceID(platform Platform, a, b string) bool {
+	if platform == PlatformIOS {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
 // genericAndroidSerials are the serial values emulators and some
 // vendor images report for every instance, so they cannot tell two
 // devices apart. Comparison is case-insensitive.
