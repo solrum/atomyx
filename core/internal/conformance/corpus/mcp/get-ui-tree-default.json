@@ -1,0 +1,52 @@
+{
+  "name": "get-ui-tree-default",
+  "description": "get_ui_tree with no arguments over a tree holding a system overlay, a secure field, non-interactive containers, extension attributes, and nested elements. The response is the frozen default output.",
+  "driver": {
+    "apps": ["com.example.app"],
+    "hierarchy":
+    {"attributes": {"role": "container", "bounds": "0,0,430,932"}, "children": [
+      {"attributes": {"role": "container", "bounds": "0,0,430,100"}, "children": [
+        {"attributes": {"role": "text", "bounds": "16,40,200,80", "text": "Sign in", "label": "Sign in"}, "children": [], "visible": true},
+        {"attributes": {"role": "button", "bounds": "380,40,420,80", "id": "close", "label": "Close"}, "children": [], "clickable": true, "enabled": true, "visible": true}
+      ]},
+      {"attributes": {"role": "container", "bounds": "0,100,430,700"}, "children": [
+        {"attributes": {"role": "container", "bounds": "16,120,414,200"}, "children": [
+          {"attributes": {"role": "text", "bounds": "16,120,200,150", "text": "Email"}, "children": []},
+          {"attributes": {"role": "input", "bounds": "16,150,414,200", "id": "email", "hint": "you@example.com", "value": ""}, "children": [], "enabled": true, "focused": true, "visible": true}
+        ]},
+        {"attributes": {"role": "container", "bounds": "16,220,414,300"}, "children": [
+          {"attributes": {"role": "text", "bounds": "16,220,200,250", "text": "Password"}, "children": []},
+          {"attributes": {"role": "input", "bounds": "16,250,414,300", "id": "password", "hint": "Password", "text": "••••••••", "value": "••••••••", "secure": "true"}, "children": [], "enabled": true, "visible": true}
+        ]},
+        {"attributes": {"role": "container", "bounds": "16,320,414,400"}, "children": [
+          {"attributes": {"role": "checkbox", "bounds": "16,320,60,360", "id": "remember", "label": "Remember me"}, "children": [], "clickable": true, "enabled": true, "checked": true},
+          {"attributes": {"role": "switch", "bounds": "300,320,414,360", "id": "notify", "label": "Notifications"}, "children": [], "clickable": true, "enabled": false, "selected": false}
+        ]},
+        {"attributes": {"role": "container", "bounds": "16,420,414,600"}, "children": [
+          {"attributes": {"role": "list", "bounds": "16,420,414,600"}, "children": [
+            {"attributes": {"role": "listitem", "bounds": "16,420,414,470"}, "clickable": true, "enabled": true, "children": [
+              {"attributes": {"role": "text", "bounds": "24,430,300,460", "text": "Forgot password", "label": "Forgot password", "ext:flutter_key": "forgot", "ext:flutter_semantics": "link"}, "children": []}
+            ]},
+            {"attributes": {"role": "listitem", "bounds": "16,470,414,520"}, "clickable": true, "enabled": true, "children": [
+              {"attributes": {"role": "text", "bounds": "24,480,300,510", "text": "Create account", "ext:flutter_key": "signup"}, "children": []}
+            ]},
+            {"attributes": {"role": "listitem", "bounds": "16,520,414,570"}, "children": [
+              {"attributes": {"role": "image", "bounds": "24,530,64,560", "label": "Help"}, "children": []}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"attributes": {"role": "button", "bounds": "16,720,414,780", "id": "submit", "text": "Continue", "label": "Continue"}, "children": [], "clickable": true, "enabled": true, "visible": true},
+      {"attributes": {"role": "container", "bounds": "0,0,10,10", "id": "com.samsung.android.app.cocktailbarservice:id/edge_handle"}, "children": [
+        {"attributes": {"role": "text", "bounds": "0,0,10,10", "text": "edge handle"}, "children": []}
+      ]},
+      {"attributes": {"role": "container", "bounds": "0,800,430,932"}, "children": [
+        {"attributes": {"role": "text", "bounds": "16,820,414,860", "text": "Version 1.0", "ext:app_build": "42"}, "children": []}
+      ]}
+    ]}
+  },
+  "steps": [
+    { "tool": "select_device", "args": { "platform": "android", "id": "mock-device" } },
+    { "tool": "get_ui_tree" }
+  ]
+}

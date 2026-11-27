@@ -1,0 +1,217 @@
+[
+  {
+    "result": {
+      "content": [
+        {
+          "active": {
+            "connectedAt": "\u003cnormalized\u003e",
+            "id": "mock-device",
+            "kind": "simulator",
+            "platform": "android"
+          },
+          "ok": true
+        }
+      ],
+      "isError": false
+    },
+    "tool": "select_device"
+  },
+  {
+    "result": {
+      "content": [
+        {
+          "nodes": [
+            {
+              "bounds": "0,0,430,932",
+              "depth": 0,
+              "role": "container"
+            },
+            {
+              "bounds": "0,0,430,100",
+              "depth": 1,
+              "role": "container"
+            },
+            {
+              "bounds": "16,40,200,80",
+              "depth": 2,
+              "label": "Sign in",
+              "role": "text",
+              "text": "Sign in",
+              "visible": true
+            },
+            {
+              "bounds": "380,40,420,80",
+              "clickable": true,
+              "depth": 2,
+              "enabled": true,
+              "id": "close",
+              "label": "Close",
+              "role": "button",
+              "visible": true
+            },
+            {
+              "bounds": "0,100,430,700",
+              "depth": 1,
+              "role": "container"
+            },
+            {
+              "bounds": "16,120,414,200",
+              "depth": 2,
+              "role": "container"
+            },
+            {
+              "bounds": "16,120,200,150",
+              "depth": 3,
+              "role": "text",
+              "text": "Email"
+            },
+            {
+              "bounds": "16,150,414,200",
+              "depth": 3,
+              "enabled": true,
+              "focused": true,
+              "hint": "you@example.com",
+              "id": "email",
+              "role": "input",
+              "value": "",
+              "visible": true
+            },
+            {
+              "bounds": "16,220,414,300",
+              "depth": 2,
+              "role": "container"
+            },
+            {
+              "bounds": "16,220,200,250",
+              "depth": 3,
+              "role": "text",
+              "text": "Password"
+            },
+            {
+              "bounds": "16,250,414,300",
+              "depth": 3,
+              "enabled": true,
+              "hint": "Password",
+              "id": "password",
+              "role": "input",
+              "secure": true,
+              "text": "********",
+              "value": "********",
+              "visible": true
+            },
+            {
+              "bounds": "16,320,414,400",
+              "depth": 2,
+              "role": "container"
+            },
+            {
+              "bounds": "16,320,60,360",
+              "checked": true,
+              "clickable": true,
+              "depth": 3,
+              "enabled": true,
+              "id": "remember",
+              "label": "Remember me",
+              "role": "checkbox"
+            },
+            {
+              "bounds": "300,320,414,360",
+              "clickable": true,
+              "depth": 3,
+              "enabled": false,
+              "id": "notify",
+              "label": "Notifications",
+              "role": "switch",
+              "selected": false
+            },
+            {
+              "bounds": "16,420,414,600",
+              "depth": 2,
+              "role": "container"
+            },
+            {
+              "bounds": "16,420,414,600",
+              "depth": 3,
+              "role": "list"
+            },
+            {
+              "bounds": "16,420,414,470",
+              "clickable": true,
+              "depth": 4,
+              "enabled": true,
+              "role": "listitem"
+            },
+            {
+              "bounds": "24,430,300,460",
+              "depth": 5,
+              "ext": {
+                "ext:flutter_key": "forgot",
+                "ext:flutter_semantics": "link"
+              },
+              "label": "Forgot password",
+              "role": "text",
+              "text": "Forgot password"
+            },
+            {
+              "bounds": "16,470,414,520",
+              "clickable": true,
+              "depth": 4,
+              "enabled": true,
+              "role": "listitem"
+            },
+            {
+              "bounds": "24,480,300,510",
+              "depth": 5,
+              "ext": {
+                "ext:flutter_key": "signup"
+              },
+              "role": "text",
+              "text": "Create account"
+            },
+            {
+              "bounds": "16,520,414,570",
+              "depth": 4,
+              "role": "listitem"
+            },
+            {
+              "bounds": "24,530,64,560",
+              "depth": 5,
+              "label": "Help",
+              "role": "image"
+            },
+            {
+              "bounds": "16,720,414,780",
+              "clickable": true,
+              "depth": 1,
+              "enabled": true,
+              "id": "submit",
+              "label": "Continue",
+              "role": "button",
+              "text": "Continue",
+              "visible": true
+            },
+            {
+              "bounds": "0,800,430,932",
+              "depth": 1,
+              "role": "container"
+            },
+            {
+              "bounds": "16,820,414,860",
+              "depth": 2,
+              "ext": {
+                "ext:app_build": "42"
+              },
+              "role": "text",
+              "text": "Version 1.0"
+            }
+          ],
+          "returned": 25,
+          "total": 25,
+          "truncated": false
+        }
+      ],
+      "isError": false
+    },
+    "tool": "get_ui_tree"
+  }
+]

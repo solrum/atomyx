@@ -182,6 +182,7 @@ done
 for entry in ${changed_files[@]+"${changed_files[@]}"}; do
   name="${entry%% *}"
   path="${entry#* }"
+  [ "$name" != "-" ] || name="the whole document"
   if ! has_surface_change; then
     echo "FAIL: schema change of '$name' in $path needs a trailer 'Surface-Change: <reason>' on a commit in $range" >&2
     failed=1
