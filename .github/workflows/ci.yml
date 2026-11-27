@@ -127,6 +127,10 @@ jobs:
         run: bash scripts/check-driver-port-names-test.sh
       - name: Driver port names gate
         run: bash scripts/check-driver-port-names.sh
+      - name: MCP driver calls gate test
+        run: bash scripts/check-mcp-driver-calls-test.sh
+      - name: MCP driver calls gate
+        run: bash scripts/check-mcp-driver-calls.sh
 
   actionlint:
     name: workflow lint

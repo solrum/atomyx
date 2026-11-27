@@ -1,0 +1,6 @@
+# Allowlist for check-mcp-driver-calls.sh. One entry per line, in the form
+#   <file relative to core>:<Method> # <reason>
+# Every entry must name a reason, and an entry that matches no call site
+# fails the gate, so the list shrinks as the call sites are removed.
+internal/mcp/device_session.go:AgentInfo # records the agent build info once at connect time, a read-only device property with no Orchestra method yet
+internal/mcp/server.go:AgentInfo # serves the agent build info of the active device to the run report, a read-only device property with no Orchestra method yet
