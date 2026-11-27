@@ -21,7 +21,7 @@ const (
 func iosDevicesProbe() device.Probe {
 	return device.NewStaticProbe([]device.Descriptor{
 		{ID: testSimulatorUDID, Platform: device.PlatformIOS, Name: "iPhone 15", Kind: device.KindSimulator, State: device.StateOnline},
-		{ID: testPhysicalUDID, Platform: device.PlatformIOS, Name: "Bulbasaur", Kind: device.KindDevice, State: device.StateOnline},
+		{ID: testPhysicalUDID, Platform: device.PlatformIOS, Name: "Test iPhone", Kind: device.KindDevice, State: device.StateOnline},
 	})
 }
 

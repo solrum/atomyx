@@ -9,7 +9,7 @@ import (
 func iosProbeFixture() Probe {
 	return NewStaticProbe([]Descriptor{
 		{ID: "SIM-UDID", Platform: PlatformIOS, Name: "iPhone 15", Kind: KindSimulator, State: StateOnline},
-		{ID: "00008101-AAAA", Platform: PlatformIOS, Name: "Bulbasaur", Kind: KindDevice, State: StateOnline},
+		{ID: "00008101-AAAA", Platform: PlatformIOS, Name: "Test iPhone", Kind: KindDevice, State: StateOnline},
 		{ID: "emulator-5554", Platform: PlatformAndroid, Kind: KindEmulator, State: StateOnline},
 	})
 }
