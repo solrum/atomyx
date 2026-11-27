@@ -24,7 +24,8 @@ of scope for this file.
 
 ```
 atomyx/
-├── CLAUDE.md                  AI-agent runtime instructions
+├── AGENTS.md                  AI-agent instructions, read by every agent tool
+├── CLAUDE.md                  imports AGENTS.md for Claude Code
 ├── README.md                  user-facing landing page
 ├── LICENSE
 ├── Makefile                   thin root orchestrator; delegates to core/Makefile

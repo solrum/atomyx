@@ -585,8 +585,8 @@ corresponding area. For the high-level map see
   transport.
 - **Never add a tool that duplicates an existing tool's intent.** The
   surface is deliberately small on purpose, because overlapping tools
-  cause measurable agent confusion (see `CLAUDE.md`'s non-negotiable
-  rules). Before adding a new tool under `core/internal/mcp`, confirm
+  cause measurable agent confusion, and the surface change gate enforces it (see
+  `.claude/rules/agent-surface.md`). Before adding a new tool under `core/internal/mcp`, confirm
   no existing tool (`tap`, `input_text`, `find_element`, and so on)
   can absorb the intent through a new parameter instead.
 - **Do not inline business logic in a tool handler.** Every tool under

@@ -57,6 +57,10 @@ Despite the `.claude/` location, this directory is exempted from
   them.
 - [`../rules/comments.md`](../rules/comments.md): rules for inline
   comments and doc comments in Go, Kotlin, and Swift source.
+- [`../rules/core-boundaries.md`](../rules/core-boundaries.md),
+  [`../rules/agent-surface.md`](../rules/agent-surface.md), and
+  [`../rules/public-repo.md`](../rules/public-repo.md): rules for the
+  runtime boundaries, the agent surface, and the public repository.
 - [`../rules/studio-architecture.md`](../rules/studio-architecture.md)
   and [`../rules/studio-testing.md`](../rules/studio-testing.md):
   layer and testing rules scoped to `apps/studio/`.
@@ -74,5 +78,7 @@ already answers:
   preserving locally** go to `.claude/docs/proposals/` or
   `.claude/docs/decisions/` as one short-slug-named file per
   proposal or decision. Both directories are gitignored.
-- **AI-agent runtime instructions** go to the repository root
-  `CLAUDE.md`, loaded into every session, so keep it tight.
+- **AI-agent instructions** go to the repository root `AGENTS.md`,
+  loaded into every session, so keep it tight. It holds how to work
+  and where to read, never code facts. A rule goes to `.claude/rules/`
+  with its enforcement, and a fact goes to the doc that owns it.

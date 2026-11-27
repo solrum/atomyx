@@ -2,7 +2,7 @@
 
 **Scope**: this file applies to source files under `apps/studio/`
 ONLY. The rest of the Atomyx workspace (`core/`, `platforms/`) is
-governed by `CLAUDE.md` and is unaffected by anything below.
+governed by `AGENTS.md` and is unaffected by anything below.
 
 The goal: Studio's UI layer must be replaceable without touching
 the rest of the system. Design kit swaps, component rewrites, even

@@ -10,7 +10,7 @@ top.
 
 Every markdown file in the repo is written in English, including
 `.claude/rules/*.md`, `.claude/docs/**/*.md`, `docs/**/*.md`,
-`README.md`, `CLAUDE.md`, and package-level and platform-level
+`README.md`, `AGENTS.md`, `CLAUDE.md`, and package-level and platform-level
 `README.md` files.
 
 Reason: Atomyx is an open-source framework with non-Vietnamese
