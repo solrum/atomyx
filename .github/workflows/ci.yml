@@ -53,6 +53,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The surface change gate reads the commits of the pushed range.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -79,6 +81,36 @@ jobs:
         run: node scripts/lint-banned-phrases.mjs
       - name: Doc path gate
         run: node scripts/lint-doc-paths.mjs
+      - name: Surface change gate test
+        run: bash scripts/check-surface-change-gate.sh
+      - name: Surface change gate
+        if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            bash scripts/surface-change-gate.sh "$PR_BASE...$PR_HEAD"
+          else
+            bash scripts/surface-change-gate.sh "$PUSH_BEFORE..$PUSH_AFTER"
+          fi
+      - name: MCP platform branch gate test
+        run: bash scripts/check-mcp-platform-branch-test.sh
+      - name: MCP platform branch gate
+        run: bash scripts/check-mcp-platform-branch.sh
+      - name: Agent launch gate test
+        run: bash scripts/check-no-agent-launch-test.sh
+      - name: Agent launch gate
+        run: bash scripts/check-no-agent-launch.sh
+      - name: Release workflow gate test
+        run: bash scripts/check-release-workflow-test.sh
+      - name: Release workflow shape gate
+        run: node scripts/check-release-workflow.mjs
+      - name: Private information guard test
+        run: bash scripts/check-private-info-test.sh
 
   actionlint:
     name: workflow lint
@@ -114,6 +146,20 @@ jobs:
         run: go install "github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}"
       - name: Scan the full history
         run: gitleaks git --no-banner --redact --verbose .
+      - name: Private information gate
+        if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            bash scripts/check-private-info.sh --ci "$PR_BASE..$PR_HEAD"
+          else
+            bash scripts/check-private-info.sh --ci "$PUSH_BEFORE..$PUSH_AFTER"
+          fi
 
   ci-ok:
     name: ci-ok
