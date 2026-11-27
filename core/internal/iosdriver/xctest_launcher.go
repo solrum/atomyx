@@ -113,9 +113,10 @@ const (
 	XctestErrLaunchTimeout XctestLauncherErrorCode = "launch-timeout"
 	XctestErrSpawnExit     XctestLauncherErrorCode = "spawn-exit"
 	// XctestErrSimUnavailable means the runner build could not find its
-	// simulator destination, so nothing was compiled. The causes are a
-	// simulator that is not booted yet or a simulator service in a
-	// transient state. A simulator whose iOS runtime is missing never
+	// simulator destination, so nothing was compiled. A shut-down
+	// simulator does not cause this, because xcodebuild builds for it.
+	// The causes are a simulator that is still starting or a simulator
+	// service in a transient state. A simulator whose iOS runtime is missing never
 	// reaches the build, because resolving the device already reports it
 	// as a setup failure.
 	XctestErrSimUnavailable XctestLauncherErrorCode = "sim-unavailable"

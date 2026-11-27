@@ -152,7 +152,7 @@ func TestProvisionFailure_UnavailableDeviceIsUnreachable(t *testing.T) {
 			code:          iosdriver.XctestErrSimUnavailable,
 			wantCode:      diag.CodeAgentUnreachable,
 			wantTransient: true,
-			wantRemedy:    "Boot the simulator and wait until it finishes starting, then try again.",
+			wantRemedy:    "Wait until the simulator finishes starting, then try again.",
 		},
 		{
 			name:       "build timeout",

@@ -90,7 +90,7 @@ func launchCode(err *XctestLauncherError) string {
 func launchRemedy(err *XctestLauncherError) string {
 	switch err.Code {
 	case XctestErrSimUnavailable:
-		return "Boot the simulator and wait until it finishes starting, then try again."
+		return "Wait until the simulator finishes starting, then try again."
 	case XctestErrRunnerMismatch:
 		return "Stop the other runner or release the port it uses, then try again."
 	case XctestErrBuildTimeout:
