@@ -53,6 +53,7 @@ linters:
     - revive
     - nakedret
     - gocritic
+    - depguard
   # govet's shadow analyzer is intentionally left off (it is not in
   # govet's default set). Every shadow hit surveyed across this tree was
   # an inner `err := ...` reused within its own if or switch scope and
@@ -68,6 +69,31 @@ linters:
         - name: exported
           severity: warning
           disabled: false
+    depguard:
+      rules:
+        # The set of executables core runs has one owner, the process
+        # package, so a starting point for an agent CLI or any other
+        # external command is found in one place. os/exec stays legal in
+        # tests, in the drivertest device gating helpers that probe the
+        # host SDK, and in the files below that only use the
+        # exec.ErrNotFound sentinel or exec.LookPath to tell a missing
+        # tool from a failed one. None of those starts a process.
+        os-exec-owner:
+          list-mode: lax
+          files:
+            - $all
+            - "!$test"
+            - "!**/internal/process/**"
+            - "!**/internal/driver/drivertest/gating.go"
+            - "!**/internal/androiddriver/agent_launcher.go"
+            - "!**/internal/cli/setup_android_agent.go"
+            - "!**/internal/device/android_agent_errors.go"
+            - "!**/internal/device/android_probe.go"
+            - "!**/internal/iosdriver/iproxy.go"
+            - "!**/internal/iosdriver/xctest_launcher.go"
+          deny:
+            - pkg: os/exec
+              desc: start external processes through internal/process so the set of executables core runs has one owner
     nakedret:
       # A naked return is tolerated only in very short functions, where
       # the reader can still see every named result on screen.
