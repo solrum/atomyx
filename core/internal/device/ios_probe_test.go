@@ -203,3 +203,26 @@ func udids(entries []iosDeviceEntry) []string {
 	}
 	return out
 }
+
+const bootedUnavailableSimctlJSON = `{
+  "devices": {
+    "com.apple.CoreSimulator.SimRuntime.iOS-17-4": [
+      {"udid": "SIM-BOOTED-BROKEN", "name": "iPhone 17 Pro", "state": "Booted", "isAvailable": false, "availabilityError": "runtime profile not found"}
+    ]
+  }
+}`
+
+func TestIosBootedSimulatorProbe_Scan_DropsABootedSimulatorThatIsUnavailable(t *testing.T) {
+	fake := process.NewFake()
+	fake.Stub(process.ExactMatch("xcrun", "simctl", "list", "devices", "--json"), process.Result{Stdout: bootedUnavailableSimctlJSON}, nil)
+	fake.Stub(process.ExactMatch("idevice_id", "-l"), process.Result{Stdout: ""}, nil)
+
+	report := NewIosBootedSimulatorProbe(fake).ScanReport(context.Background())
+	if len(report.Devices) != 0 {
+		t.Fatalf("Devices = %+v, want none for a booted but unavailable simulator", report.Devices)
+	}
+	want := []UnavailableSimulator{{UDID: "SIM-BOOTED-BROKEN", Name: "iPhone 17 Pro", Reason: "runtime profile not found"}}
+	if !reflect.DeepEqual(report.Unavailable, want) {
+		t.Fatalf("Unavailable = %+v, want %+v", report.Unavailable, want)
+	}
+}
