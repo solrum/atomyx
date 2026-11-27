@@ -179,7 +179,7 @@ e2e:
 	@bash scripts/e2e.sh "$(PLATFORM)"
 
 # Point git at the versioned hooks in scripts/hooks (the commit size
-# check). Run once per clone.
+# check and the private information guard). Run once per clone.
 hooks:
 	@git config core.hooksPath scripts/hooks
 	@echo "OK: git hooks now read from scripts/hooks"

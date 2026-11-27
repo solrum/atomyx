@@ -94,13 +94,19 @@ Three files carry the number and change together:
 fails unless each file declares the number exactly once and all three
 are equal.
 
-## Commit size hook
+## Git hooks
 
-Install the hook once per clone with `make hooks`, which sets
-`core.hooksPath` to `scripts/hooks`. The `commit-msg` hook counts the
-lines added and removed in the staged change and rejects a commit
-above 400 changed lines. Binary files and the four generated JSON
-Schema files are not counted, and a merge commit is skipped.
+Install the hooks once per clone with `make hooks`, which sets
+`core.hooksPath` to `scripts/hooks`. It installs both hooks:
+
+- `commit-msg` is the commit size hook.
+- `pre-push` is the private information guard, described in
+  `.claude/rules/public-repo.md`.
+
+The `commit-msg` hook counts the lines added and removed in the staged
+change and rejects a commit above 400 changed lines. Binary files and
+the four generated JSON Schema files are not counted, and a merge
+commit is skipped.
 
 A commit that cannot be split carries a trailer line in its message
 stating why:
@@ -113,6 +119,15 @@ An amend counts only the staged delta, not the lines already in the
 commit. `git commit --no-verify` bypasses the hook.
 `bash scripts/check-commit-size-hook.sh`, run by the root `make check`,
 tests the hook against a temporary repository.
+
+The `pre-push` hook scans the commits being pushed for private
+information and blocks the push with the commit, file, line, and a
+masked value. Put real device values in the ignored
+`platforms/ios-agent/device.env`, and list unusual names or emails in
+`.git/info/private-denylist`. CI runs the pattern half of the same
+check, so `git push --no-verify` does not get a pattern match past CI.
+`bash scripts/check-private-info-test.sh` tests the guard and the hook
+against a temporary repository and a local bare remote.
 
 ## Regenerating the JSON Schema files
 
