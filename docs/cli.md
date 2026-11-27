@@ -1194,17 +1194,21 @@ an `atomyx-mcp` server, can drive a device at a time.
   the missing piece and the remedy names the install or build step. When
   `adb` is missing, no platform was named through `--platform` or the
   selected config environment, and iOS devices are connected, the remedy
-  also says to pass `--platform ios` to use one of them. A
+  also says to pass `--platform ios` to use one of them. When
+  no platform was named and a `--device` id is not listed by `adb` but
+  names a connected iOS device, a booted simulator or an iPhone, the
+  command fails with `DEVICE_NOT_FOUND` and the remedy "Pass --platform
+  ios to use this iOS device." An id that no scan lists is still passed
+  to `adb` as an Android serial. A
   runner that was built and launched but never answered fails with
   `AGENT_UNREACHABLE`.
   So does a build that could not use the device, because it is not
   connected, not paired, locked, or still preparing for development.
   Connect and unlock the device, wait until it finishes preparing, then
   run the command again. A build that could not use an available
-  simulator, because it is not booted yet or the simulator service is in
-  a transient state, also fails with `AGENT_UNREACHABLE`. Boot the
-  simulator and wait until it finishes starting, then run the command
-  again.
+  simulator, because it is still starting or the simulator service is in
+  a transient state, also fails with `AGENT_UNREACHABLE`. Wait until the
+  simulator finishes starting, then run the command again.
 - After the build, taking the device and launching its driver has its
   own budget of 120 seconds by default, which excludes the build. A
   runner that is already fresh launches without waiting for another

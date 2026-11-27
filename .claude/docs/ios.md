@@ -290,13 +290,13 @@ device fails first with `AGENT_SETUP_FAILED` and the remedy to install
 the simulator's iOS runtime in Xcode, or pick an available simulator,
 and listing devices shows it as a warning instead of a device. A
 simulator build that still cannot find its destination gets the
-launcher code `sim-unavailable`. The causes are a simulator that is not
-booted yet or a simulator service in a transient state. That case, a
+launcher code `sim-unavailable`. The causes are a simulator that is still
+starting or a simulator service in a transient state. That case, a
 build that could not use a physical device because it is not
 connected, not paired, locked, or still preparing for development, and
 a runner that launched but never answered are `AGENT_UNREACHABLE`. The
-simulator remedy is to boot the simulator and wait until it finishes
-starting, then try again. A build that outlasted the launcher's
+simulator remedy is to wait until the simulator finishes starting, then
+try again. A build that outlasted the launcher's
 build timeout is `RUNNER_BUILD_TIMEOUT`, and a build stopped because
 the caller canceled or ran out of time returns the caller's own context
 error.
