@@ -7,7 +7,7 @@ under its own conventions and is unaffected by anything below.
 **Purpose**: answers "how is Studio tested, and what must I cover
 before merging?". Read it before adding a test, adding a feature
 with logic, or changing the test/coverage tooling. It does NOT
-cover the layer-import rules (`studio-architecture.md`) or the
+cover the layer-import rules (`SKILL.md` next to this file) or the
 feature folder shape (`feature-structure.md`).
 
 If a rule here conflicts with what a task requires, stop and

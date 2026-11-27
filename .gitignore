@@ -97,16 +97,20 @@ desktop.ini
 .atomyx/
 .mcp.json
 
-# ─── .claude/ — local-only config + cached state, EXCEPT docs/rules/ ───
-# .claude/docs/ and .claude/rules/ hold contributor + AI-agent
-# documentation and coding rules that MUST be tracked (so
-# collaborators and future Claude sessions can read them). Settings,
-# caches, and per-machine state stay ignored.
+# .claude/ is local config and cached state, except docs, rules,
+# skills and agents. Those hold contributor and AI-agent documentation,
+# rules, coding skills and subagent definitions, which must be tracked
+# so collaborators and future sessions read them. Settings, caches and
+# per-machine state stay ignored.
 .claude/*
 !.claude/docs/
 !.claude/docs/**
 !.claude/rules/
 !.claude/rules/**
+!.claude/skills/
+!.claude/skills/**
+!.claude/agents/
+!.claude/agents/**
 
 # ─── iOS agent per-contributor config ──────────────────────────────
 # device.env holds DEVICE_UDID / DEV_TEAM / BUNDLE_ID per contributor.

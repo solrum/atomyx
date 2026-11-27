@@ -1,3 +1,8 @@
+---
+name: atomyx-studio
+description: Architecture and testing rules for the Atomyx Studio desktop app under apps/studio. Load before creating, editing or reviewing any file there. The testing rules are in testing.md next to this file.
+---
+
 # Atomyx Studio: architecture rules
 
 **Scope**: this file applies to source files under `apps/studio/`
@@ -296,9 +301,8 @@ committing.
 
 ## 11. Why these rules don't leak elsewhere
 
-This file lives in `.claude/rules/` alongside project-wide rules
-(`comments.md`, `docs.md`) but its scope line makes clear it
-applies only to `apps/studio/`. The enforcement mechanisms are
+This skill sits next to the repo-wide skills for comments and docs,
+but its scope line makes clear it applies only to `apps/studio/`. The enforcement mechanisms are
 also scoped:
 
 - TypeScript references live under `apps/studio/`.

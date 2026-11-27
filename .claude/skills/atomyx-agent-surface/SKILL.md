@@ -1,3 +1,8 @@
+---
+name: atomyx-agent-surface
+description: Rules for changing the MCP tool surface, MCP prompts, the default get_ui_tree output, device conditions, release artifacts, or anything that starts an agent process. Load before writing or reviewing such a change.
+---
+
 # Atomyx: agent surface, orchestration, and release rules
 
 ## Purpose
@@ -17,8 +22,8 @@ What this file does NOT cover:
   `.claude/docs/development.md` and `.claude/docs/tools.md`.
 - The layer import graph inside `core/internal`. See
   `core/.go-arch-lint.yml` and `.claude/docs/architecture.md`.
-- Comment and docs style. See `comments.md` and `docs.md` in this
-  folder.
+- Comment and docs style. See the `atomyx-code-comments` and
+  `atomyx-docs` skills.
 
 ## TL;DR
 

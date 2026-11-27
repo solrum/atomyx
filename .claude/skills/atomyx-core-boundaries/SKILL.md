@@ -1,3 +1,8 @@
+---
+name: atomyx-core-boundaries
+description: Runtime boundary rules for changing Go code under core/, the Android agent or the iOS agent. Covers handler orchestration, the Driver port, platform adapters, package direction, Android node caching, the iOS host app and the iOS bridge. Load before writing or reviewing such code.
+---
+
 # Atomyx: runtime boundary rules
 
 ## Purpose
@@ -12,7 +17,7 @@ breaking it reintroduced a bug the team had already fixed.
 What this file does NOT cover:
 
 - The MCP tool surface, prompts, device conditions, agent processes and
-  release artifacts. See `agent-surface.md` in this folder.
+  release artifacts. See the `atomyx-agent-surface` skill.
 - How the runtime is built and why. See `.claude/docs/architecture.md`.
 - Platform traps in depth. See `.claude/docs/pitfalls.md`.
 
