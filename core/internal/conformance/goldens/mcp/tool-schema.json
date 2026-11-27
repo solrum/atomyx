@@ -26,6 +26,13 @@
       "type": "object"
     }
   },
+  "check_health": {
+    "description": "Report whether a device is currently bound to this session and, when one is, whether it answers a quick liveness check. Returns selected and healthy booleans, a state (unselected, idle, running, released, borrowed or lost), plus a code and remedy when unhealthy. When the agent reports them, it also returns agentVersion (the agent build) and protocolVersion (the wire protocol version). The result may carry `warnings`, advisory notes that never change `healthy`. Does not run a flow or change app state. Call this to diagnose a stalled session before retrying an action, instead of guessing from a timed-out call.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
   "delete_bug": {
     "description": "Delete a persisted bug report. Removes BOTH `bugs/\u003cid\u003e` and its sibling `bugs/\u003cid\u003e/screenshot` key when present, so no orphan screenshot payloads are left behind. Returns ok:false when the id is not found (before any delete happens, so partial-delete states are impossible).",
     "inputSchema": {

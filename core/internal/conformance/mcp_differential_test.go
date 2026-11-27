@@ -24,6 +24,11 @@ import (
 // schema map against.
 var mcpToolSchemaGoldenRelPath = filepath.Join("mcp", "tool-schema.json")
 
+// mcpPromptSchemaGoldenRelPath is the golden fixture
+// TestMcpPromptSchemaDifferential checks the Go MCP server's prompt
+// list against.
+var mcpPromptSchemaGoldenRelPath = filepath.Join("mcp", "prompt-schema.json")
+
 const mcpConformanceTimeout = 15 * time.Second
 
 // mcpConformanceEpoch is the instant the server under test sees as
@@ -95,31 +100,17 @@ type mcpToolSchema struct {
 	InputSchema any    `json:"inputSchema"`
 }
 
-// goOnlyMcpTools lists tool names the Go MCP server registers that
-// the frozen golden's tool list does not carry, because the reference
-// implementation never had a matching tool. This differential's job is
-// to keep every shared tool byte-identical to the golden; a tool
-// deliberately unique to Go is out of scope for it, so this set is
-// excluded from the comparison rather than causing a perpetual,
-// expected mismatch.
-var goOnlyMcpTools = map[string]bool{
-	"check_health": true,
-}
-
 func mcpToolSchemaMap(tools []*mcp.Tool) map[string]mcpToolSchema {
 	out := make(map[string]mcpToolSchema, len(tools))
 	for _, tool := range tools {
-		if goOnlyMcpTools[tool.Name] {
-			continue
-		}
 		out[tool.Name] = mcpToolSchema{Description: tool.Description, InputSchema: tool.InputSchema}
 	}
 	return out
 }
 
 // TestMcpToolSchemaDifferential diffs the Go MCP server's tools/list
-// response against a frozen golden fixture of the shared tool
-// schemas.
+// response against a frozen golden fixture. Every registered tool is
+// compared, with no exclusions.
 func TestMcpToolSchemaDifferential(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), mcpConformanceTimeout)
 	defer cancel()
@@ -138,6 +129,49 @@ func TestMcpToolSchemaDifferential(t *testing.T) {
 	}
 
 	checkGolden(t, mcpToolSchemaGoldenRelPath, goJSON, DiffJSON)
+}
+
+// mcpPromptSchema is the prompts/list shape the prompt differential
+// compares, keyed by prompt name.
+type mcpPromptSchema struct {
+	Description string `json:"description"`
+	Arguments   any    `json:"arguments"`
+}
+
+func mcpPromptSchemaMap(prompts []*mcp.Prompt) map[string]mcpPromptSchema {
+	out := make(map[string]mcpPromptSchema, len(prompts))
+	for _, prompt := range prompts {
+		out[prompt.Name] = mcpPromptSchema{Description: prompt.Description, Arguments: prompt.Arguments}
+	}
+	return out
+}
+
+// TestMcpPromptSchemaDifferential diffs the Go MCP server's
+// prompts/list response against a frozen golden fixture. A server
+// that registers no prompt does not advertise the prompts capability,
+// and its list is the empty map.
+func TestMcpPromptSchemaDifferential(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), mcpConformanceTimeout)
+	defer cancel()
+
+	goSession, closeGo := newGoMcpClientSession(t, ctx, nil, nil)
+	defer closeGo()
+
+	var prompts []*mcp.Prompt
+	if init := goSession.InitializeResult(); init != nil && init.Capabilities != nil && init.Capabilities.Prompts != nil {
+		listed, err := goSession.ListPrompts(ctx, nil)
+		if err != nil {
+			t.Fatalf("Go ListPrompts: %v", err)
+		}
+		prompts = listed.Prompts
+	}
+
+	goJSON, err := json.Marshal(mcpPromptSchemaMap(prompts))
+	if err != nil {
+		t.Fatalf("marshaling Go prompt schemas: %v", err)
+	}
+
+	checkGolden(t, mcpPromptSchemaGoldenRelPath, goJSON, DiffJSON)
 }
 
 // mcpStepOutcome is one step's live, normalized outcome.
