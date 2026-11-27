@@ -115,6 +115,10 @@ jobs:
         run: bash scripts/check-android-node-cache-test.sh
       - name: Android node cache gate
         run: bash scripts/check-android-node-cache.sh
+      - name: iOS host no-server gate test
+        run: bash scripts/check-ios-host-no-server-test.sh
+      - name: iOS host no-server gate
+        run: bash scripts/check-ios-host-no-server.sh
 
   actionlint:
     name: workflow lint
