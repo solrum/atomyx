@@ -1,0 +1,18 @@
+# Synthetic values that the private info guard accepts. One entry per
+# line as `value  # reason`. An entry matches when a finding contains
+# it. Only synthetic values belong here, and the reason says why the
+# value is not real. A real value never goes in this file.
+
+00008110-000A1B2C3D4E5F60  # synthetic iPhone UDID used in resolver and CLI tests
+00008030-0011223344556677  # synthetic iPhone UDID with an obvious counting pattern
+00008030-001A2D3E1401002E  # example UDID shown in the MCP tool reference
+00000000-0000000000000000  # all-zero placeholder UDID in a build failure fixture
+@test.com  # reserved style test domain used by fixture addresses
+a@b.co  # placeholder address in validation tests
+Jane Doe (  # invented person name in signing identity parser tests
+Test Person (  # invented person name in signing identity parser tests
+Other Person (  # invented person name in signing identity parser tests
+Old Person (  # invented person name in signing identity parser tests
+TTTTT11111  # placeholder team id in setup tests
+AAAAA11111  # placeholder team id in setup tests
+Apple Development: X (  # one-letter placeholder name in a signing identity parser test
