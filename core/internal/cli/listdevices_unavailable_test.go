@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"dev.atomyx/internal/device"
+	"dev.atomyx/internal/diag"
 )
 
 const cliUnavailableSimUDID = "5A1C0DE0-0000-4000-8000-000000000003"
@@ -79,5 +80,14 @@ func TestResolveDescriptorUnavailableSimulatorIsASetupFailure(t *testing.T) {
 				t.Fatalf("err = %q, want it to carry the availability error", err)
 			}
 		})
+	}
+}
+
+func TestResolveDescriptorIOSIdWithoutPlatformNamesTheIOSPlatform(t *testing.T) {
+	_, err := resolveDescriptor(context.Background(), unavailableSimulatorListProbe(), nil, "", testSimulatorUDID)
+	code, message, remedy := diag.Describe(err)
+	if code != diag.CodeDeviceNotFound || remedy != "Pass --platform ios to use this iOS device." ||
+		message != "device "+testSimulatorUDID+" is an iOS device, not an Android device" {
+		t.Fatalf("got %s %q %q, want DEVICE_NOT_FOUND with the iOS platform remedy", code, message, remedy)
 	}
 }

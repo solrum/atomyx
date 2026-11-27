@@ -57,16 +57,21 @@ func (e *DefaultPlatformUnavailableError) Unwrap() error { return e.Err }
 // that scan finds a device it wraps the failure in a
 // *DefaultPlatformUnavailableError so the caller can tell the user how
 // to name iOS instead. The extra scan runs the iOS tooling, so only a
-// caller that can act on the suggestion should pay for it. A
+// caller that can act on the suggestion should pay for it. The iOS
+// tooling runs at most once per call. When platform is empty and id is
+// not an Android device but names a usable iOS device, it returns a
+// DEVICE_NOT_FOUND error telling the caller to pass the iOS platform,
+// instead of treating the id as an Android serial. A
 // *SimulatorUnavailableError is returned unwrapped, because it already
 // names the iOS simulator the caller meant.
 func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string) (Descriptor, error) {
-	desc, err := ResolveDescriptor(ctx, probe, runners, platform, id)
+	ios := &iosScanMemo{ctx: ctx, probe: probe}
+	desc, err := resolveDescriptor(ctx, probe, runners, platform, id, ios, true)
 	var unavailable *SimulatorUnavailableError
-	if err == nil || platform != "" || errors.As(err, &unavailable) {
+	if err == nil || platform != "" || errors.As(err, &unavailable) || ios.namedIOS {
 		return desc, err
 	}
-	for _, d := range scanPlatformReport(ctx, probe, PlatformIOS).Devices {
+	for _, d := range ios.report().Devices {
 		if d.Platform == PlatformIOS {
 			return Descriptor{}, &DefaultPlatformUnavailableError{Err: err, IOSDevicesConnected: true}
 		}
@@ -129,6 +134,43 @@ func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runne
 //     while the number of connected iPhones is not exactly one,
 //     returns a *DeviceNotFoundError with an empty id.
 func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string) (Descriptor, error) {
+	return resolveDescriptor(ctx, probe, runners, platform, id, &iosScanMemo{ctx: ctx, probe: probe}, false)
+}
+
+// iosScanMemo runs the iOS scan on first use and returns the same
+// report afterwards, so one resolve never scans iOS twice.
+type iosScanMemo struct {
+	ctx   context.Context
+	probe Probe
+	done  bool
+	rep   ScanReport
+	// namedIOS is set when the resolve rejected its id as an iOS device.
+	namedIOS bool
+}
+
+func (m *iosScanMemo) report() ScanReport {
+	if !m.done {
+		m.rep = scanPlatformReport(m.ctx, m.probe, PlatformIOS)
+		m.done = true
+	}
+	return m.rep
+}
+
+// usableIOSDevice reports whether the scan lists id as a usable iOS
+// device, ignoring case.
+func usableIOSDevice(devices []Descriptor, id string) bool {
+	for _, d := range devices {
+		if d.Platform == PlatformIOS && strings.EqualFold(d.ID, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveDescriptor implements ResolveDescriptor over a shared iOS scan.
+// rejectIOSID makes an empty platform with an id that only iOS lists
+// fail instead of passing through as an Android serial.
+func resolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string, ios *iosScanMemo, rejectIOSID bool) (Descriptor, error) {
 	if platform != PlatformIOS {
 		named := id != ""
 		if !named {
@@ -136,8 +178,18 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 		}
 		report := scanPlatformReport(ctx, probe, PlatformAndroid)
 		if platform == "" && named && !listsAndroidSerial(report.Devices, id) {
-			if err := unavailableSimulatorError(scanPlatformReport(ctx, probe, PlatformIOS).Unavailable, id); err != nil {
+			iosReport := ios.report()
+			if err := unavailableSimulatorError(iosReport.Unavailable, id); err != nil {
 				return Descriptor{}, err
+			}
+			if rejectIOSID && usableIOSDevice(iosReport.Devices, id) {
+				ios.namedIOS = true
+				return Descriptor{}, diag.New(
+					diag.CodeDeviceNotFound,
+					fmt.Sprintf("device %s is an iOS device, not an Android device", id),
+					"Pass --platform ios to use this iOS device.",
+					nil,
+				)
 			}
 		}
 		if err := report.FailureFor(PlatformAndroid); err != nil {
@@ -148,7 +200,7 @@ func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 	if id == "" {
 		return resolveServedRunner(ctx, probe, runners)
 	}
-	report := scanPlatformReport(ctx, probe, PlatformIOS)
+	report := ios.report()
 	for _, d := range report.Devices {
 		if d.Platform == PlatformIOS && strings.EqualFold(d.ID, id) {
 			desc := Descriptor{ID: d.ID, Platform: PlatformIOS, Name: d.Name, Kind: d.Kind, State: d.State}
