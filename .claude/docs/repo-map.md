@@ -161,7 +161,7 @@ command to run each one directly.
 ## `apps/studio/`
 
 Desktop IDE. Separate rules apply. See `apps/studio/README.md` and
-`.claude/rules/studio-architecture.md`. Out of scope for the rest of
+`.claude/skills/atomyx-studio/SKILL.md`. Out of scope for the rest of
 this document.
 
 ## `examples/` and `docs/`

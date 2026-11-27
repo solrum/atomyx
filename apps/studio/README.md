@@ -63,7 +63,7 @@ Prerequisites:
 
 Studio is organized in four layers with a strict one-way
 dependency rule. **Read
-[`.claude/rules/studio-architecture.md`](../../.claude/rules/studio-architecture.md)
+[`.claude/skills/atomyx-studio/SKILL.md`](../../.claude/skills/atomyx-studio/SKILL.md)
 before changing anything under `src/`.**
 
 ```

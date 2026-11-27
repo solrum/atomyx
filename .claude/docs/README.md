@@ -52,22 +52,20 @@ Despite the `.claude/` location, this directory is exempted from
 
 ## See also
 
-- [`../rules/docs.md`](../rules/docs.md): rules for every markdown
-  file in the repository. Read before creating or editing any of
-  them.
-- [`../rules/comments.md`](../rules/comments.md): rules for inline
-  comments and doc comments in Go, Kotlin, and Swift source.
-- [`../rules/core-boundaries.md`](../rules/core-boundaries.md),
-  [`../rules/agent-surface.md`](../rules/agent-surface.md), and
-  [`../rules/public-repo.md`](../rules/public-repo.md): rules for the
-  runtime boundaries, the agent surface, and the public repository.
-- [`../rules/studio-architecture.md`](../rules/studio-architecture.md)
-  and [`../rules/studio-testing.md`](../rules/studio-testing.md):
-  layer and testing rules scoped to `apps/studio/`.
+- [`../rules/`](../rules/): the few rules every session loads, which
+  are the public repository rule and the list of changes that need the
+  owner's approval.
+- [`../skills/`](../skills/): coding rules loaded on demand, one skill
+  per area: `atomyx-docs` for markdown, `atomyx-code-comments` for
+  comments and user-facing strings, `atomyx-core-boundaries` for the
+  runtime boundaries, `atomyx-agent-surface` for the agent surface and
+  releases, and `atomyx-studio` for `apps/studio/`.
+- [`../agents/`](../agents/): the subagents that load those skills,
+  `core-engineer`, `docs-writer` and `code-reviewer`.
 
 ## Adding a new doc
 
-Before writing, read [`../rules/docs.md`](../rules/docs.md) and
+Before writing, read [`../skills/atomyx-docs/SKILL.md`](../skills/atomyx-docs/SKILL.md) and
 confirm the new file answers a question none of the files above
 already answers:
 
@@ -80,5 +78,7 @@ already answers:
   proposal or decision. Both directories are gitignored.
 - **AI-agent instructions** go to the repository root `AGENTS.md`,
   loaded into every session, so keep it tight. It holds how to work
-  and where to read, never code facts. A rule goes to `.claude/rules/`
-  with its enforcement, and a fact goes to the doc that owns it.
+  and where to read, never code facts. A coding rule goes to a skill
+  under `.claude/skills/` with its enforcement. Only a rule every
+  session needs goes to `.claude/rules/`. A fact goes to the doc that
+  owns it.

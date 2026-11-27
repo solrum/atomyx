@@ -13,7 +13,8 @@ everyone and cannot be recalled.
 What this file does NOT cover:
 
 - Secrets such as tokens and keys. The secret scan in CI covers them.
-- Release signing material. See `agent-surface.md` in this folder.
+- Release signing material. See the `atomyx-agent-surface` skill in
+  `.claude/skills/`.
 
 ## TL;DR
 
