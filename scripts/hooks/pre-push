@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+#
+# pre-push hook: blocks a push when the outgoing commits add private
+# information. The repository is public, so a UDID, a signing
+# identity, a team id or a personal email must never leave this
+# machine. For each pushed ref it scans the commits the remote does
+# not have yet. A new branch is scanned against every remote ref, so
+# only commits no remote has seen are checked.
+#
+# The check is scripts/check-private-info.sh. CI runs its pattern half
+# on every push, so `git push --no-verify` only delays a failure for
+# pattern matches. Exact local values are checked only here.
+set -euo pipefail
+
+readonly ZERO_SHA="0000000000000000000000000000000000000000"
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+check="$script_dir/../check-private-info.sh"
+remote="${1:-origin}"
+
+status=0
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  if [ "$local_sha" = "$ZERO_SHA" ]; then
+    continue
+  fi
+  if [ "$remote_sha" != "$ZERO_SHA" ] && git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+    range=("${remote_sha}..${local_sha}")
+  else
+    range=("$local_sha" --not --remotes)
+  fi
+  if ! "$check" "${range[@]}"; then
+    status=1
+  fi
+done
+
+if [ "$status" -ne 0 ]; then
+  echo "push to '$remote' blocked by the private info guard." >&2
+fi
+exit "$status"
