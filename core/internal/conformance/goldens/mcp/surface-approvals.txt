@@ -1,0 +1,15 @@
+# Surface approval log. The surface change gate reads only the lines a
+# commit range adds to this file, so an approval is recorded by adding
+# one line and an old line never approves a new change. Append only.
+#
+# Entry forms, one per line, with a reason that states what was approved:
+#   change: <reason>
+#       approves a schema change and a changed default get_ui_tree golden.
+#   add <name>: <reason>
+#       approves a tool or prompt name being added or removed.
+#
+# A line that starts with a hash sign is a comment. An entry without a
+# reason does not count. The owner decides what is approved.
+add check_health: owner approved freezing the existing tool in the schema golden
+change: owner approved the list_devices description change
+change: owner approved the default get_ui_tree golden

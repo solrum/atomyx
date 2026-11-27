@@ -3,8 +3,8 @@
 # Behavior test for scripts/surface-change-gate.sh. It builds throwaway
 # git repositories with a golden directory, commits changes of each
 # kind, and asserts that the gate passes or fails on the range, with and
-# without the approval trailers, for both the pull request and the push
-# range shapes.
+# without lines added to the approval log, for both the pull request and
+# the push range shapes.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -16,6 +16,7 @@ trap 'rm -rf "$work"' EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 readonly DIR="core/internal/conformance/goldens/mcp"
+readonly LOG="surface-approvals.txt"
 failures=0
 repo="$work/repo"
 
@@ -31,6 +32,7 @@ new_repo() {
   echo '{}' > "$repo/$DIR/prompt-schema.json"
   echo '[{"nodes":[]}]' > "$repo/$DIR/get-ui-tree-default.json"
   echo '[1]' > "$repo/$DIR/device-selection.json"
+  printf '# approvals\n' > "$repo/$DIR/$LOG"
   git -C "$repo" add -A
   git -C "$repo" commit -q -m base
 }
@@ -38,6 +40,11 @@ new_repo() {
 # write FILE CONTENT overwrites a golden in the fixture repo.
 write() {
   printf '%s\n' "$2" > "$repo/$DIR/$1"
+}
+
+# approve LINE appends LINE to the approval log in the fixture repo.
+approve() {
+  printf '%s\n' "$1" >> "$repo/$DIR/$LOG"
 }
 
 # commit MESSAGE commits every pending change.
@@ -78,87 +85,117 @@ expect "unlocked golden change passes" 0 "HEAD~1..HEAD"
 new_repo
 write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
 commit "tighten tap"
-expect "schema change without trailer fails" 1 "HEAD~1..HEAD" "Surface-Change"
+expect "schema change without an approval fails" 1 "HEAD~1..HEAD" "change:"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
-commit "tighten tap
+approve "change: clarify the tap description"
+commit "tighten tap"
+expect "schema change with an approval passes" 0 "HEAD~1..HEAD"
 
-Surface-Change: clarify the tap description"
-expect "schema change with trailer passes" 0 "HEAD~1..HEAD"
+new_repo
+write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
+approve "change:"
+commit "tighten tap"
+expect "change entry without a reason fails" 1 "HEAD~1..HEAD" "change:"
+
+new_repo
+write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
+approve "change:   "
+commit "tighten tap"
+expect "change entry with a blank reason fails" 1 "HEAD~1..HEAD" "change:"
+
+new_repo
+write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
+approve "# change: clarify the tap description"
+commit "tighten tap"
+expect "commented entry does not count" 1 "HEAD~1..HEAD" "change:"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"a"},"swipe":{"description":"b"},"probe_tool":{"description":"p"}}'
 commit "add tool"
-expect "new tool without trailer fails" 1 "HEAD~1..HEAD" "probe_tool"
+expect "new tool without an approval fails" 1 "HEAD~1..HEAD" "probe_tool"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"a"},"swipe":{"description":"b"},"probe_tool":{"description":"p"}}'
-commit "add tool
-
-Surface-Add: probe_tool: owner approved the probe"
-expect "new tool with matching trailer passes" 0 "HEAD~1..HEAD"
+approve "add probe_tool: owner approved the probe"
+commit "add tool"
+expect "new tool with a matching entry passes" 0 "HEAD~1..HEAD"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"a"},"swipe":{"description":"b"},"probe_tool":{"description":"p"}}'
-commit "add tool
-
-Surface-Add: other_tool: wrong name"
+approve "add other_tool: wrong name"
+commit "add tool"
 expect "new tool with another name fails" 1 "HEAD~1..HEAD" "probe_tool"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"a"},"swipe":{"description":"b"},"probe_tool":{"description":"p"}}'
-commit "add tool
+approve "add probe_tool:"
+commit "add tool"
+expect "add entry without a reason fails" 1 "HEAD~1..HEAD" "probe_tool"
 
-Surface-Add: probe_tool:"
-expect "trailer without a reason fails" 1 "HEAD~1..HEAD" "probe_tool"
+new_repo
+write tool-schema.json '{"tap":{"description":"a"},"swipe":{"description":"b"},"probe_tool":{"description":"p"}}'
+approve "change: owner approved the probe"
+commit "add tool"
+expect "change entry does not approve a new name" 1 "HEAD~1..HEAD" "probe_tool"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"a"}}'
 commit "remove tool"
-expect "removed tool without trailer fails" 1 "HEAD~1..HEAD" "swipe"
+expect "removed tool without an approval fails" 1 "HEAD~1..HEAD" "swipe"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"a"}}'
-commit "remove tool
-
-Surface-Add: swipe: owner approved the removal"
-expect "removed tool with trailer passes" 0 "HEAD~1..HEAD"
+approve "add swipe: owner approved the removal"
+commit "remove tool"
+expect "removed tool with a matching entry passes" 0 "HEAD~1..HEAD"
 
 new_repo
 write prompt-schema.json '{"explore_app":{"description":"x","arguments":null}}'
 commit "add prompt"
-expect "new prompt without trailer fails" 1 "HEAD~1..HEAD" "explore_app"
+expect "new prompt without an approval fails" 1 "HEAD~1..HEAD" "explore_app"
 
 new_repo
 write get-ui-tree-default.json '[{"nodes":[1]}]'
 commit "change default tree"
-expect "default tree change without trailer fails" 1 "HEAD~1..HEAD" "get-ui-tree-default.json"
+expect "default tree change without an approval fails" 1 "HEAD~1..HEAD" "get-ui-tree-default.json"
 
 new_repo
 write get-ui-tree-default.json '[{"nodes":[1]}]'
-commit "change default tree
-
-Surface-Change: owner approved the new default"
-expect "default tree change with trailer passes" 0 "HEAD~1..HEAD"
+approve "change: owner approved the new default"
+commit "change default tree"
+expect "default tree change with an approval passes" 0 "HEAD~1..HEAD"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
-commit "tighten tap
-
-Surface-Change: clarify the tap description"
+approve "change: clarify the tap description"
+commit "tighten tap"
 echo x > "$repo/other.txt"
-commit "later commit without trailer"
-expect "trailer on an earlier commit in range passes" 0 "HEAD~2..HEAD"
+commit "later commit without an approval"
+expect "approval on an earlier commit in range passes" 0 "HEAD~2..HEAD"
+
+new_repo
+approve "change: approved before the range"
+commit "earlier approval"
+write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
+commit "tighten tap"
+expect "entry that existed before the range does not count" 1 "HEAD~1..HEAD" "change:"
+
+new_repo
+approve "add probe_tool: approved before the range"
+commit "earlier approval"
+write tool-schema.json '{"tap":{"description":"a"},"swipe":{"description":"b"},"probe_tool":{"description":"p"}}'
+commit "add tool"
+expect "add entry that existed before the range does not count" 1 "HEAD~1..HEAD" "probe_tool"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
-commit "tighten tap
-
-Surface-Change: this line is in the body.
-
-Closes nothing"
-expect "trailer text outside the final block fails" 1 "HEAD~1..HEAD" "Surface-Change"
+approve "change: clarify the tap description"
+commit "tighten tap"
+write tool-schema.json '{"tap":{"description":"changed again"},"swipe":{"description":"b"}}'
+commit "tighten tap again"
+expect "range with an approval and a later change passes" 0 "HEAD~2..HEAD"
 
 new_repo
 write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
@@ -172,7 +209,17 @@ commit "tighten tap"
 git -C "$repo" checkout -q main
 write device-selection.json '[3]'
 commit "main moves on"
-expect "pull request range charges a feature schema change" 1 "main...feature" "Surface-Change"
+expect "pull request range charges a feature schema change" 1 "main...feature" "change:"
+
+new_repo
+git -C "$repo" checkout -q -b feature
+write tool-schema.json '{"tap":{"description":"changed"},"swipe":{"description":"b"}}'
+approve "change: clarify the tap description"
+commit "tighten tap"
+git -C "$repo" checkout -q main
+write device-selection.json '[3]'
+commit "main moves on"
+expect "pull request range accepts a feature approval" 0 "main...feature"
 
 new_repo
 git -C "$repo" checkout -q -b feature

@@ -18,18 +18,21 @@
 #
 # A change is one of two kinds:
 #   - name change: a top level key of a schema golden was added or
-#     removed. Every such name needs a trailer
-#     "Surface-Add: <name>: <reason>" on a commit in the range.
+#     removed. Every such name needs a line "add <name>: <reason>"
+#     added to the approval log within the range.
 #   - schema change: the content under an existing name changed, or a
-#     locked golden that is not a keyed map changed. It needs a trailer
-#     "Surface-Change: <reason>" on a commit in the range.
+#     locked golden that is not a keyed map changed. It needs a line
+#     "change: <reason>" added to the approval log within the range.
 #
-# Trailers are read with git interpret-trailers, so the line counts only
-# in the final block of a commit message.
+# The approval log is core/internal/conformance/goldens/mcp/surface-approvals.txt.
+# Only the lines the range adds to it count, so an entry that existed
+# before the range approves nothing new. A line that starts with a hash
+# sign is a comment, and an entry without a reason does not count.
 set -euo pipefail
 
 readonly GOLDEN_DIR="core/internal/conformance/goldens/mcp"
 readonly DEFAULT_TREE_GOLDEN="get-ui-tree-default.json"
+readonly APPROVALS_FILE="$GOLDEN_DIR/surface-approvals.txt"
 readonly ZERO_SHA_PATTERN='^0+$'
 
 range="${1:-${SURFACE_GATE_RANGE:-main...HEAD}}"
@@ -134,36 +137,50 @@ if [ "${#added_names[@]}" -eq 0 ] && [ "${#changed_files[@]}" -eq 0 ]; then
   exit 0
 fi
 
-trailers_file="$work/trailers.txt"
-: > "$trailers_file"
-while IFS= read -r sha; do
-  git log -1 --format=%B "$sha" | git stripspace --strip-comments \
-    | git interpret-trailers --parse >> "$trailers_file" || true
-done < <(git rev-list "$base..$head")
+approvals_file="$work/approvals.txt"
+git diff --no-renames -U0 "$base" "$head" -- "$APPROVALS_FILE" \
+  | sed -n -e '/^+++/d' -e 's/^+//p' > "$approvals_file"
 
-has_surface_change() {
-  grep -Eq '^Surface-Change:[[:space:]]*[^[:space:]]' "$trailers_file"
+# trim STRING prints STRING without leading or trailing whitespace.
+trim() {
+  local value="$1"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "$value"
 }
 
-# has_surface_add NAME succeeds when a "Surface-Add: NAME: reason"
-# trailer with a non-empty reason exists.
-has_surface_add() {
+# has_change_approval succeeds when a "change: reason" line with a
+# non-empty reason was added to the approval log.
+has_change_approval() {
+  local line reason
+  while IFS= read -r line; do
+    case "$line" in
+      change:*) ;;
+      *) continue ;;
+    esac
+    reason="$(trim "${line#change:}")"
+    [ -z "$reason" ] || return 0
+  done < "$approvals_file"
+  return 1
+}
+
+# has_add_approval NAME succeeds when an "add NAME: reason" line with a
+# non-empty reason was added to the approval log.
+has_add_approval() {
   local line rest name reason
   while IFS= read -r line; do
     case "$line" in
-      Surface-Add:*) ;;
+      "add "*) ;;
       *) continue ;;
     esac
-    rest="${line#Surface-Add:}"
-    rest="${rest#"${rest%%[![:space:]]*}"}"
-    name="${rest%%:*}"
-    reason="${rest#*:}"
-    reason="${reason#"${reason%%[![:space:]]*}"}"
-    [ "$name" != "$rest" ] || continue
+    rest="${line#add }"
+    [ "$rest" != "${rest#*:}" ] || continue
+    name="$(trim "${rest%%:*}")"
+    reason="$(trim "${rest#*:}")"
     if [ "$name" = "$1" ] && [ -n "$reason" ]; then
       return 0
     fi
-  done < "$trailers_file"
+  done < "$approvals_file"
   return 1
 }
 
@@ -173,8 +190,8 @@ for entry in ${added_names[@]+"${added_names[@]}"}; do
   rest="${entry#* }"
   name="${rest%% *}"
   path="${rest#* }"
-  if ! has_surface_add "$name"; then
-    echo "FAIL: name '$name' ($kind) in $path needs a trailer 'Surface-Add: $name: <reason>' on a commit in $range" >&2
+  if ! has_add_approval "$name"; then
+    echo "FAIL: name '$name' ($kind) in $path needs a line 'add $name: <reason>' added to $APPROVALS_FILE in $range" >&2
     failed=1
   fi
 done
@@ -183,8 +200,8 @@ for entry in ${changed_files[@]+"${changed_files[@]}"}; do
   name="${entry%% *}"
   path="${entry#* }"
   [ "$name" != "-" ] || name="the whole document"
-  if ! has_surface_change; then
-    echo "FAIL: schema change of '$name' in $path needs a trailer 'Surface-Change: <reason>' on a commit in $range" >&2
+  if ! has_change_approval; then
+    echo "FAIL: schema change of '$name' in $path needs a line 'change: <reason>' added to $APPROVALS_FILE in $range" >&2
     failed=1
   fi
 done

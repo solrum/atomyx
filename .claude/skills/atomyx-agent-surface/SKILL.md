@@ -75,21 +75,23 @@ Enforcement:
   arguments of every registered prompt, diffed by its own test in the
   same package.
 - The surface change gate, a root script run by the repo-wide CI job,
-  compares the MCP goldens between the pull request base and head. A
-  changed schema needs a `Surface-Change: <reason>` trailer on one of
-  the commits in the range. A new or removed tool or prompt name needs
-  a `Surface-Add: <name>: <reason>` trailer, which records the owner's
-  approval. Regenerating goldens with `-update` therefore cannot pass
-  CI on its own.
+  compares the MCP goldens between the pull request base and head. The
+  owner's approvals live in the append-only log
+  `core/internal/conformance/goldens/mcp/surface-approvals.txt`, and the
+  gate reads only the lines the range adds to it. A changed schema needs
+  an added `change: <reason>` line. A new or removed tool or prompt name
+  needs an added `add <name>: <reason>` line, which records the owner's
+  approval. A line without a reason does not count. Regenerating goldens
+  with `-update` therefore cannot pass CI on its own.
 
 Probe violations:
 
 - Register a tool named `probe_tool` in a scratch branch. The schema
   test fails. After `-update`, the surface change gate fails because no
-  `Surface-Add` trailer names `probe_tool`.
+  added `add probe_tool:` line is in the approval log.
 - Add an optional parameter to `get_ui_tree` and regenerate the golden.
-  The surface change gate fails until a commit carries a
-  `Surface-Change` trailer.
+  The surface change gate fails until the range adds a `change:` line
+  to the approval log.
 
 ## 2. The default get_ui_tree output is frozen
 
@@ -115,12 +117,12 @@ Enforcement:
   non-interactive containers, extension attributes, and nested
   elements. Its golden sits in `core/internal/conformance/goldens/mcp`.
 - The surface change gate lists that golden as locked, so a changed
-  default needs a `Surface-Change` trailer as well as a regenerated
-  golden.
+  default needs a `change:` line in the approval log as well as a
+  regenerated golden.
 
 Probe violation: make the flattening omit `depth` for root elements.
 The corpus case fails. After `-update`, the surface change gate fails
-without a trailer.
+without an approval line.
 
 ## 3. No MCP handler branches on the platform
 
@@ -260,10 +262,10 @@ Probe violations:
 ## Pre-commit self-check
 
 1. Does the change add a tool or prompt name? Then it carries a
-   `Surface-Add` trailer and the owner approved it.
+   `add <name>:` line in the approval log and the owner approved it.
 2. Does the change alter any MCP schema or the default `get_ui_tree`
-   output? Then it carries a `Surface-Change` trailer, and a default
-   change has an ADR.
+   output? Then it adds a `change:` line to the approval log, and a
+   default change has an ADR.
 3. Does any handler in `core/internal/mcp` compare against a platform?
    Move the difference into the adapter.
 4. Does any code under `core/` start an agent or import `os/exec`

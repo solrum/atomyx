@@ -12,9 +12,12 @@ skills under `.claude/skills/` hold the rules for that.
 ## Ask the owner first
 
 - Adding, removing or renaming an MCP tool or prompt. The approval is
-  recorded as a `Surface-Add` entry that the surface change gate reads.
+  recorded as an `add <name>: <reason>` line appended to
+  `core/internal/conformance/goldens/mcp/surface-approvals.txt`, which the
+  surface change gate reads.
 - Changing an MCP input schema, or the default `get_ui_tree` output.
-  The approval is recorded as a `Surface-Change` entry.
+  The approval is recorded as a `change: <reason>` line appended to the
+  same file.
 - A breaking change to a cross-module contract, a wire format, an
   on-disk format or a validation schema. It also needs an ADR.
 - Replacing or adding an iOS bridge, or any change to iOS code.
