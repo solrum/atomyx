@@ -3,6 +3,7 @@ package drivertest
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,6 +32,11 @@ const (
 
 	// tapCountPoll is the gap between hierarchy reads while waiting.
 	tapCountPoll = 250 * time.Millisecond
+
+	// tapTargetCenterTolerance is how far, as a share of the root width,
+	// the tap target may sit from the center before its layout is treated
+	// as not yet turned.
+	tapTargetCenterTolerance = 0.01
 
 	// tapTargetID is the id of the demo app's tap button.
 	tapTargetID = "gesture-tap-target"
@@ -119,15 +125,38 @@ func awaitTapCounter(t *testing.T, d driver.Driver) (wire.TreeNodeWire, string) 
 		if err != nil {
 			t.Fatalf("Hierarchy before tapping the tap target: %v", err)
 		}
-		if count, ok := findPrefixedText(root, tapCountPrefix); ok {
+		count, counterShown := findPrefixedText(root, tapCountPrefix)
+		if counterShown && tapTargetCenteredInRoot(root) {
 			return root, count
 		}
 		if !time.Now().Before(deadline) {
-			t.Fatalf("the screen shows no %q counter within %s while the screen is %s",
+			t.Fatalf("the screen shows no %q counter laid out for the screen within %s while the screen is %s",
 				strings.TrimSpace(tapCountPrefix), tapCountSettleTimeout, describeScreenLayout(ctx, d))
 		}
 		time.Sleep(tapCountPoll)
 	}
+}
+
+// tapTargetCenteredInRoot reports whether the tap target sits centered
+// across the root node, which is how the demo screen lays it out. After a
+// rotation the root already reports the new size while the app is still
+// drawing the previous orientation's layout, so the target keeps its old
+// margins and sits off center. A tap aimed from that hierarchy misses. A
+// hierarchy whose root or target bounds cannot be read cannot disagree,
+// so it counts as settled.
+func tapTargetCenteredInRoot(root wire.TreeNodeWire) bool {
+	rootBounds, ok := parseNodeBounds(root.Attributes["bounds"])
+	if !ok {
+		return true
+	}
+	target, ok := findNodeBounds(root, tapTargetID)
+	if !ok {
+		return true
+	}
+	leftMargin := target.Left - rootBounds.Left
+	rightMargin := rootBounds.Right - target.Right
+	tolerance := (rootBounds.Right - rootBounds.Left) * tapTargetCenterTolerance
+	return math.Abs(leftMargin-rightMargin) <= tolerance
 }
 
 // describeScreenLayout names the orientation the screen size implies, for
@@ -167,21 +196,30 @@ func findPrefixedText(root wire.TreeNodeWire, prefix string) (string, bool) {
 	return "", false
 }
 
-// findNodeCenter returns the center of the first node under root whose
+// findNodeBounds returns the bounds of the first node under root whose
 // id ends with id and whose bounds have an area. The suffix match
 // tolerates platforms that prefix the id with a package name.
-func findNodeCenter(root wire.TreeNodeWire, id string) (wire.Point, bool) {
+func findNodeBounds(root wire.TreeNodeWire, id string) (wire.Bounds, bool) {
 	if strings.HasSuffix(root.Attributes["id"], id) {
 		if b, ok := parseNodeBounds(root.Attributes["bounds"]); ok && b.Right > b.Left && b.Bottom > b.Top {
-			return wire.Point{X: (b.Left + b.Right) / 2, Y: (b.Top + b.Bottom) / 2}, true
+			return b, true
 		}
 	}
 	for _, child := range root.Children {
-		if center, ok := findNodeCenter(child, id); ok {
-			return center, true
+		if b, ok := findNodeBounds(child, id); ok {
+			return b, true
 		}
 	}
-	return wire.Point{}, false
+	return wire.Bounds{}, false
+}
+
+// findNodeCenter returns the center of the node findNodeBounds finds.
+func findNodeCenter(root wire.TreeNodeWire, id string) (wire.Point, bool) {
+	b, ok := findNodeBounds(root, id)
+	if !ok {
+		return wire.Point{}, false
+	}
+	return wire.Point{X: (b.Left + b.Right) / 2, Y: (b.Top + b.Bottom) / 2}, true
 }
 
 // parseNodeBounds decodes the "left,top,right,bottom" form hierarchy
