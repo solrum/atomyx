@@ -19,6 +19,7 @@ class AtomyxServices(val accessibility: AtomyxAccessibilityService) {
     val focusedInputClearer: FocusedInputClearer = FocusedInputClearer(accessibility, uiTree, gestures)
     val keyboardHider: KeyboardHider = KeyboardHider(accessibility, uiTree)
     val system: SystemActionDispatcher = SystemActionDispatcher(accessibility)
+    val focusedKeys: FocusedKeyPresser = FocusedKeyPresser(accessibility)
 
     init {
         // Cache invalidation hook that fires when the accessibility service sees

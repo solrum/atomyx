@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import dev.atomyx.agent.BuildConfig
 import dev.atomyx.agent.control.AgentProtocol
 import dev.atomyx.agent.control.AtomyxServices
+import dev.atomyx.agent.control.FocusedKeyPresser
 import dev.atomyx.agent.control.GestureRunner
 import dev.atomyx.agent.control.SystemActionDispatcher
 import dev.atomyx.agent.control.clear.clearReplyPayload
@@ -374,6 +375,9 @@ class KeyRoute : Route {
     override fun handle(request: RouteRequest, services: AtomyxServices): RouteResponse {
         val body = parseBody(request.body)
         val key = body.get("key").asString
+        if (key in FocusedKeyPresser.KEYS) {
+            return RouteResponse.ok(toJson(focusedKeyReply(services.focusedKeys.press(key))))
+        }
         return when (val outcome = services.system.pressKey(key)) {
             is SystemActionDispatcher.KeyPressOutcome.Dispatched ->
                 RouteResponse.ok(toJson(mapOf("ok" to true)))
@@ -420,4 +424,20 @@ class ForceStopRoute : Route {
         val result = services.system.forceStopApp(body.get("packageName").asString)
         return RouteResponse.ok(toJson(mapOf("ok" to result.success, "reason" to result.reason)))
     }
+}
+
+/**
+ * Reply for a focused-field key press. A press that found no focused
+ * editable field carries `code` INPUT_NOT_FOCUSED so the host can
+ * report it as a missing focus, and any other refusal carries only a
+ * `reason`.
+ */
+internal fun focusedKeyReply(outcome: FocusedKeyPresser.Outcome): Map<String, Any> = when (outcome) {
+    is FocusedKeyPresser.Outcome.Performed -> mapOf("ok" to true)
+    is FocusedKeyPresser.Outcome.NoFocus -> mapOf(
+        "ok" to false,
+        "code" to "INPUT_NOT_FOCUSED",
+        "reason" to "no input field has keyboard focus",
+    )
+    is FocusedKeyPresser.Outcome.NotPerformed -> mapOf("ok" to false, "reason" to outcome.reason)
 }
