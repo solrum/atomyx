@@ -94,6 +94,24 @@ expect_absent "publish passes no notes file without a section" '--notes-file' no
 expect "publish falls back for a pre-release without its own section" 0 '--generate-notes' notes dry v1.2.0-rc.1 "$work/assets" "$work/cask.rb"
 expect "publish requires its arguments" 1 'usage' dry v1.2.0
 
+stage="$root/scripts/release-stage-share.sh"
+extra="$work/extra"
+mkdir -p "$extra"
+touch "$extra/atomyx-agent-v1.0.0.apk" "$extra/atomyx-ios-simulator-runner.zip"
+printf '{\n  "archive": "atomyx-ios-simulator-runner.zip",\n  "schemaVersion": 1\n}\n' > "$extra/atomyx-ios-simulator-runner.manifest.json"
+expect "stage lays out the share tree" 0 'Staged' "$stage" "$extra" "$work/share"
+expect "stage puts the APK in every archive tree" 0 'atomyx-agent.apk' ls "$work/share/linux/share/atomyx/android" "$work/share/darwin/share/atomyx/android"
+expect "stage puts the runner and sources in the darwin tree" 0 'manifest.json' ls "$work/share/darwin/share/atomyx/ios/simulator-runner" "$work/share/darwin/share/atomyx/ios/ios-agent/project.yml"
+expect_absent "stage never copies device.env" 'device.env' find "$work/share" -type f
+expect_absent "stage keeps iOS files out of the linux tree" 'ios' find "$work/share/linux" -type f
+touch "$extra/atomyx-agent-v1.0.1.apk"
+expect "stage refuses two APKs" 1 'exactly one' "$stage" "$extra" "$work/share2"
+rm "$extra/atomyx-agent-v1.0.1.apk"
+printf '{\n  "archive": "other.zip"\n}\n' > "$extra/atomyx-ios-simulator-runner.manifest.json"
+expect "stage refuses a manifest that names another archive" 1 'names the archive' "$stage" "$extra" "$work/share3"
+rm "$extra/atomyx-ios-simulator-runner.zip"
+expect "stage refuses a missing runner archive" 1 'is missing' "$stage" "$extra" "$work/share4"
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures check(s) failed" >&2
   exit 1

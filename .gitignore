@@ -170,3 +170,4 @@ scripts/matrix.local
 
 # Release workflow staging for the APK and iOS runner
 release-extra/
+release-share/
