@@ -26,6 +26,9 @@ var Shortcuts = map[string]Shortcut{
 		return "driver", append([]string{"suite"}, args...)
 	},
 	"devices": func(args []string) (string, []string) {
+		if len(args) > 0 && args[0] == "boot" {
+			return "driver", args
+		}
 		return "driver", append([]string{"list-devices"}, args...)
 	},
 	"doctor": func(args []string) (string, []string) {

@@ -18,6 +18,9 @@ import (
 type Deps struct {
 	// Probe scans for connected devices, backing list-devices.
 	Probe device.Probe
+	// Booters start the simulators and emulators the boot command can
+	// name. An empty list means no device can be booted.
+	Booters []device.Booter
 	// Factory builds a connected driver and orchestra for the
 	// platform and device a run targets.
 	Factory device.WrappingFactory

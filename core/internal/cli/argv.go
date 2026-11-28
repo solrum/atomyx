@@ -28,6 +28,7 @@ const (
 	CommandDoctor      Command = "doctor"
 	CommandInspect     Command = "inspect"
 	CommandSetup       Command = "setup"
+	CommandBoot        Command = "boot"
 	CommandVersion     Command = "version"
 	CommandHelp        Command = "help"
 )
@@ -39,10 +40,10 @@ const (
 type FlagValue any
 
 // commandsWithPositional lists the commands that accept one leading
-// positional argument before their flags. "suite" is the only one:
-// its positional argument names a suite declared in the project
-// config.
-var commandsWithPositional = map[Command]bool{CommandSuite: true}
+// positional argument before their flags. For "suite" it names a suite
+// declared in the project config, and for "boot" it names the device
+// to start.
+var commandsWithPositional = map[Command]bool{CommandSuite: true, CommandBoot: true}
 
 // flagKind classifies how a flag consumes argv tokens: "boolean" is
 // present or absent with no value, "value" consumes the next token
@@ -68,7 +69,7 @@ type flagDef struct {
 // validCommands lists the commands this build recognizes. The order
 // here is the order shown in the "Valid commands: ..." error message,
 // so keep it stable rather than reordering for convenience.
-var validCommands = []Command{CommandListDevices, CommandRun, CommandSuite, CommandDoctor, CommandInspect, CommandSetup, CommandVersion, CommandHelp}
+var validCommands = []Command{CommandListDevices, CommandRun, CommandSuite, CommandDoctor, CommandInspect, CommandSetup, CommandBoot, CommandVersion, CommandHelp}
 
 // commandFlags lists every flag each command accepts, in the order
 // shown in the "Valid flags: ..." error message, and how each flag
@@ -144,6 +145,12 @@ var commandFlags = map[Command][]flagDef{
 		{"--device", flagValue},
 		{"--check", flagBoolean},
 		{"--json", flagBoolean},
+		{"--help", flagBoolean},
+		{"-h", flagBoolean},
+	},
+	CommandBoot: {
+		{"--platform", flagValue},
+		{"--timeout", flagValue},
 		{"--help", flagBoolean},
 		{"-h", flagBoolean},
 	},

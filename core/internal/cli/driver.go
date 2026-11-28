@@ -9,7 +9,7 @@ import (
 )
 
 // ExecuteDriver dispatches one driver-module command: list-devices,
-// run, suite, doctor, inspect, setup, version, or help.
+// run, suite, doctor, inspect, setup, boot, version, or help.
 func ExecuteDriver(ctx context.Context, deps Deps, args []string) int {
 	argv, err := ParseArgv(args)
 	if err != nil {
@@ -66,6 +66,12 @@ func ExecuteDriver(ctx context.Context, deps Deps, args []string) int {
 			return 0
 		}
 		return Setup(ctx, deps, argv.Flags)
+	case CommandBoot:
+		if argv.Help {
+			PrintCommandHelp(CommandBoot, deps.stdout())
+			return 0
+		}
+		return BootDevices(ctx, deps, argv.Flags, argv.Positional)
 	case CommandVersion:
 		_, _ = fmt.Fprintf(deps.stdout(), "atomyx %s\n", version.Read())
 		return 0
