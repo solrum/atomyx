@@ -68,7 +68,7 @@ and `getting-started.md` for the first end-to-end walkthrough.
 | [check_health](#check_health) | Session and device | Reports whether a device is bound and answering, without changing app state |
 | [list_apps](#list_apps) | Apps and inspection | Lists apps installed on the current device with identifiers and labels |
 | [launch_app](#launch_app) | Apps and inspection | Launches an app by its identifier and brings it to the foreground, optionally as a fresh restart or an attach, and optionally with named launch arguments, a deep link to open in it, or permissions to set first |
-| [get_ui_tree](#get_ui_tree) | Apps and inspection | Captures the current UI hierarchy as a flat list of elements with bounds and state |
+| [get_ui_tree](#get_ui_tree) | Apps and inspection | Captures the current UI hierarchy as a flat list of elements with bounds and state, optionally limited to actionable or content-bearing elements |
 | [find_element](#find_element) | Apps and inspection | Finds a single element matching a selector and returns its bounds and tap center |
 | [screenshot](#screenshot) | Apps and inspection | Saves a screenshot to disk for cases the UI hierarchy cannot answer |
 | [tap](#tap) | Interaction and waiting | Taps an element by selector or by raw coordinates |
@@ -417,7 +417,11 @@ Captures the current UI hierarchy as a flat, depth-annotated list of elements.
 - Requires an active device. Call select_device first.
 - Returns elements as a flat list in pre-order (parent before its children), not a nested tree. Each entry carries a `depth` field giving its nesting level, so a caller can reconstruct structure from the sequence if needed.
 - By default, elements belonging to a known OEM system overlay, and everything nested under them, are excluded from the list before it is counted or truncated. Set includeSystemOverlays to true to see them.
-- interactiveOnly and compact apply after the overlay filter and before limit, and may be combined. `total` counts elements after all filtering, before limit.
+- The filters run in this order: the overlay filter, then interactiveOnly and compact together, then limit. interactiveOnly and compact may be combined.
+- A dropped element does not hide its descendants. Each descendant is judged on its own and keeps its original `depth`.
+- interactiveOnly keeps an element only when it is not known to be hidden and is clickable, focused, or holds an input role. An element with no reported visibility counts as visible.
+- compact drops an element that has no id, text, label, hint or value, is not clickable, focused, selected or checked, and holds no input role.
+- In compact mode `enabled` and `visible` are omitted when they are true, so an absent `enabled` or `visible` means true. A false value is still reported.
 - When limit is set and smaller than the full element count, the list is cut off after that many elements (in the same pre-order sequence) and truncation is reported.
 - Each element reports role, id, text, label, hint, value, bounds, and boolean interactive state (enabled, clickable, focused, selected, checked, visible) only for the fields the underlying platform actually supplied. Fields the platform does not report are omitted rather than sent as empty or false.
 - Bounds are reported as a raw rectangle string in the form "left,top,right,bottom", in device pixels. This tool does not compute a center point for you. Use find_element or wait_for_element when you need a ready-to-tap center coordinate for a specific element.
@@ -425,9 +429,9 @@ Captures the current UI hierarchy as a flat, depth-annotated list of elements.
 - An element that holds a secret, such as a password input, reports `secure: true`. Its `text` and `value` are replaced by the fixed mask `********`, whatever the field holds, so the secret never reaches the agent. Its `label`, `hint`, `id` and `role` stay readable, so the field is still identifiable. An empty secure field keeps its empty `text` and `value`. Selectors still match the real content of the field, but an agent cannot read it back.
 
 **Returns**
-- `total`: number of elements after overlay filtering, before any limit is applied.
+- `total`: number of elements after overlay filtering, interactiveOnly and compact, before any limit is applied.
 - `returned`: number of elements actually included in `nodes`.
-- `truncated`: true when limit cut the list short.
+- `truncated`: true when limit cut the list short. Filters alone never set it.
 - `nodes`: the flat list of elements described above.
 
 **Errors and recovery**
@@ -439,6 +443,11 @@ Captures the current UI hierarchy as a flat, depth-annotated list of elements.
 **Example**
 ```json
 { "limit": 200 }
+```
+
+Only the actionable elements, without empty containers:
+```json
+{ "interactiveOnly": true, "compact": true }
 ```
 
 ### find_element

@@ -9,7 +9,7 @@ You drive a real mobile device through the Atomyx MCP tool surface. Every intera
 
 ## The loop
 
-1. **Orient**: call `get_ui_tree` before deciding what to tap. Never tap blind. Each element reports its `bounds` as a "left,top,right,bottom" string, and when no stable id exists, call `find_element` or `wait_for_element` and use the `center` point it returns as the canonical fallback.
+1. **Orient**: call `get_ui_tree` before deciding what to tap. Never tap blind. Each element reports its `bounds` as a "left,top,right,bottom" string, and when no stable id exists, call `find_element` or `wait_for_element` and use the `center` point it returns as the canonical fallback. When the full tree is large, pass `interactiveOnly` to list only visible actionable elements, or `compact` to drop empty containers.
 2. **Act**: `tap`, `input_text`, `swipe`, `press_key`. Pass a `selector` (id, text, label, hint, or value) OR `{x, y}` coordinates taken from `find_element`, `wait_for_element`, or a bounds midpoint.
 3. **Verify**: `wait_for_element` to confirm the navigation happened. `screenshot` to capture visual evidence when reporting bugs.
 

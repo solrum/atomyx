@@ -40,7 +40,7 @@ type system enforces it.
 | `list_apps` | `core/internal/mcp/list_apps_tool.go` | none | `{count, apps[], note?}` | `Orchestra.ListApps` |
 | `launch_app` | `core/internal/mcp/launch_app_tool.go` | `appId`, `mode` (`default`, `fresh`, `attach`), `arguments` (name to string, number or boolean), `link` (opens the link in the app instead of a plain launch, and excludes `arguments` and any `mode` but `default`), `permissions` (permission name to `allow` or `deny`, applied before the launch) | `{ok, appId}` | `Orchestra.LaunchAppWithOptions` |
 | **Screen** | | | | |
-| `get_ui_tree` | `core/internal/mcp/get_ui_tree_tool.go` | `limit`, `includeSystemOverlays` | `{total, returned, truncated, nodes[]}` | `Orchestra.Hierarchy` |
+| `get_ui_tree` | `core/internal/mcp/get_ui_tree_tool.go` | `limit`, `includeSystemOverlays`, `interactiveOnly`, `compact` | `{total, returned, truncated, nodes[]}` | `Orchestra.Hierarchy` |
 | `find_element` | `core/internal/mcp/find_element_tool.go` | a `Selector` (id, label, text, value, hint, role, enabled, clickable, focused, nth) | element details plus center, or `{found:false}` | `Orchestra.FindOne` |
 | `screenshot` | `core/internal/mcp/screenshot_tool.go` | none | `{path, sizeBytes, format}`, and writes the image into the open run's `artifacts` directory, or under `<root>/screenshots` when no run is open | `Orchestra.Screenshot`, then `runSession.SaveScreenshot` |
 | **Actions** | | | | |
