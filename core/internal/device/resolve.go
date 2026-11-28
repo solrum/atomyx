@@ -10,10 +10,6 @@ import (
 	"dev.atomyx/internal/version"
 )
 
-// defaultAndroidSerial is the serial adb assigns to a single booted
-// emulator, used when a caller names no Android device.
-const defaultAndroidSerial = "emulator-5554"
-
 // DeviceNotFoundError reports that a device a caller named, or asked to
 // be inferred, is not reachable. A caller maps it to its own user-facing
 // error surface. ID is empty when the caller named no device, and Reason
@@ -89,8 +85,8 @@ func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runne
 //     the Android scan reports that its tooling could not run, such as
 //     adb missing from PATH, that failure is returned with its
 //     AGENT_SETUP_FAILED code, because no Android device can be driven
-//     until it is fixed. Otherwise the id is used as given, defaulting
-//     to the serial adb assigns a single booted emulator when empty.
+//     until it is fixed. Otherwise the id is used as given. An empty id
+//     picks the one ready device the scan finds, see pickOnlyDevice.
 //     The kind is the one probe reports for a listed serial. A serial
 //     the probe does not list, such as one reachable over the network,
 //     or a nil probe, gets the kind its name implies: an
@@ -171,11 +167,11 @@ func usableIOSDevice(devices []Descriptor, id string) bool {
 // rejectIOSID makes an empty platform with an id that only iOS lists
 // fail instead of passing through as an Android serial.
 func resolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string, ios *iosScanMemo, rejectIOSID bool) (Descriptor, error) {
+	if id == "" && platform != PlatformIOS {
+		return pickOnlyDevice(ctx, probe, runners, platform, ios)
+	}
 	if platform != PlatformIOS {
 		named := id != ""
-		if !named {
-			id = defaultAndroidSerial
-		}
 		report := scanPlatformReport(ctx, probe, PlatformAndroid)
 		if platform == "" && named && !listsAndroidSerial(report.Devices, id) {
 			iosReport := ios.report()
@@ -214,6 +210,71 @@ func resolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 		return Descriptor{}, err
 	}
 	return Descriptor{}, &DeviceNotFoundError{Platform: PlatformIOS, ID: id}
+}
+
+// pickOnlyDevice resolves a caller that named no device. It scans the
+// ready devices of platform, or of every platform when platform is
+// empty, and uses the single one found. No ready device returns a
+// DEVICE_NOT_FOUND error and several return an INVALID_ARGUMENT error
+// that lists them, so the caller never guesses between devices. When
+// the Android tooling could not run and no other ready device exists,
+// that setup failure is returned instead, because it is the reason no
+// device was found. A chosen iOS device resolves like an iOS device
+// named by id.
+func pickOnlyDevice(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, ios *iosScanMemo) (Descriptor, error) {
+	report := scanPlatformReport(ctx, probe, PlatformAndroid)
+	ready := readyDevices(report.Devices, PlatformAndroid)
+	if platform == "" {
+		ready = append(ready, readyDevices(ios.report().Devices, PlatformIOS)...)
+	}
+	switch len(ready) {
+	case 0:
+		if err := report.FailureFor(PlatformAndroid); err != nil {
+			return Descriptor{}, err
+		}
+		return Descriptor{}, diag.New(
+			diag.CodeDeviceNotFound,
+			noReadyDeviceMessage(platform),
+			"Connect a device over USB and unlock it, or boot one with `atomyx devices boot`, then run `atomyx devices` to confirm it is listed.",
+			nil,
+		)
+	case 1:
+		only := ready[0]
+		if only.Platform == PlatformIOS {
+			return resolveDescriptor(ctx, probe, runners, PlatformIOS, only.ID, ios, false)
+		}
+		return Descriptor{ID: only.ID, Platform: PlatformAndroid, Name: only.Name, Kind: only.Kind, State: only.State}, nil
+	}
+	candidates := make([]string, len(ready))
+	for i, d := range ready {
+		candidates[i] = fmt.Sprintf("%s %s (%s)", d.Platform, d.ID, d.Kind)
+	}
+	return Descriptor{}, diag.New(
+		diag.CodeInvalidArgument,
+		fmt.Sprintf("%d ready devices were found and none was named: %s", len(ready), strings.Join(candidates, ", ")),
+		"Pass the id of one of them, for example --device <id>, or name a platform to narrow the choice.",
+		nil,
+	)
+}
+
+func noReadyDeviceMessage(platform Platform) string {
+	if platform == "" {
+		return "no ready device was found"
+	}
+	return fmt.Sprintf("no ready %s device was found", platform)
+}
+
+// readyDevices returns the devices of platform that a scan reports as
+// reachable. A device with no state counts as reachable, like the
+// served-runner lookup treats it.
+func readyDevices(scanned []Descriptor, platform Platform) []Descriptor {
+	var out []Descriptor
+	for _, d := range scanned {
+		if d.Platform == platform && (d.State == "" || d.State == StateOnline) {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // listsAndroidSerial reports whether scanned holds the Android device id.

@@ -49,12 +49,8 @@ func TestResolveDescriptor_IosIgnoresAndroidIds(t *testing.T) {
 	}
 }
 
-func TestResolveDescriptor_AndroidDefaultsAndPassesIdThrough(t *testing.T) {
-	d, err := ResolveDescriptor(context.Background(), nil, nil, PlatformAndroid, "")
-	if err != nil || d.ID != "emulator-5554" || d.Kind != KindEmulator {
-		t.Fatalf("default: got %+v, %v", d, err)
-	}
-	d, err = ResolveDescriptor(context.Background(), nil, nil, PlatformAndroid, "192.168.1.5:5555")
+func TestResolveDescriptor_AndroidPassesAnIdThrough(t *testing.T) {
+	d, err := ResolveDescriptor(context.Background(), nil, nil, PlatformAndroid, "192.168.1.5:5555")
 	if err != nil || d.ID != "192.168.1.5:5555" {
 		t.Fatalf("explicit: got %+v, %v", d, err)
 	}
@@ -77,7 +73,6 @@ func TestResolveDescriptor_AndroidKindComesFromTheProbe(t *testing.T) {
 func TestResolveDescriptor_AnUnlistedAndroidSerialKindFollowsItsName(t *testing.T) {
 	probe := NewStaticProbe(nil)
 	cases := map[string]Kind{
-		"":                 KindEmulator,
 		"emulator-5554":    KindEmulator,
 		"TESTSERIAL01":     KindDevice,
 		"192.168.1.5:5555": KindDevice,

@@ -84,11 +84,25 @@ func TestScanWithReport_PlainProbeReportsNoFailures(t *testing.T) {
 func TestResolveDescriptor_MissingAdbFailsAnAndroidTarget(t *testing.T) {
 	for _, platform := range []Platform{PlatformAndroid, ""} {
 		for _, id := range []string{"", "R58N90ABCDE"} {
+			if platform == "" && id == "" {
+				continue
+			}
 			_, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, platform, id)
 			if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
 				t.Fatalf("platform %q id %q: code = %q (%v), want AGENT_SETUP_FAILED", platform, id, code, err)
 			}
 		}
+	}
+}
+
+func TestResolveDescriptor_MissingAdbWithNoNamedDeviceUsesTheOnlyIOSDevice(t *testing.T) {
+	desc, err := ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, "", "")
+	if err != nil || desc.ID != missingAdbIOSUDID || desc.Platform != PlatformIOS {
+		t.Fatalf("got %+v, %v, want the iOS simulator", desc, err)
+	}
+	_, err = ResolveDescriptor(context.Background(), iosWithMissingAdb(), nil, PlatformAndroid, "")
+	if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
+		t.Fatalf("android: code = %q (%v), want AGENT_SETUP_FAILED", code, err)
 	}
 }
 
@@ -109,7 +123,7 @@ func TestResolveDescriptor_MissingAdbDoesNotHideAnIOSTarget(t *testing.T) {
 }
 
 func TestResolveDescriptorSuggestingPlatform_MissingAdbWithoutAPlatformFlagsTheIOSDevices(t *testing.T) {
-	_, err := ResolveDescriptorSuggestingPlatform(context.Background(), iosWithMissingAdb(), nil, "", "")
+	_, err := ResolveDescriptorSuggestingPlatform(context.Background(), iosWithMissingAdb(), nil, "", "R58N90ABCDE")
 	var unavailable *DefaultPlatformUnavailableError
 	if !errors.As(err, &unavailable) {
 		t.Fatalf("err = %v, want *DefaultPlatformUnavailableError", err)
@@ -153,20 +167,16 @@ func (p *countingScopedProbe) Scan(ctx context.Context) []Descriptor {
 	return p.scopedStaticProbe.Scan(ctx)
 }
 
-func TestResolveDescriptor_MissingAdbWithoutAPlatformDoesNotScanIOS(t *testing.T) {
+func TestResolveDescriptor_NoNamedDeviceScansIOSOnceEvenWhenAdbIsMissing(t *testing.T) {
 	ios := &countingScopedProbe{scopedStaticProbe: scopedStaticProbe{platform: PlatformIOS, devices: []Descriptor{
 		{ID: missingAdbIOSUDID, Platform: PlatformIOS, Kind: KindSimulator, State: StateOnline},
 	}}}
-	_, err := ResolveDescriptor(context.Background(), NewCompositeProbe(nil, missingAdbProbe(), ios), nil, "", "")
-	var unavailable *DefaultPlatformUnavailableError
-	if errors.As(err, &unavailable) {
-		t.Fatalf("err = %v, want the bare Android failure", err)
+	desc, err := ResolveDescriptor(context.Background(), NewCompositeProbe(nil, missingAdbProbe(), ios), nil, "", "")
+	if err != nil || desc.ID != missingAdbIOSUDID {
+		t.Fatalf("got %+v, %v, want the iOS simulator", desc, err)
 	}
-	if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
-		t.Fatalf("code = %q, want AGENT_SETUP_FAILED", code)
-	}
-	if n := ios.scans.Load(); n != 0 {
-		t.Fatalf("iOS probe scanned %d times, want 0", n)
+	if n := ios.scans.Load(); n != 1 {
+		t.Fatalf("iOS probe scanned %d times, want 1", n)
 	}
 }
 
