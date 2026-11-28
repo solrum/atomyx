@@ -31,6 +31,12 @@ const setupCommandName = "atomyx setup"
 // can be resolved, no lease is taken and the steps report what is
 // missing.
 //
+// With neither --platform nor --device, the device comes from the rule
+// every command follows: the one ready device of any platform is used
+// and decides the platform, several fail with INVALID_ARGUMENT, and none
+// fails with DEVICE_NOT_FOUND. Naming either flag keeps the steps of the
+// named platform running even when no device resolves.
+//
 // With --json the report is printed to standard output as
 // {ok, steps:[{id, status, message, remedy}]}.
 //
@@ -39,6 +45,7 @@ const setupCommandName = "atomyx setup"
 //   - 0 when every step is ok or fixed.
 //   - 1 when any step is manual, failed or skipped, or the device is
 //     held by another process.
+//   - 1 also when no device was named and none, or several, were ready.
 //   - 2 for an unknown platform.
 //   - The signal's conventional code (130 for SIGINT, 143 for SIGTERM)
 //     when a stop signal ended the run.
@@ -49,9 +56,13 @@ func Setup(ctx context.Context, deps Deps, flags map[string]FlagValue) int {
 func runSetup(ctx context.Context, deps Deps, flags map[string]FlagValue, steps map[string][]setupStepFactory) int {
 	stdout, stderr := deps.stdout(), deps.stderr()
 	platform := resolvePlatform(flags, nil)
-	if err := validatePlatform(platform); err != nil {
-		_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
-		return 2
+	_, platformNamed := flagString(flags, "--platform")
+	_, deviceNamed := flagString(flags, "--device")
+	if platformNamed {
+		if err := validatePlatform(platform); err != nil {
+			_, _ = fmt.Fprintf(stderr, "error: %s\n", err)
+			return 2
+		}
 	}
 	jsonOutput := flagBool(flags, "--json")
 	mode := setup.ModeFix
@@ -61,10 +72,15 @@ func runSetup(ctx context.Context, deps Deps, flags map[string]FlagValue, steps 
 
 	target := setupTarget{Platform: platform, DeviceID: resolveDeviceID(flags, nil), Deps: deps}
 	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, nil), target.DeviceID)
+	if err != nil && !platformNamed && !deviceNamed {
+		return reportUncaught(ctx, stderr, deps.Debug, err)
+	}
 	if err != nil {
 		_, message, _ := diag.Describe(err)
 		_, _ = fmt.Fprintf(stderr, "note: no device was resolved, so no device lease is taken: %s\n", message)
 	} else {
+		platform = string(desc.Platform)
+		target.Platform = platform
 		target.DeviceID = desc.ID
 		target.Kind = desc.Kind
 		release, err := takeSetupLease(ctx, deps, desc)

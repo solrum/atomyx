@@ -59,6 +59,7 @@ func Doctor(ctx context.Context, deps Deps, flags map[string]FlagValue) int {
 	if err != nil {
 		return reportUncaught(ctx, stderr, deps.Debug, err)
 	}
+	platform = string(desc.Platform)
 	opened, err := openDevice(ctx, deps, "atomyx doctor", desc)
 	if err != nil {
 		if holder, known, held := heldHolder(err); held {

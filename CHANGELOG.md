@@ -12,6 +12,7 @@ Atomyx is in development. Notable changes are recorded under Unreleased.
 - A command that names no device, such as a bare `atomyx doctor`, uses the one ready device it finds instead of assuming `emulator-5554`, so a physical Android phone works on the first command. With no ready device it fails with `DEVICE_NOT_FOUND`, and with several it fails with `INVALID_ARGUMENT` and lists them.
 - `atomyx doctor` and device selection report an Android device that adb lists but cannot read, such as an emulator shutting down, with the coded error `AGENT_UNREACHABLE` and a remedy, instead of `UNKNOWN`.
 - `atomyx doctor` and `atomyx run` with `--platform ios` and no `--device` now pick the one booted simulator or connected iPhone and provision its runner, instead of failing with `DEVICE_NOT_FOUND` and a remedy that asks for `make serve` in a source checkout. Several devices fail with `INVALID_ARGUMENT` and none with `DEVICE_NOT_FOUND`.
+- A bare `atomyx setup` or `atomyx setup --check` follows the same device rule as `atomyx doctor`: the one ready device decides the platform, so a lone simulator no longer runs the Android steps. Several ready devices fail with `INVALID_ARGUMENT` and none with `DEVICE_NOT_FOUND`. `atomyx doctor` also reports the platform of the device it picked.
 
 ## [0.1.0] - 2026-11-28
 

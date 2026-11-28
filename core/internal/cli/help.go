@@ -246,9 +246,14 @@ USAGE
   atomyx driver setup [flags]
 
 FLAGS
-  --platform <ios|android> Target platform. Defaults to android.
+  --platform <ios|android> Target platform. Without it and without
+                           --device, the one ready device decides the
+                           platform.
   --device <id>            Device identifier, as reported by
-                           atomyx driver list-devices.
+                           atomyx driver list-devices. Without it, the
+                           one ready device is used. Several fail with
+                           INVALID_ARGUMENT and none with
+                           DEVICE_NOT_FOUND.
   --check                  Only observe. Nothing on this machine or the
                            device is changed.
   --json                   Print {ok, steps:[{id, status, message,
@@ -259,6 +264,7 @@ FLAGS
   --help, -h               Show this message.
 
 EXAMPLES
+  atomyx setup
   atomyx setup --platform android
   atomyx driver setup --platform ios --device <UDID> --check
   atomyx setup --platform android --json

@@ -297,3 +297,95 @@ func leaseHeld(t *testing.T, manager leaseProber) bool {
 	}
 	return status.Held
 }
+
+// twoScans queues devices for the two scans a platform-less resolve
+// makes, one per platform.
+func twoScans(devices ...device.Descriptor) device.Probe {
+	return device.NewStaticProbe(devices, devices)
+}
+
+func platformTaggedSteps(calls *[]string) map[string][]setupStepFactory {
+	tagged := func(id string) setupStepFactory {
+		return func(setupTarget) setup.Entry {
+			return setup.Entry{Step: &recordingStep{id: id, check: setup.Result{Status: setup.StatusOK}, calls: calls}}
+		}
+	}
+	return map[string][]setupStepFactory{
+		"android": {tagged("android-step")},
+		"ios":     {tagged("ios-step")},
+	}
+}
+
+func TestSetupWithNoFlagsPicksThePlatformOfTheOnlyReadyDevice(t *testing.T) {
+	sim := device.Descriptor{ID: testSimulatorUDID, Platform: device.PlatformIOS, Kind: device.KindSimulator, State: device.StateOnline}
+	phone := device.Descriptor{ID: "PHONE0001", Platform: device.PlatformAndroid, Kind: device.KindDevice, State: device.StateOnline}
+	cases := []struct {
+		name     string
+		probe    device.Probe
+		wantStep string
+		wantText string
+	}{
+		{"only a simulator", twoScans(sim), "ios-step", "platform: ios"},
+		{"only a phone", twoScans(phone), "android-step", "platform: android"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var calls []string
+			var stdout, stderr bytes.Buffer
+			deps := setupDeps(t, &stdout, &stderr)
+			deps.Probe = c.probe
+
+			code := runSetup(context.Background(), deps, map[string]FlagValue{"--check": true}, platformTaggedSteps(&calls))
+
+			if code != 0 || len(calls) != 1 || !strings.Contains(calls[0], c.wantStep) {
+				t.Fatalf("code = %d, calls = %v, want the %s step only; stderr: %s", code, calls, c.wantStep, stderr.String())
+			}
+			if !strings.Contains(stdout.String(), c.wantText) {
+				t.Errorf("stdout = %q, want %q", stdout.String(), c.wantText)
+			}
+		})
+	}
+}
+
+func TestSetupWithNoFlagsFailsWhenSeveralDevicesOrNoneAreReady(t *testing.T) {
+	sim := device.Descriptor{ID: testSimulatorUDID, Platform: device.PlatformIOS, Kind: device.KindSimulator, State: device.StateOnline}
+	phone := device.Descriptor{ID: "PHONE0001", Platform: device.PlatformAndroid, Kind: device.KindDevice, State: device.StateOnline}
+	cases := []struct {
+		name     string
+		probe    device.Probe
+		wantCode string
+	}{
+		{"a phone and a simulator", twoScans(phone, sim), "INVALID_ARGUMENT"},
+		{"no device", twoScans(), "DEVICE_NOT_FOUND"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var calls []string
+			var stdout, stderr bytes.Buffer
+			deps := setupDeps(t, &stdout, &stderr)
+			deps.Probe = c.probe
+
+			code := runSetup(context.Background(), deps, map[string]FlagValue{}, platformTaggedSteps(&calls))
+
+			if code != 1 || len(calls) != 0 {
+				t.Fatalf("code = %d, calls = %v, want 1 and no step run", code, calls)
+			}
+			if !strings.Contains(stderr.String(), c.wantCode) {
+				t.Errorf("stderr = %q, want %s", stderr.String(), c.wantCode)
+			}
+		})
+	}
+}
+
+func TestSetupWithAnExplicitPlatformKeepsRunningItsStepsWhenNoDeviceIsReady(t *testing.T) {
+	var calls []string
+	var stdout, stderr bytes.Buffer
+	deps := setupDeps(t, &stdout, &stderr)
+	deps.Probe = device.NewStaticProbe()
+
+	code := runSetup(context.Background(), deps, map[string]FlagValue{"--platform": "android"}, platformTaggedSteps(&calls))
+
+	if code != 0 || len(calls) != 1 || !strings.Contains(calls[0], "android-step") {
+		t.Errorf("code = %d, calls = %v, want the android step", code, calls)
+	}
+}

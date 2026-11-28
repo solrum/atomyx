@@ -218,3 +218,20 @@ func TestDoctorJSONCarriesForeignAutomationWarning(t *testing.T) {
 func defaultTestProbe() device.Probe {
 	return fixedProbe{{ID: "emulator-5554", Platform: device.PlatformAndroid, Kind: device.KindEmulator, State: device.StateOnline}}
 }
+
+func TestDoctorWithNoFlagsReportsThePlatformOfTheDeviceItPicked(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	sim := []device.Descriptor{{ID: testSimulatorUDID, Platform: device.PlatformIOS, Kind: device.KindSimulator, State: device.StateOnline}}
+	deps := Deps{
+		Probe:   device.NewStaticProbe(sim, sim),
+		Factory: &recordingFactory{inner: singleMockDriverFactory{driver: mockdriver.New()}},
+		Stdout:  &stdout,
+		Stderr:  &stderr,
+	}
+
+	code := Doctor(context.Background(), deps, map[string]FlagValue{})
+
+	if code != 0 || !strings.Contains(stdout.String(), "platform: ios") {
+		t.Fatalf("code = %d, stdout = %q, stderr = %q, want platform: ios", code, stdout.String(), stderr.String())
+	}
+}

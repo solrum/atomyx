@@ -1049,11 +1049,18 @@ Flags:
 
 | Flag | Meaning | Default | Repeatable |
 |---|---|---|---|
-| `--platform <ios\|android>` | Target platform. | every platform | no |
+| `--platform <ios\|android>` | Target platform. | the platform of the one ready device, see "Choosing a device" | no |
 | `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | the one ready device, see "Choosing a device" | no |
 | `--check` | Only observes. Nothing on this machine or the device is changed. | off | no |
 | `--json` | Prints the report as JSON instead of text. | off | no |
 | `--help`, `-h` | Prints this command's usage and exits. | off | no |
+
+With neither `--platform` nor `--device`, setup follows the rule of
+"Choosing a device" across every platform: the one ready device decides
+the platform, several fail with `INVALID_ARGUMENT`, and none fails with
+`DEVICE_NOT_FOUND`, in both cases before any step runs. Naming a
+platform or a device keeps that platform's steps running even when no
+device resolves, so the steps can report what is missing.
 
 Step statuses:
 
