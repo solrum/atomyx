@@ -1,0 +1,67 @@
+# Runs an Atomyx suite on an iOS Simulator in GitHub Actions and uploads
+# the JUnit report.
+#
+# Copy this file to .github/workflows/ in your app repository. It
+# expects a project config that declares a suite named by SUITE, and an
+# app build that the suite installs or that your app step produces.
+#
+# The runner that drives the simulator is built from the Atomyx sources
+# at the same tag, so the job installs xcodegen and fetches only the iOS
+# agent directory.
+name: atomyx-ios
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # A tag from https://github.com/solrum/atomyx/releases
+  ATOMYX_VERSION: v0.1.0
+  SIMULATOR: iPhone 16
+  SUITE: smoke
+
+jobs:
+  suite:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Atomyx
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          brew install --cask solrum/atomyx/atomyx
+
+      - name: Fetch the iOS agent sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: solrum/atomyx
+          ref: ${{ env.ATOMYX_VERSION }}
+          path: atomyx-src
+          sparse-checkout: platforms/ios-agent
+          persist-credentials: false
+
+      - name: Boot the simulator
+        run: atomyx devices boot "$SIMULATOR" --platform ios --timeout 5m
+
+      - name: Run the suite
+        run: |
+          set -euo pipefail
+          export ATOMYX_IOS_DRIVER_DIR="$GITHUB_WORKSPACE/atomyx-src/platforms/ios-agent"
+          device="$(xcrun simctl list devices booted --json | jq -r '[.devices[][] | select(.state == "Booted")][0].udid')"
+          atomyx setup --platform ios --device "$device"
+          atomyx driver suite "$SUITE" --platform ios --device "$device" --report junit --report-dir reports
+
+      - name: Upload the JUnit report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: atomyx-junit
+          path: reports/
+          if-no-files-found: warn

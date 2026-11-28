@@ -1,0 +1,77 @@
+# Runs an Atomyx suite on an Android emulator in GitHub Actions and
+# uploads the JUnit report.
+#
+# Copy this file to .github/workflows/ in your app repository. It
+# expects a project config that declares a suite named by SUITE, and an
+# app build that the suite installs or that your app step produces.
+#
+# The emulator action starts the AVD named below. `atomyx devices boot`
+# then confirms it is ready, and it is a no-op when the emulator already
+# runs. On a runner without an emulator action, `atomyx devices boot`
+# starts the AVD itself.
+name: atomyx-android
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # A tag from https://github.com/solrum/atomyx/releases
+  ATOMYX_VERSION: v0.1.0
+  AVD_NAME: atomyx-ci
+  SUITE: smoke
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Atomyx
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/atomyx-release" "$HOME/.local/bin"
+          cd "$HOME/atomyx-release"
+          gh release download "$ATOMYX_VERSION" --repo solrum/atomyx \
+            --pattern 'atomyx_*_linux_amd64.tar.gz' \
+            --pattern 'atomyx-agent-*.apk' \
+            --pattern SHA256SUMS
+          sha256sum --ignore-missing -c SHA256SUMS
+          tar -xzf atomyx_*_linux_amd64.tar.gz -C "$HOME/.local/bin" atomyx atomyx-mcp atomyx-runtime
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "ATOMYX_ANDROID_APK=$(echo "$HOME"/atomyx-release/atomyx-agent-*.apk)" >> "$GITHUB_ENV"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the suite on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          avd-name: ${{ env.AVD_NAME }}
+          disable-animations: true
+          script: |
+            atomyx devices boot "$AVD_NAME" --platform android
+            atomyx setup --platform android
+            atomyx driver suite "$SUITE" --report junit --report-dir reports
+
+      - name: Upload the JUnit report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: atomyx-junit
+          path: reports/
+          if-no-files-found: warn

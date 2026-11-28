@@ -152,8 +152,8 @@ jobs:
           cache: false
       - name: Install actionlint
         run: go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
-      - name: Lint workflows
-        run: actionlint
+      - name: Lint workflows and CI templates
+        run: actionlint .github/workflows/*.yml examples/ci/*.yml
 
   gitleaks:
     name: secret scan
