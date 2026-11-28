@@ -9,7 +9,7 @@ import (
 )
 
 var pressKeyInputSchema = jsObject(map[string]any{
-	"key": jsStringDesc("Key name: back, home, enter, tab, escape, delete, etc."),
+	"key": jsStringDesc("Named key (back, home, enter, delete, space) or one printable character to type into the focused element."),
 }, "key")
 
 var pressKeySchema = compileToolSchema("press_key", pressKeyInputSchema)
@@ -24,10 +24,10 @@ type pressKeyArgs struct {
 func registerPressKeyTool(server *mcp.Server, tc *ToolContext) {
 	server.AddTool(&mcp.Tool{
 		Name: "press_key",
-		Description: "Press a system or navigation key (back, home, enter, etc.). Some " +
-			"keys may return ok=false when the platform has no equivalent " +
-			"primitive; the response hint explains the recommended on-screen " +
-			"fallback (e.g. tap a Cancel / Close button).",
+		Description: "Press a named key (back, home, enter, delete, space) or type one " +
+			"printable character into the focused element. A key the platform " +
+			"cannot perform fails with KEY_UNSUPPORTED, and the error lists the " +
+			"keys it accepts. Tap an on-screen control instead.",
 		InputSchema: pressKeyInputSchema,
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if err := validateToolArguments(pressKeySchema, req.Params.Arguments); err != nil {
