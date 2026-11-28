@@ -601,7 +601,6 @@ func (o *Orchestra) EraseText(ctx context.Context, count int) error {
 // args.Arguments is non-empty also bypasses the dedup, because the
 // values have to reach the app. See ResetLaunchedApps
 // for how this tracking resets between a suite's independent entries.
-
 func (o *Orchestra) LaunchApp(ctx context.Context, appID string, args driver.LaunchArgs) error {
 	return o.launchApp(ctx, appID, args, false)
 }
