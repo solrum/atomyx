@@ -1912,18 +1912,32 @@ func TestIosDriver_PressKey_NamedKeysReachRunner(t *testing.T) {
 	}
 }
 
-func TestIosDriver_PressKey_DeleteErasesOneCharacter(t *testing.T) {
+func TestIosDriver_PressKey_DeleteTypesOneDeleteCharacter(t *testing.T) {
 	for _, key := range []driver.KeyCode{driver.KeyDelete, "backspace"} {
 		conn := newFakeConn()
-		conn.Respond("clearFocusedInput", func(map[string]any) (map[string]any, error) { return map[string]any{}, nil })
+		conn.Respond("typeText", func(map[string]any) (map[string]any, error) {
+			return map[string]any{"success": true, "reason": "ok"}, nil
+		})
 		res, err := newPressKeyDriver(conn).PressKey(context.Background(), key)
 		if err != nil || !res.Ok {
 			t.Fatalf("PressKey(%q) = %+v, %v, want ok", key, res, err)
 		}
 		calls := conn.Calls()
-		last := calls[len(calls)-1]
-		if last.cmdType != "clearFocusedInput" || last.args["maxDeletes"] != 1 {
-			t.Fatalf("PressKey(%q) sent %s %+v, want clearFocusedInput maxDeletes=1", key, last.cmdType, last.args)
+		if len(calls) != 1 || calls[0].cmdType != "typeText" || calls[0].args["text"] != "\u0008" {
+			t.Fatalf("PressKey(%q) sent %+v, want one typeText of the delete character", key, calls)
+		}
+	}
+}
+
+func TestIosDriver_PressKey_DeleteWithoutFocusFailsInputNotFocused(t *testing.T) {
+	for _, key := range []driver.KeyCode{driver.KeyDelete, "backspace"} {
+		conn := newFakeConn()
+		conn.Respond("typeText", func(map[string]any) (map[string]any, error) {
+			return map[string]any{"success": false, "reason": "no_focused_field"}, nil
+		})
+		_, err := newPressKeyDriver(conn).PressKey(context.Background(), key)
+		if code, _, _ := diag.Describe(err); code != diag.CodeInputNotFocused {
+			t.Fatalf("PressKey(%q) code = %q, want %q", key, code, diag.CodeInputNotFocused)
 		}
 	}
 }

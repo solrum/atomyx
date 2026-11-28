@@ -11,7 +11,11 @@ import (
 
 const (
 	keyBackspace = "backspace"
-	keyReturn    = "return"
+
+	// backspaceCharacter is the character XCUITest's keyboard key
+	// delete maps to, so typing it removes exactly one character.
+	backspaceCharacter = "\u0008"
+	keyReturn          = "return"
 
 	literalKeyStrategy = "typed_literal"
 	deleteKeyStrategy  = "erase_one"
@@ -67,8 +71,11 @@ func (d *IosDriver) pressLiteral(ctx context.Context, text string) (driver.KeyRe
 	return driver.KeyResult{Ok: true, Reason: literalKeyStrategy}, nil
 }
 
+// pressErase removes one character before the caret by typing the
+// delete character. The runner's clear command is not used because it
+// clears the whole field and ignores a count of one.
 func (d *IosDriver) pressErase(ctx context.Context) (driver.KeyResult, error) {
-	if err := d.EraseText(ctx, 1); err != nil {
+	if err := d.InputText(ctx, backspaceCharacter); err != nil {
 		return driver.KeyResult{}, err
 	}
 	return driver.KeyResult{Ok: true, Reason: deleteKeyStrategy}, nil
