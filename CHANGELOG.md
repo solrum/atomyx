@@ -7,6 +7,8 @@ Atomyx is in development. Notable changes are recorded under Unreleased.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
 ### Fixed
 
 - The `atomyx` command line writes only warnings and errors to the console by default, so a failure such as `AGENT_SETUP_FAILED` for a driver project that setup has not generated is no longer preceded by a raw JSON progress line. Set `ATOMYX_LOG_LEVEL=info` to see every entry.
