@@ -16,3 +16,9 @@ Old Person (  # invented person name in signing identity parser tests
 TTTTT11111  # placeholder team id in setup tests
 AAAAA11111  # placeholder team id in setup tests
 Apple Development: X (  # one-letter placeholder name in a signing identity parser test
+ABCD123456  # placeholder team id in an old device.env example and a Makefile usage comment
+otp@example.co  # truncated fixture address in an input wait test
+leftover@old.com  # fixture address in an orchestra test
+new@value.com  # fixture address in an orchestra test
+security@atomyx.dev  # the project's public security contact
+i@izs.me  # upstream npm deprecation notice text inside package-lock.json
