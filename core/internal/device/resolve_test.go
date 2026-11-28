@@ -79,7 +79,7 @@ func TestResolveDescriptor_AnUnlistedAndroidSerialKindFollowsItsName(t *testing.
 	cases := map[string]Kind{
 		"":                 KindEmulator,
 		"emulator-5554":    KindEmulator,
-		"TESTSERIAL01":      KindDevice,
+		"TESTSERIAL01":     KindDevice,
 		"192.168.1.5:5555": KindDevice,
 	}
 	for id, want := range cases {
