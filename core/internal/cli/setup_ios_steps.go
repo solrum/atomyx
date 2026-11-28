@@ -92,18 +92,50 @@ func iosAgentKind(t setupTarget) device.IosAgentKind {
 	}
 }
 
+// iosProjectEntry registers the project step. Where the runner comes
+// from is decided inside the step, not while the list is built, so a
+// check run that must not change the machine, and a run that is
+// interrupted, never pay for or are blocked by the choice.
 func iosProjectEntry(t setupTarget) setup.Entry {
-	source := t.Deps.IosSources.Resolve(context.Background(), t.DeviceID, iosAgentKind(t), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
+	return setup.Entry{
+		Step:     lazyIOSProjectStep{target: t},
+		Requires: []string{setup.IOSXcodeStepID},
+	}
+}
+
+// lazyIOSProjectStep resolves the runner source when it runs. Check
+// only looks at where the source would be, so it never unpacks or
+// copies bundled files. Fix prepares them with the run's context.
+type lazyIOSProjectStep struct{ target setupTarget }
+
+func (lazyIOSProjectStep) ID() string { return setup.IOSProjectStepID }
+
+func (l lazyIOSProjectStep) Check(ctx context.Context) setup.Result {
+	source := l.target.Deps.IosSources.Peek(ctx, l.target.DeviceID, iosAgentKind(l.target), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
+	return l.step(source).Check(ctx)
+}
+
+func (l lazyIOSProjectStep) Fix(ctx context.Context) setup.Result {
+	source := l.target.Deps.IosSources.Resolve(ctx, l.target.DeviceID, iosAgentKind(l.target), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
+	if ctx.Err() != nil {
+		return setup.Result{
+			Status:  setup.StatusFailed,
+			Message: "the run was interrupted before the iOS driver sources were prepared",
+			Remedy:  "Run atomyx setup again.",
+		}
+	}
+	return l.step(source).Fix(ctx)
+}
+
+func (l lazyIOSProjectStep) step(source device.IosSource) setup.Fixer {
+	t := l.target
 	cfg := setup.IOSProjectConfig{
 		ProjectDir: source.ProjectDir,
 		Prebuilt:   source.PrebuiltBuildDir != "",
 		BundleID:   os.Getenv("ATOMYX_BUNDLE_ID"),
 		DevTeam:    os.Getenv("ATOMYX_DEV_TEAM"),
 	}
-	return setup.Entry{
-		Step:     setup.NewIOSProjectStep(cfg, t.Deps.toolLocator(), t.Deps.projectFileReader(), t.Deps.hostCommandRunner()),
-		Requires: []string{setup.IOSXcodeStepID},
-	}
+	return setup.NewIOSProjectStep(cfg, t.Deps.toolLocator(), t.Deps.projectFileReader(), t.Deps.hostCommandRunner())
 }
 
 func iosIproxyEntry(t setupTarget) setup.Entry {
