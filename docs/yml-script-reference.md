@@ -638,6 +638,11 @@ fails when the device cannot erase text directly, and then
 `pressKey: delete` is the alternative. A `type` step already clears its
 field first, so use `eraseText` to edit a field without retyping it.
 
+On Android, a counted `eraseText` in a password field fails, because the
+field does not expose its text and the erase cannot be verified. To clear
+a password field, use `type` with the new text, or `input_text` with
+`clearFirst` over MCP, which clears the whole field.
+
 ### waitFor
 
 Wait for an element to appear. The step fails when the timeout

@@ -732,6 +732,10 @@ field only needs to be focused, with nothing typed into it.
 - If the field's value does not reflect clearFirst on a driver without
   erase support, verify the resulting value and clear it manually
   (for example with press_key using delete) before relying on it.
+- To clear a password field on Android, use input_text with
+  `clearFirst`, which clears the whole field. A password field does not
+  expose its text there, so `press_key` with `delete` or `backspace` is
+  refused with `ok: false`.
 
 **Example**
 ```json
@@ -829,6 +833,11 @@ equivalent on the current platform.
 
 On both platforms, typing or deleting with no focused field fails with
 `INPUT_NOT_FOCUSED`. Tap the field first, then press the key again.
+
+On Android, `delete` and `backspace` are refused with `ok: false` in a
+password field, because the field does not expose its text and the
+removal cannot be verified. Use input_text with `clearFirst` to clear
+such a field, which clears the whole field.
 
 **Returns**
 - `ok: true`: `detail`, present when the platform reports something
