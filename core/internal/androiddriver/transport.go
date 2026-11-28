@@ -21,7 +21,7 @@ type Transport interface {
 	TypeKeyboard(ctx context.Context, req transport.TypeKeyboardRequest) (transport.TypeKeyboardResult, error)
 	ClearFocusedInput(ctx context.Context) (transport.ClearFocusedInputResult, error)
 	HideKeyboard(ctx context.Context) (transport.AckResult, error)
-	PressKey(ctx context.Context, req transport.KeyRequest) (transport.OkResponse, error)
+	PressKey(ctx context.Context, req transport.KeyRequest) (transport.KeyResponse, error)
 	LaunchApp(ctx context.Context, req transport.LaunchRequest) (transport.OkResponse, error)
 	CurrentActivity(ctx context.Context) (transport.CurrentActivityResponse, error)
 	Apps(ctx context.Context) ([]transport.InstalledApp, error)

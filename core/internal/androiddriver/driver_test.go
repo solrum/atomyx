@@ -47,7 +47,9 @@ type fakeTransport struct {
 	lastSwipe      transport.SwipeRequest
 	lastDispatch   transport.DispatchGestureRequest
 	lastTypeKb     transport.TypeKeyboardRequest
+	typeKbResp     *transport.TypeKeyboardResult
 	lastPressKey   transport.KeyRequest
+	pressKeyResp   transport.KeyResponse
 	launchAppCalls []string
 	lastLaunch     transport.LaunchRequest
 
@@ -58,6 +60,7 @@ func newFakeTransport() *fakeTransport {
 	return &fakeTransport{
 		pingResp:         currentAgentPing(),
 		clearFocusedResp: transport.ClearFocusedInputResult{Ok: true},
+		pressKeyResp:     transport.KeyResponse{Ok: true},
 		hideKeyboardResp: transport.AckResult{Ok: true},
 		treeResp: transport.AndroidTreeNode{
 			ElementID: "root",
@@ -158,7 +161,11 @@ func (f *fakeTransport) TypeKeyboard(_ context.Context, req transport.TypeKeyboa
 	f.calls.Add(1)
 	f.mu.Lock()
 	f.lastTypeKb = req
+	resp := f.typeKbResp
 	f.mu.Unlock()
+	if resp != nil {
+		return *resp, nil
+	}
 	return transport.TypeKeyboardResult{Success: true, Typed: len(req.Text), Total: len(req.Text)}, nil
 }
 
@@ -175,12 +182,13 @@ func (f *fakeTransport) HideKeyboard(context.Context) (transport.AckResult, erro
 	return f.hideKeyboardResp, nil
 }
 
-func (f *fakeTransport) PressKey(_ context.Context, req transport.KeyRequest) (transport.OkResponse, error) {
+func (f *fakeTransport) PressKey(_ context.Context, req transport.KeyRequest) (transport.KeyResponse, error) {
 	f.calls.Add(1)
 	f.mu.Lock()
 	f.lastPressKey = req
+	resp := f.pressKeyResp
 	f.mu.Unlock()
-	return transport.OkResponse{Ok: true}, nil
+	return resp, nil
 }
 
 func (f *fakeTransport) LaunchApp(_ context.Context, req transport.LaunchRequest) (transport.OkResponse, error) {
@@ -810,7 +818,7 @@ func TestAndroidDriver_EraseText_FailureReturnsErrorWithReason(t *testing.T) {
 	tr.clearFocusedResp = transport.ClearFocusedInputResult{Ok: false, Reason: "no focused field"}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	err := d.EraseText(context.Background(), 3)
+	err := d.EraseText(context.Background(), driver.EraseAll)
 	if err == nil {
 		t.Fatal("EraseText() error = nil, want a failure surfaced")
 	}
@@ -821,7 +829,7 @@ func TestAndroidDriver_EraseText_NoFocusedNodeIsClassifiedAsInputNotFocused(t *t
 	tr.clearFocusedResp = transport.ClearFocusedInputResult{Ok: false, Reason: "no input-focused node, so tap the target field first"}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	err := d.EraseText(context.Background(), 3)
+	err := d.EraseText(context.Background(), driver.EraseAll)
 	if code, _, _ := diag.Describe(err); code != diag.CodeInputNotFocused {
 		t.Fatalf("code = %q, want %q", code, diag.CodeInputNotFocused)
 	}
@@ -844,7 +852,7 @@ func TestAndroidDriver_EraseText_FailurePopulatesStructuredDiagnostic(t *testing
 	}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	err := d.EraseText(context.Background(), 3)
+	err := d.EraseText(context.Background(), driver.EraseAll)
 	var clearErr *androiddriver.ClearTextError
 	if !errors.As(err, &clearErr) {
 		t.Fatalf("EraseText() error = %v (%T), want a *androiddriver.ClearTextError", err, err)
@@ -866,7 +874,7 @@ func TestAndroidDriver_EraseText_FailureFillsDefaultsWhenAgentOmitsDiagnostic(t 
 	tr.clearFocusedResp = transport.ClearFocusedInputResult{Ok: false}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	err := d.EraseText(context.Background(), 3)
+	err := d.EraseText(context.Background(), driver.EraseAll)
 	var clearErr *androiddriver.ClearTextError
 	if !errors.As(err, &clearErr) {
 		t.Fatalf("EraseText() error = %v (%T), want a *androiddriver.ClearTextError", err, err)
@@ -1507,7 +1515,7 @@ func TestAndroidDriver_EraseText_FailureSurfacesAgentReason(t *testing.T) {
 	}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	err := d.EraseText(context.Background(), 3)
+	err := d.EraseText(context.Background(), driver.EraseAll)
 	code, message, remedy := diag.Describe(err)
 	if code != diag.CodeInputNotFocused {
 		t.Fatalf("code = %q, want %q", code, diag.CodeInputNotFocused)
@@ -1532,7 +1540,7 @@ func TestAndroidDriver_EraseText_FailureSanitizesLeakyReason(t *testing.T) {
 	}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	_, message, _ := diag.Describe(d.EraseText(context.Background(), 3))
+	_, message, _ := diag.Describe(d.EraseText(context.Background(), driver.EraseAll))
 	if strings.Contains(message, "127.0.0.1") || strings.Contains(message, "/actions/") {
 		t.Fatalf("message = %q leaks wire detail", message)
 	}
@@ -1543,7 +1551,7 @@ func TestAndroidDriver_EraseText_FailureWithoutReasonUsesNeutralMessage(t *testi
 	tr.clearFocusedResp = transport.ClearFocusedInputResult{Ok: false}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	_, message, _ := diag.Describe(d.EraseText(context.Background(), 3))
+	_, message, _ := diag.Describe(d.EraseText(context.Background(), driver.EraseAll))
 	if message != "the focused input could not be cleared" {
 		t.Fatalf("message = %q", message)
 	}

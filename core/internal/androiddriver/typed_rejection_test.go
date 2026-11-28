@@ -8,6 +8,7 @@ import (
 
 	"dev.atomyx/internal/androiddriver"
 	"dev.atomyx/internal/diag"
+	"dev.atomyx/internal/driver"
 	"dev.atomyx/internal/process"
 	"dev.atomyx/internal/transport"
 )
@@ -43,7 +44,7 @@ func TestAndroidDriver_TypedRejections_KeepReasonAndRemedy(t *testing.T) {
 			configure: func(tr *fakeTransport) {
 				tr.clearFocusedResp = transport.ClearFocusedInputResult{Ok: false, Reason: "field is read-only"}
 			},
-			call: func(d *androiddriver.AndroidDriver) error { return d.EraseText(context.Background(), 3) },
+			call: func(d *androiddriver.AndroidDriver) error { return d.EraseText(context.Background(), driver.EraseAll) },
 			original: func(err error) bool {
 				var e *androiddriver.ClearTextError
 				return errors.As(err, &e)
@@ -56,7 +57,7 @@ func TestAndroidDriver_TypedRejections_KeepReasonAndRemedy(t *testing.T) {
 			configure: func(tr *fakeTransport) {
 				tr.clearFocusedResp = transport.ClearFocusedInputResult{Ok: false}
 			},
-			call: func(d *androiddriver.AndroidDriver) error { return d.EraseText(context.Background(), 3) },
+			call: func(d *androiddriver.AndroidDriver) error { return d.EraseText(context.Background(), driver.EraseAll) },
 			original: func(err error) bool {
 				var e *androiddriver.ClearTextError
 				return errors.As(err, &e)
@@ -133,7 +134,7 @@ func TestAndroidDriver_EraseText_FailureNamesStrategiesTried(t *testing.T) {
 	}
 	d := androiddriver.New(tr, process.NewFake(), androiddriver.Options{Serial: "S1"})
 
-	_, msg, _ := diag.Describe(d.EraseText(context.Background(), 3))
+	_, msg, _ := diag.Describe(d.EraseText(context.Background(), driver.EraseAll))
 
 	want := "clear_failed: all 2 strategies left the field non-empty (strategies tried: set_text, select_all_cut)"
 	if msg != want {

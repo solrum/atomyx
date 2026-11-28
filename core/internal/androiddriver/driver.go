@@ -634,16 +634,24 @@ func (d *AndroidDriver) InputText(ctx context.Context, text string) error {
 	return d.fail(typeRejection(res))
 }
 
-// EraseText ignores count: the agent's clear-focused-input route
-// always clears the field's entire current value in one call. On
-// failure it returns an AGENT_REJECTED error carrying the sanitized
-// agent reason, wrapping a *ClearTextError with the agent's full
-// diagnosis, not just the reason string, so a caller can distinguish
-// a clear failure from a transport error and report why it happened.
+// EraseText erases count characters before the caret when count is
+// below driver.EraseAll, and clears the whole field otherwise. The
+// whole-field path asks the agent to clear the focused input in one
+// call. On failure it returns an AGENT_REJECTED error carrying the
+// sanitized agent reason, wrapping a *ClearTextError with the agent's
+// full diagnosis, or INPUT_NOT_FOCUSED when no field has focus. The
+// count path reports a missing focus as INPUT_NOT_FOCUSED too.
 func (d *AndroidDriver) EraseText(ctx context.Context, count int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if count < driver.EraseAll {
+		return d.eraseCharacters(ctx, count)
+	}
+	return d.clearFocusedField(ctx)
+}
+
+func (d *AndroidDriver) clearFocusedField(ctx context.Context) error {
 	res, err := d.transport.ClearFocusedInput(ctx)
 	if err != nil {
 		return d.fail(err)
@@ -671,17 +679,22 @@ func (d *AndroidDriver) EraseText(ctx context.Context, count int) error {
 	})
 }
 
-// PressKey reports Ok unconditionally: Android system key dispatch
-// always fires regardless of whether the foreground app handled it,
-// so there is no verifiable affordance to report against.
+// PressKey performs a named key or types one printable character into
+// the focused field. A key the agent cannot perform fails with
+// KEY_UNSUPPORTED before any wire call. back and home always report
+// success, because system key dispatch has no verifiable effect.
 func (d *AndroidDriver) PressKey(ctx context.Context, key driver.KeyCode) (driver.KeyResult, error) {
 	if err := ctx.Err(); err != nil {
 		return driver.KeyResult{}, err
 	}
-	if _, err := d.transport.PressKey(ctx, transport.KeyRequest{Key: string(key)}); err != nil {
-		return driver.KeyResult{}, d.fail(err)
+	route, arg := routePressKey(key)
+	switch route {
+	case routeAgentKey:
+		return d.pressAgentKey(ctx, transport.KeyRequest{Key: arg})
+	case routeLiteral:
+		return d.pressLiteral(ctx, arg)
 	}
-	return driver.KeyResult{Ok: true}, nil
+	return driver.KeyResult{}, diag.NewKeyUnsupported(string(key), supportedKeysSummary)
 }
 
 func (d *AndroidDriver) HideKeyboard(ctx context.Context) (driver.KeyResult, error) {

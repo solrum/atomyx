@@ -277,9 +277,22 @@ type TypeKeyboardRequest struct {
 	ClearFirst    *bool  `json:"clearFirst,omitempty"`
 }
 
+// KeyResponse is the response to POST /actions/key. Code is set only
+// when the agent names why it did not perform the key, and Reason
+// describes the refusal.
+type KeyResponse struct {
+	Ok     bool   `json:"ok"`
+	Code   string `json:"code,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // KeyRequest is the request body for POST /actions/key.
 type KeyRequest struct {
 	Key string `json:"key"`
+
+	// Count is how many characters a delete key removes. An absent or
+	// zero count removes one.
+	Count int `json:"count,omitempty"`
 }
 
 // LaunchRequest is the request body for POST /actions/launch.

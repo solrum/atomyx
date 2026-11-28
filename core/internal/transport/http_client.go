@@ -297,8 +297,8 @@ func (c *HTTPClient) TypeKeyboard(ctx context.Context, req TypeKeyboardRequest) 
 }
 
 // PressKey issues POST /actions/key.
-func (c *HTTPClient) PressKey(ctx context.Context, req KeyRequest) (OkResponse, error) {
-	var out OkResponse
+func (c *HTTPClient) PressKey(ctx context.Context, req KeyRequest) (KeyResponse, error) {
+	var out KeyResponse
 	err := c.do(ctx, http.MethodPost, pathKey, req, &out)
 	return out, err
 }

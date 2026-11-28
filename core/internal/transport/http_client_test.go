@@ -478,7 +478,7 @@ func TestHTTPClient_PressKey_IssuesPostWithKeyAndDecodesOk(t *testing.T) {
 	if wantBody := (KeyRequest{Key: "back"}); gotBody != wantBody {
 		t.Fatalf("request body = %+v, want %+v", gotBody, wantBody)
 	}
-	if want := (OkResponse{Ok: true}); got != want {
+	if want := (KeyResponse{Ok: true}); got != want {
 		t.Fatalf("PressKey() = %+v, want %+v", got, want)
 	}
 }
