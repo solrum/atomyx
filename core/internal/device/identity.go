@@ -40,6 +40,22 @@ func (e *IdentityUnresolvedError) Error() string {
 	return fmt.Sprintf("device %s reports no usable hardware identity", e.ID)
 }
 
+// DeviceUnreadableError reports a device adb lists but cannot read a
+// property from, for example an emulator that is shutting down or a
+// stale entry whose transport is gone. The condition is usually
+// transient, and the device drops out of the adb listing soon after.
+type DeviceUnreadableError struct {
+	ID   string
+	Prop string
+	Err  error
+}
+
+func (e *DeviceUnreadableError) Error() string {
+	return fmt.Sprintf("read %s from %s: %v", e.Prop, e.ID, e.Err)
+}
+
+func (e *DeviceUnreadableError) Unwrap() error { return e.Err }
+
 // SameDeviceID reports whether a and b name the same device on
 // platform. An iOS id compares without regard to case, because the
 // scan that resolves it does. Any other platform compares exactly.
@@ -90,7 +106,8 @@ func NewIdentityResolver(runner process.Runner) *IdentityResolver {
 // a known generic value, the identity is the AVD name from
 // ro.boot.qemu.avd_name joined with the adb serial. An unauthorized,
 // offline or otherwise unavailable device returns a *DeviceStateError
-// instead of an empty serial. iOS uses the descriptor's UDID.
+// instead of an empty serial, and a device adb lists but cannot read
+// returns a *DeviceUnreadableError. iOS uses the descriptor's UDID.
 func (r *IdentityResolver) Resolve(ctx context.Context, d Descriptor) (Identity, error) {
 	switch d.Platform {
 	case PlatformIOS:
@@ -135,7 +152,7 @@ func (r *IdentityResolver) getprop(ctx context.Context, d Descriptor, prop strin
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return "", err
 		}
-		return "", fmt.Errorf("read %s from %s: %w", prop, d.ID, err)
+		return "", &DeviceUnreadableError{ID: d.ID, Prop: prop, Err: err}
 	}
 	return strings.TrimSpace(res.Stdout), nil
 }

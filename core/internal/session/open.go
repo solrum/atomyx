@@ -291,6 +291,12 @@ func mapIdentityError(err error) error {
 			fmt.Sprintf("device %s is %s", state.ID, state.State),
 			stateRemedy(state.State), err)
 	}
+	var unreadable *device.DeviceUnreadableError
+	if errors.As(err, &unreadable) {
+		return diag.New(diag.CodeAgentUnreachable,
+			fmt.Sprintf("device %s could not be read", unreadable.ID),
+			"The device or emulator may be shutting down or no longer connected. Run `adb devices` to see what is listed, then try again with a device that is online.", err)
+	}
 	var unresolved *device.IdentityUnresolvedError
 	if errors.As(err, &unresolved) {
 		return diag.New(diag.CodeDeviceNotFound,

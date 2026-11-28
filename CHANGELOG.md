@@ -7,6 +7,10 @@ Atomyx is in development. Notable changes are recorded under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- `atomyx doctor` and device selection report an Android device that adb lists but cannot read, such as an emulator shutting down, with the coded error `AGENT_UNREACHABLE` and a remedy, instead of `UNKNOWN`.
+
 ## [0.1.0] - 2026-11-28
 
 First release. Atomyx is a cross-platform runtime that lets a human QA

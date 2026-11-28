@@ -133,6 +133,23 @@ func TestIdentity_OtherAdbFailureIsNotMistakenForState(t *testing.T) {
 	}
 }
 
+func TestIdentity_UnreadableDeviceIsTypedAndOthersStillResolve(t *testing.T) {
+	f := process.NewFake()
+	f.Stub(process.ExactMatch("adb", "-s", "emulator-5554", "shell", "getprop", "ro.serialno"),
+		process.Result{Stderr: "adb: no such thing"}, errors.New("exit status 1"))
+	stubProp(f, "R58N90", "ro.serialno", "R58N90ABCDE")
+
+	_, err := resolve(t, f, androidOnline("emulator-5554"))
+	var ue *DeviceUnreadableError
+	if !errors.As(err, &ue) || ue.ID != "emulator-5554" || ue.Prop != "ro.serialno" {
+		t.Fatalf("err = %v, want *DeviceUnreadableError", err)
+	}
+	id, err := resolve(t, f, androidOnline("R58N90"))
+	if err != nil || id.HardwareID != "R58N90ABCDE" {
+		t.Fatalf("healthy device: id = %+v err = %v", id, err)
+	}
+}
+
 func TestIdentity_IOSUsesDescriptorUDID(t *testing.T) {
 	id, err := resolve(t, process.NewFake(), Descriptor{ID: "UDID-1", Platform: PlatformIOS})
 	if err != nil {

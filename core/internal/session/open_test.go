@@ -320,6 +320,7 @@ func TestOpen_IdentityFailuresAreCodedAndTakeNoLease(t *testing.T) {
 	}{
 		{"unauthorized", &device.DeviceStateError{ID: "A", State: device.StateUnauthorized}, diag.CodeAgentUnreachable, "authorization", "unauthorized"},
 		{"offline", &device.DeviceStateError{ID: "A", State: device.StateOffline}, diag.CodeAgentUnreachable, "Reconnect", "offline"},
+		{"unreadable", &device.DeviceUnreadableError{ID: "A", Prop: "ro.serialno", Err: errors.New("exit status 1")}, diag.CodeAgentUnreachable, "adb devices", "could not be read"},
 		{"no identity", &device.IdentityUnresolvedError{ID: "A"}, diag.CodeDeviceNotFound, "booting", "no usable hardware identity"},
 	}
 	for _, tc := range cases {
