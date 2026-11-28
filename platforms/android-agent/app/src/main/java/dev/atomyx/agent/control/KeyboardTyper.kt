@@ -222,10 +222,14 @@ class KeyboardTyper(
      * of their own view tree (digits exposed as clickable views with
      * contentDesc / text matching "0".."9").
      *
+     * Runs only while an editable node holds input focus, because any
+     * clickable element with a short label would otherwise be tapped as a key.
+     *
      * Builds a label-to-element map ONCE at start (single tree dump), then taps
      * keys without re-dumping for each character.
      */
     private fun typeViaOnScreenKeys(text: String, perKeyDelayMs: Long): TypeResult {
+        onScreenKeysRefusal(hasEditableFocus(), text.length)?.let { return it }
         uiTree.markDirty()
         val summary = uiTree.dumpCompact()
 
@@ -255,7 +259,6 @@ class KeyboardTyper(
                 reason = "no system IME visible AND no on-screen keypad detected (no clickable " +
                     "elements with short labels). Focus the target field by tapping it first, " +
                     "or verify the app actually exposes a keyboard.",
-                code = if (hasEditableFocus()) null else CODE_INPUT_NOT_FOCUSED,
             )
         }
 
@@ -352,4 +355,20 @@ class KeyboardTyper(
     private companion object {
         val SETTLE_DELAYS_MS = longArrayOf(10L, 20L, 40L, 80L)
     }
+}
+
+/**
+ * Refusal for the on-screen key path when no editable node holds input focus,
+ * or null when typing may proceed. Tapping a short-labeled clickable without a
+ * focused field would press an unrelated control.
+ */
+internal fun onScreenKeysRefusal(editableFocused: Boolean, total: Int): TypeResult? {
+    if (editableFocused) return null
+    return TypeResult(
+        success = false,
+        typed = 0,
+        total = total,
+        reason = "no editable field has input focus. Focus the target field by tapping it first.",
+        code = CODE_INPUT_NOT_FOCUSED,
+    )
 }
