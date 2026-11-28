@@ -40,8 +40,10 @@ What this file does NOT cover:
 - A provisioning profile specifier or bundle id that names a private
   app.
 - A personal email address, including the author or committer email of
-  a commit. The only identity allowed in commits is the Solrum
-  address configured for this repository.
+  a commit. The allowed commit identities are the owner's two
+  addresses built into `scripts/check-private-info.sh`, the
+  repo-local one and the Solrum one. Contributors never change the
+  repo-local git identity.
 - Any name or value the owner lists in the local denylist.
 
 ## Where real values may live
@@ -62,6 +64,8 @@ What this file does NOT cover:
 - The same script runs in CI with `--ci`, which runs the pattern
   detectors only, because CI holds no local values. A pattern match
   fails CI even when the hook was skipped with `--no-verify`.
+- When a push rewrites history, CI scans the whole history reachable
+  from the pushed commit instead of the pushed range.
 - Exact local values are checked only by the hook. They cannot be
   checked in CI, so keep the hook installed.
 - `scripts/check-private-info-test.sh` proves the guard against a
