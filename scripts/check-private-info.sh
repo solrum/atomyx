@@ -221,7 +221,7 @@ awk -F'\t' -v allowed="$allowed" -v meta="$meta" '
   }
   function builtin_email(v,   l) {
     l = tolower(v)
-    if (l == "hieunn@solrum.dev") return 1
+    if (l == "hieunn@solrum.dev" || l == "hieunn201@gmail.com") return 1
     if (l ~ /^no-?reply[^@]*@/) return 1
     if (l ~ /^[^@]*\+?[^@]*@users\.noreply\.github\.com$/) return 1
     if (l ~ /@(example\.(com|org|net)|localhost)$/) return 1

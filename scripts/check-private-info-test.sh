@@ -135,6 +135,10 @@ commit_line "contact noreply${at}anthropic.com and user${at}example.com"
 run_check "passes noreply and example.com emails" 0
 
 new_repo
+commit_line "ok" "owner identities hieunn${at}solrum.dev and hieunn201${at}gmail.com"
+run_check "passes the owner commit identities" 0
+
+new_repo
 git -C "$work/repo" config user.email "$foreign_email"
 commit_line "fine"
 run_check "blocks an author email outside the allowlist" 1
