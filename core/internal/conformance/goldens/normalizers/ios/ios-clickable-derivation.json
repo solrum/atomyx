@@ -109,7 +109,7 @@
         "role": "button"
       },
       "children": [],
-      "clickable": false
+      "clickable": true
     },
     {
       "attributes": {

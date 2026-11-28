@@ -63,6 +63,7 @@ var interactiveIosRoles = map[string]bool{
 	"cell":            true,
 	"link":            true,
 	"textField":       true,
+	"textView":        true,
 	"secureTextField": true,
 	"searchField":     true,
 	"switch":          true,
@@ -70,6 +71,9 @@ var interactiveIosRoles = map[string]bool{
 	"picker":          true,
 	"tab":             true,
 	"key":             true,
+	"menuItem":        true,
+	"stepper":         true,
+	"popupButton":     true,
 }
 
 // Tuning knobs for the merged Flutter or custom card detector. See
@@ -152,11 +156,11 @@ func utf16Len(s string) int {
 // a canonical cross-platform role.
 func iosElementTypeToRole(elementType string) string {
 	switch elementType {
-	case "button", "popupButton":
+	case "button", "popupButton", "menuItem":
 		return "button"
 	case "link":
 		return "link"
-	case "textField":
+	case "textField", "textView":
 		return "text-field"
 	case "secureTextField":
 		return "secure-text-field"
@@ -170,7 +174,7 @@ func iosElementTypeToRole(elementType string) string {
 		return "image"
 	case "switch", "toggle":
 		return "switch"
-	case "slider":
+	case "slider", "stepper":
 		return "slider"
 	case "checkBox":
 		return "checkbox"

@@ -319,3 +319,29 @@ func TestNormalizeIosTree_ExtensionAttributes(t *testing.T) {
 		t.Fatalf("Attributes[ext:ios-accessible] = %q, want %q", got.Attributes["ext:ios-accessible"], "true")
 	}
 }
+
+func TestNormalizeIosTree_ElementTypeRoleAndClickable(t *testing.T) {
+	tests := []struct {
+		elementType string
+		role        string
+		clickable   bool
+	}{
+		{"textView", "text-field", true},
+		{"menuItem", "button", true},
+		{"stepper", "slider", true},
+		{"popupButton", "button", true},
+		{"textField", "text-field", true},
+		{"staticText", "text", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.elementType, func(t *testing.T) {
+			got := NormalizeIosTree(IosRawElement{ElementType: stringPtr(tc.elementType)})
+			if got.Attributes["role"] != tc.role {
+				t.Fatalf("role = %q, want %q", got.Attributes["role"], tc.role)
+			}
+			if got.Clickable == nil || *got.Clickable != tc.clickable {
+				t.Fatalf("Clickable = %v, want %v", got.Clickable, tc.clickable)
+			}
+		})
+	}
+}
