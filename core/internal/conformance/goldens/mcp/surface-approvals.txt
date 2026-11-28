@@ -16,3 +16,4 @@ change: owner approved the default get_ui_tree golden
 change: owner approved the opt-in interactiveOnly and compact get_ui_tree parameters
 change: owner approved the press_key description listing literal keys and KEY_UNSUPPORTED
 add explore_app: owner approved the single explore_app prompt that serves the embedded explorer methodology
+add get_test_stats: owner approved recording the tool added on 2026-10-14, before the surface change gate existed
