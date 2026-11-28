@@ -156,7 +156,11 @@ func shortID(id string, n int) string {
 // Merge returns the client file content with servers added to its
 // server table. Entries the file already holds under another name keep
 // their content, entries under the same name as a new one are
-// replaced, and keys outside the server table are kept. An empty
+// replaced, and keys outside the server table are kept. An existing
+// entry whose name starts with atomyx- and whose arguments bind a
+// device that a new entry also binds is dropped first, because a device
+// that gets a longer name must not stay driven by a second server.
+// Entries without that prefix are never touched. An empty
 // existing file is treated as an empty configuration. The output is
 // indented JSON with sorted keys and a trailing newline, so merging the
 // same servers twice yields identical bytes. It fails with
@@ -181,6 +185,7 @@ func Merge(existing []byte, servers []Server) ([]byte, error) {
 			)
 		}
 	}
+	dropSupersededEntries(table, servers)
 	for _, s := range servers {
 		entry, err := encodeServer(s)
 		if err != nil {
@@ -194,6 +199,46 @@ func Merge(existing []byte, servers []Server) ([]byte, error) {
 	}
 	top[serversKey] = rawTable
 	return encode(top)
+}
+
+// dropSupersededEntries removes the table entries this package owns that
+// bind a device the new servers bind too.
+func dropSupersededEntries(table map[string]json.RawMessage, servers []Server) {
+	bound := make(map[string]bool, len(servers))
+	for _, s := range servers {
+		bound[bindingOf(s.Args)] = true
+	}
+	delete(bound, "")
+	for name, raw := range table {
+		if !strings.HasPrefix(name, namePrefix) {
+			continue
+		}
+		var entry serverJSON
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			continue
+		}
+		if bound[bindingOf(entry.Args)] {
+			delete(table, name)
+		}
+	}
+}
+
+// bindingOf is the platform and device an argument list binds, or an
+// empty string when it binds neither.
+func bindingOf(args []string) string {
+	var platform, device string
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "--platform":
+			platform = args[i+1]
+		case "--device":
+			device = args[i+1]
+		}
+	}
+	if device == "" {
+		return ""
+	}
+	return platform + "\x00" + device
 }
 
 // Document renders servers as a stand-alone client file, the same as

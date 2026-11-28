@@ -177,27 +177,64 @@ func TestMcpConfigMissingSiblingBinaryFailsCoded(t *testing.T) {
 	}
 }
 
-func TestMcpConfigFindsTheSiblingBesideASymlinkTarget(t *testing.T) {
-	deps, _, _, _ := mcpConfigEnv(t, nil)
-	real := deps.Executable
-	if err := os.WriteFile(real, []byte("x"), 0o755); err != nil {
+func TestResolveMcpBinaryOrder(t *testing.T) {
+	touch := func(path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(t.TempDir(), "atomyx")
-	if err := os.Symlink(real, link); err != nil {
+	cellar := filepath.Join(root, "Cellar", "atomyx", "1.0", "bin")
+	stable := filepath.Join(root, "bin")
+	touch(filepath.Join(cellar, "atomyx"))
+	touch(filepath.Join(cellar, "atomyx-mcp"))
+	touch(filepath.Join(stable, "atomyx-mcp"))
+	if err := os.Symlink(filepath.Join(cellar, "atomyx"), filepath.Join(stable, "atomyx")); err != nil {
 		t.Skip("symlinks unavailable")
 	}
-	command, err := resolveMcpBinary(link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolvedDir, err := filepath.EvalSymlinks(filepath.Dir(real))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(resolvedDir, "atomyx-mcp"); command != want {
-		t.Errorf("command: got %s, want %s", command, want)
-	}
+	executable := filepath.Join(cellar, "atomyx")
+
+	t.Run("invoked path with a separator wins over the target", func(t *testing.T) {
+		got, err := resolveMcpBinary(filepath.Join(stable, "atomyx"), "", executable)
+		if err != nil || got != filepath.Join(stable, "atomyx-mcp") {
+			t.Errorf("got %q, %v", got, err)
+		}
+	})
+	t.Run("bare invoked name is found on the path", func(t *testing.T) {
+		got, err := resolveMcpBinary("atomyx", "/nonexistent"+string(os.PathListSeparator)+stable, executable)
+		if err != nil || got != filepath.Join(stable, "atomyx-mcp") {
+			t.Errorf("got %q, %v", got, err)
+		}
+	})
+	t.Run("falls back to the reported executable", func(t *testing.T) {
+		got, err := resolveMcpBinary("atomyx", "/nonexistent", executable)
+		if err != nil || got != filepath.Join(cellar, "atomyx-mcp") {
+			t.Errorf("got %q, %v", got, err)
+		}
+	})
+	t.Run("falls back to the symlink target", func(t *testing.T) {
+		lone := filepath.Join(root, "lone")
+		touch(filepath.Join(lone, "atomyx-mcp"))
+		link := filepath.Join(root, "linkdir", "atomyx")
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(lone, "atomyx"), link); err != nil {
+			t.Fatal(err)
+		}
+		touch(filepath.Join(lone, "atomyx"))
+		got, err := resolveMcpBinary("", "", link)
+		if err != nil || got != filepath.Join(lone, "atomyx-mcp") {
+			t.Errorf("got %q, %v", got, err)
+		}
+	})
 }
 
 func TestParseMcpConfigArgv(t *testing.T) {

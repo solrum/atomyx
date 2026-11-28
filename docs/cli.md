@@ -1393,6 +1393,8 @@ so several agents can drive several devices at once. The command only
 writes configuration. It starts no server and no agent. It needs the
 `atomyx-mcp` binary next to the `atomyx` binary and fails with
 `INVALID_ARGUMENT` when it is missing.
+The directory the command was started from is searched first, so a
+symlinked install keeps a path that survives an upgrade.
 
 | Flag | Meaning | Default | Required |
 |---|---|---|---|
@@ -1411,6 +1413,7 @@ How the file is written:
 - A missing file is created, with its parent directory.
 - Servers under other names and keys outside `mcpServers` are kept.
 - An entry with the same name is replaced, so running the command twice gives the same file.
+- An existing `atomyx-` entry that binds a device the command also binds is replaced, so a longer name after a short id collision leaves one server per device. Other entries are never touched.
 - The file is replaced atomically, so a failure never leaves a half-written file.
 - A file that is not a JSON object, or whose `mcpServers` value is not an object, fails with `INVALID_ARGUMENT` and is left untouched.
 

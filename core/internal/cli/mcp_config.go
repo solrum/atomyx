@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/diag"
@@ -44,7 +45,7 @@ func ExecuteMcpConfig(ctx context.Context, deps Deps, args []string) int {
 }
 
 func runMcpConfig(ctx context.Context, deps Deps, opts mcpConfigOptions) error {
-	command, err := resolveMcpBinary(deps.Executable)
+	command, err := resolveMcpBinary(deps.Invoked, deps.PathEnv, deps.Executable)
 	if err != nil {
 		return err
 	}
@@ -109,21 +110,31 @@ func scanMcpTargets(ctx context.Context, deps Deps) ([]mcpconfig.Target, error) 
 // resolveMcpBinary returns the absolute path of the atomyx-mcp binary
 // that sits next to the running atomyx binary. A client starts the
 // server from its own working directory, so the path must be absolute.
-// The directory the binary was started from is tried first, so an
-// install that links both binaries into one directory keeps a path that
-// survives upgrades, and the directory of the symlink target is tried
-// second, for a link that points only at atomyx.
-func resolveMcpBinary(executable string) (string, error) {
+//
+// The directories are tried in this order, and the first one that holds
+// atomyx-mcp wins:
+//
+//   - the directory the binary was invoked from, found without
+//     resolving symlinks, because a package manager links both binaries
+//     into one stable directory while the symlink target is a versioned
+//     path that disappears on upgrade
+//   - the directory the operating system reports for the running binary
+//   - the directory of that binary after resolving symlinks
+func resolveMcpBinary(invoked, pathEnv, executable string) (string, error) {
+	var dirs []string
+	if path := invokedPath(invoked, pathEnv); path != "" {
+		dirs = append(dirs, filepath.Dir(path))
+	}
 	if executable != "" {
-		dirs := []string{filepath.Dir(executable)}
+		dirs = append(dirs, filepath.Dir(executable))
 		if real, err := filepath.EvalSymlinks(executable); err == nil {
 			dirs = append(dirs, filepath.Dir(real))
 		}
-		for _, dir := range dirs {
-			candidate := filepath.Join(dir, mcpBinaryName)
-			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-				return filepath.Abs(candidate)
-			}
+	}
+	for _, dir := range dirs {
+		candidate := filepath.Join(dir, mcpBinaryName)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return filepath.Abs(candidate)
 		}
 	}
 	return "", diag.New(
@@ -132,6 +143,37 @@ func resolveMcpBinary(executable string) (string, error) {
 		"Build both binaries with `make -C core build`, or install them in the same directory, then run the command again.",
 		nil,
 	)
+}
+
+// invokedPath turns the name the process was started with into an
+// absolute path without resolving symlinks. A bare name is searched in
+// pathEnv, the way a shell would. It returns an empty string when the
+// name cannot be located.
+func invokedPath(invoked, pathEnv string) string {
+	if invoked == "" {
+		return ""
+	}
+	if strings.ContainsRune(invoked, filepath.Separator) {
+		abs, err := filepath.Abs(invoked)
+		if err != nil {
+			return ""
+		}
+		return abs
+	}
+	for _, dir := range filepath.SplitList(pathEnv) {
+		if dir == "" {
+			continue
+		}
+		candidate := filepath.Join(dir, invoked)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0 {
+			abs, err := filepath.Abs(candidate)
+			if err != nil {
+				return ""
+			}
+			return abs
+		}
+	}
+	return ""
 }
 
 // mergeMcpConfigFile merges servers into the client file at path and

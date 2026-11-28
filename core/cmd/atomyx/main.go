@@ -76,6 +76,8 @@ func main() {
 			return res.Stdout + res.Stderr, err
 		},
 		Executable: selfExecutable,
+		Invoked:    os.Args[0],
+		PathEnv:    os.Getenv("PATH"),
 		Debug:      os.Getenv("ATOMYX_DEBUG") == "1",
 	}
 	deps.StdinTerminal = stdinIsTerminal()

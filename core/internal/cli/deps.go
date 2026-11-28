@@ -72,10 +72,17 @@ type Deps struct {
 	// command. A nil value makes every Android agent step report that
 	// the tooling is missing, which only a test wants.
 	AndroidAgent setup.AndroidAgentHost
-	// Executable is the path of the running atomyx binary. The mcp-config
-	// command looks for atomyx-mcp next to it. Empty means the sibling
-	// binary is never found.
+	// Executable is the path of the running atomyx binary as the
+	// operating system reports it, which on Linux is the symlink target.
+	// The mcp-config command looks for atomyx-mcp next to it. Empty
+	// means the sibling binary is never found through it.
 	Executable string
+	// Invoked is the name the process was started with, os.Args[0], and
+	// PathEnv is the PATH used to find it when it has no separator.
+	// mcp-config prefers the directory they name, so a symlinked install
+	// keeps a path that survives an upgrade.
+	Invoked string
+	PathEnv string
 	// Debug, when true, appends a stack trace to an unhandled error
 	// reported on Stderr, matching ATOMYX_DEBUG=1.
 	Debug bool

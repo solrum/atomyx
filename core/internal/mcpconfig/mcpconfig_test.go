@@ -187,3 +187,37 @@ func TestDocumentRendersCursorWithoutType(t *testing.T) {
 		t.Errorf("cursor document holds a type key:\n%s", out)
 	}
 }
+
+func TestMergeDropsSupersededEntriesForTheSameDevice(t *testing.T) {
+	existing := []byte(`{"mcpServers":{
+		"atomyx-android-or5554": {"command":"/old/atomyx-mcp","args":["--platform","android","--device","emulator-5554"]},
+		"atomyx-android-other": {"command":"/old/atomyx-mcp","args":["--platform","android","--device","other-1"]},
+		"atomyx-custom": {"command":"/x","args":["--platform","android","--device","emulator-5554"]},
+		"mine": {"command":"/mine","args":["--platform","android","--device","emulator-5554"]}
+	}}`)
+	renamed := []Server{{
+		Name:    "atomyx-android-emulator5554",
+		Command: "/new/atomyx-mcp",
+		Args:    []string{"--platform", "android", "--device", "emulator-5554"},
+	}}
+	out, err := Merge(existing, renamed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Servers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{"atomyx-android-or5554", "atomyx-custom"} {
+		if _, ok := doc.Servers[gone]; ok {
+			t.Errorf("%s should have been dropped", gone)
+		}
+	}
+	for _, kept := range []string{"atomyx-android-other", "mine", "atomyx-android-emulator5554"} {
+		if _, ok := doc.Servers[kept]; !ok {
+			t.Errorf("%s should have been kept", kept)
+		}
+	}
+}
