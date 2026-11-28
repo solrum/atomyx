@@ -22,3 +22,4 @@ leftover@old.com  # fixture address in an orchestra test
 new@value.com  # fixture address in an orchestra test
 security@atomyx.dev  # the project's public security contact
 i@izs.me  # upstream npm deprecation notice text inside package-lock.json
+git@github.com  # SSH remote user of the public Homebrew tap, not an email address
