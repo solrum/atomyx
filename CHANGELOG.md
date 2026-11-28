@@ -7,7 +7,35 @@ Atomyx is in development. Notable changes are recorded under Unreleased.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-28
+
+First release. Atomyx is a cross-platform runtime that lets a human QA
+engineer or an AI agent drive a real Android or iOS app. Humans use the
+`atomyx` CLI and YAML scripts, and agents use the `atomyx-mcp` MCP
+server, both over the same runtime. The release ships signed and
+notarized macOS and Linux binaries on GitHub Releases, a signed Android
+agent APK, an iOS Simulator runner, and a Homebrew cask.
+
 ### Added
+- Release artifacts for tags `v*`: `atomyx`, `atomyx-mcp`, and
+  `atomyx-runtime` archives for macOS and Linux on arm64 and amd64, a
+  `SHA256SUMS` file, the signed Android agent APK, and the iOS
+  Simulator runner with a manifest. The macOS binaries are signed with
+  a Developer ID and notarized. Install with
+  `brew install --cask solrum/atomyx/atomyx`.
+- `atomyx devices boot` (also `atomyx driver boot`) boots an iOS
+  simulator or an Android emulator AVD and waits until it is ready.
+- `get_ui_tree` accepts `interactiveOnly` and compact output modes.
+  The default output is unchanged.
+- `press_key` works with the same keys on Android and iOS.
+- The `explore_app` MCP prompt, and example agent scripts under
+  `examples/agents`.
+- `atomyx mcp-config` writes one MCP server entry per device into an
+  MCP client configuration file.
+- `atomyx runs summary` groups the bug findings of agent runs into
+  distinct bugs.
+- CI templates for an Android emulator and an iOS Simulator under
+  `examples/ci`.
 - `atomyx` CLI: a `driver` module (`run`, `suite`, `list-devices`,
   `doctor`) and a `skills` module (`init`, `update-skills`), plus
   top-level shortcuts `atomyx run`, `atomyx suite`, `atomyx devices`,
