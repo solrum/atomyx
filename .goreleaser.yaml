@@ -1,0 +1,118 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: atomyx
+
+# The release workflow runs `goreleaser release --skip=publish` on a
+# macOS runner, so signing happens while the binaries are built and the
+# archives and checksums hold the signed bytes. Later jobs verify the
+# dist directory and publish it.
+#
+# Darwin binaries are signed by the post-build hook below, before any
+# archive is made. Notarization is not a hook because Apple needs one
+# submission for all binaries and the wait is minutes. Notarization
+# registers the signed binary's code directory hash with Apple and does
+# not rewrite the file, so submitting after the archives exist still
+# covers exactly the bytes inside them.
+
+before:
+  hooks:
+    - go -C core mod download
+
+# The version value is the tag, which is what `git describe --tags` yields
+# on a tagged commit, so it matches the value core/Makefile stamps.
+builds:
+  - id: atomyx
+    dir: core
+    main: ./cmd/atomyx
+    binary: atomyx
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X dev.atomyx/internal/version.Version={{ .Tag }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [darwin, linux]
+    goarch: [arm64, amd64]
+    hooks:
+      post:
+        - scripts/release-codesign.sh "{{ .Os }}" "{{ .Path }}"
+  - id: atomyx-mcp
+    dir: core
+    main: ./cmd/atomyx-mcp
+    binary: atomyx-mcp
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X dev.atomyx/internal/version.Version={{ .Tag }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [darwin, linux]
+    goarch: [arm64, amd64]
+    hooks:
+      post:
+        - scripts/release-codesign.sh "{{ .Os }}" "{{ .Path }}"
+  - id: atomyx-runtime
+    dir: core
+    main: ./cmd/atomyx-runtime
+    binary: atomyx-runtime
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X dev.atomyx/internal/version.Version={{ .Tag }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [darwin, linux]
+    goarch: [arm64, amd64]
+    hooks:
+      post:
+        - scripts/release-codesign.sh "{{ .Os }}" "{{ .Path }}"
+
+archives:
+  - id: atomyx
+    ids: [atomyx, atomyx-mcp, atomyx-runtime]
+    formats: [tar.gz]
+    name_template: "atomyx_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+# The Android agent APK, the prebuilt iOS Simulator runner and its
+# manifest are built by earlier jobs and placed in release-extra/, so
+# one checksum file covers every published file.
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+  extra_files:
+    - glob: release-extra/*
+
+# The GitHub release itself is created by scripts/release-publish.sh
+# after the verify job, because the OSS goreleaser cannot publish from a
+# dist directory built by an earlier job. This block names the
+# repository the cask download URLs point at.
+release:
+  github:
+    owner: solrum
+    name: atomyx
+
+changelog:
+  disable: true
+
+# goreleaser writes the cask file into dist/homebrew/Casks and
+# scripts/release-publish.sh pushes it to the tap, so skip_upload stays
+# true here.
+#
+# The cask installs notarized, unstapled bare binaries. A notarization
+# ticket cannot be stapled to a bare Mach-O, so Gatekeeper checks the
+# ticket online on first run, and the quarantine attribute that Homebrew
+# sets is what makes that check happen. The cask therefore does not
+# strip quarantine, which would also hide a broken signature.
+homebrew_casks:
+  - name: atomyx
+    ids: [atomyx]
+    binaries: [atomyx, atomyx-mcp, atomyx-runtime]
+    homepage: https://atomyx.dev
+    description: Drive real Android and iOS apps from a human QA engineer or an AI agent
+    license: MIT
+    skip_upload: true
+    repository:
+      owner: solrum
+      name: homebrew-atomyx
+      branch: main

@@ -166,3 +166,6 @@ e2e-results/
 
 # Local nightly device matrix (copy of scripts/matrix.example)
 scripts/matrix.local
+
+# Release workflow staging for the APK and iOS runner
+release-extra/
