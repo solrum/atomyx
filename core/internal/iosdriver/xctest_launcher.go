@@ -241,6 +241,12 @@ type LaunchConfig struct {
 	// run and XctestProgressStarting before the runner launch. Nil
 	// discards it.
 	Progress func(message string)
+	// PrebuiltBuildDir, when set for a simulator launch, is a writable
+	// build directory that already holds a prebuilt runner under
+	// Build/Products. The launcher then never builds, needs no project
+	// directory, and runs that product. A physical-device launch ignores
+	// it, because a device runner must be signed for the operator's team.
+	PrebuiltBuildDir string
 }
 
 // SpawnedRunner identifies a runner process the launcher has started
@@ -455,6 +461,9 @@ func (l *XctestLauncher) EnsureBuilt(ctx context.Context) error {
 // missing or stale. With alwaysLock false, a product that is already
 // fresh returns without touching the build lock.
 func (l *XctestLauncher) ensureBuilt(ctx context.Context, alwaysLock bool) error {
+	if l.usesPrebuilt() {
+		return l.checkPrebuilt()
+	}
 	projectFileName := l.cfg.projectFileName()
 	xcodeprojPath := filepath.Join(l.cfg.ProjectDir, projectFileName)
 	if _, err := os.Stat(xcodeprojPath); err != nil {
@@ -477,7 +486,32 @@ func (l *XctestLauncher) ensureBuilt(ctx context.Context, alwaysLock bool) error
 	return l.buildLocked(ctx, xcodeprojPath, buildDir, runnerApp)
 }
 
-func (l *XctestLauncher) buildDir() string { return filepath.Join(l.cfg.ProjectDir, "build") }
+func (l *XctestLauncher) buildDir() string {
+	if l.usesPrebuilt() {
+		return l.cfg.PrebuiltBuildDir
+	}
+	return filepath.Join(l.cfg.ProjectDir, "build")
+}
+
+// usesPrebuilt reports whether this launch runs a prebuilt runner
+// instead of building one.
+func (l *XctestLauncher) usesPrebuilt() bool {
+	return l.cfg.PrebuiltBuildDir != "" && l.cfg.Kind != KindDevice
+}
+
+// checkPrebuilt confirms the prebuilt runner product is in place, so a
+// damaged cache fails here with a named error instead of later with a
+// missing xctestrun file.
+func (l *XctestLauncher) checkPrebuilt() error {
+	if _, err := os.Stat(l.runnerAppPath()); err != nil {
+		return &XctestLauncherError{
+			Code: XctestErrBuildFailed,
+			Message: fmt.Sprintf("the prebuilt runner product is missing at %s. Remove %s and run `atomyx setup --platform ios --device %s` again.",
+				l.runnerAppPath(), l.cfg.PrebuiltBuildDir, l.setupDeviceID()),
+		}
+	}
+	return nil
+}
 
 // runnerAppPath is the compiled runner product for this launch's platform.
 func (l *XctestLauncher) runnerAppPath() string {
@@ -509,6 +543,9 @@ func (l *XctestLauncher) InspectBuildProduct(ctx context.Context) (BuildProduct,
 	product, ok := l.statProduct()
 	if !ok {
 		return BuildProduct{}, "the runner product is missing"
+	}
+	if l.usesPrebuilt() {
+		return product, ""
 	}
 	if reason := l.staleReason(ctx, product.Path); reason != "" {
 		return BuildProduct{}, reason
