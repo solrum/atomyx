@@ -107,7 +107,10 @@ or ask the agent: "what atomyx tools do you have?"
 Prepare at least one device before asking the agent to drive it, or
 before running a script. `atomyx devices` lists the serials
 of Android devices and the UDIDs of booted simulators and connected
-iPhones. Every command takes the device through `--device`.
+iPhones. Every command takes the device through `--device`. Without
+it, a command uses the one ready device it finds. With none it fails
+with `DEVICE_NOT_FOUND`, and with several it fails with
+`INVALID_ARGUMENT` and lists them, so pass `--device` or `--platform`.
 
 `atomyx setup` runs the platform's setup steps in order, applies the
 fixes it can make from this machine, and prints the exact action for

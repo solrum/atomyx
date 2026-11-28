@@ -101,8 +101,8 @@ Flags:
 | Flag | Meaning | Default | Repeatable |
 |---|---|---|---|
 | `--file <path>` | Path to the YML test script. Required. | none | no |
-| `--platform <ios\|android>` | Target platform. | the selected config environment's platform, or `android` | no |
-| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | none | no |
+| `--platform <ios\|android>` | Target platform. | the selected config environment's platform, or every platform | no |
+| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | the one ready device, see "Choosing a device" | no |
 | `--proxy <type:path>` | Network capture target, for example `file:/tmp/capture.jsonl`. | the selected config environment's proxy, when configured | no |
 | `--config <path>` | Path to an Atomyx project config file. | discovered by walking up from the current directory for `atomyx.config.yaml` or `atomyx.config.yml` | no |
 | `--env <name>` | Selects a named environment from the project config. | applied automatically when the config declares exactly one environment | no |
@@ -411,7 +411,7 @@ Flags:
 | `--skip-preconditions` | Shorthand for `--preconditions skip`. | off | no |
 | `--report <formats>` | Enables report generation and selects its output formats: `html`, `json`, `junit`, or any combination separated by commas. Same precedence rule as `atomyx driver run`. | the project config's `report.formats`, or `html` when reporting is enabled by `--report-dir` alone | no |
 | `--report-dir <path>` | Root directory the run folder is written under. Same rule as `atomyx driver run`. | the project config's `report.outDir`, or the storage root | no |
-| `--device <id>` | Runs the whole suite on this device, as reported by `atomyx driver list-devices`. The suite runs in this process on that one device. Resolved like `atomyx driver run --device`. Cannot be combined with `--devices` or `--shard`. | the project config environment's device, then the platform default | no |
+| `--device <id>` | Runs the whole suite on this device, as reported by `atomyx driver list-devices`. The suite runs in this process on that one device. Resolved like `atomyx driver run --device`. Cannot be combined with `--devices` or `--shard`. | the project config environment's device, then the one ready device, see "Choosing a device" | no |
 | `--devices <ids>` | Spreads the suite over these devices, given as comma-separated ids as `atomyx driver list-devices` reports them. The ids may name devices of both platforms. See "Sharding a suite" below. | none | no |
 | `--shard auto` | Spreads the suite over every connected, ready device of the resolved platform. `auto` is the only accepted value. See "Sharding a suite" below. | none | no |
 | `--platform <ios\|android>` | Platform of the devices `--shard auto` looks for, and of a `--devices` id that the device scan does not list. | the project config environment's platform, then `android` | no |
@@ -685,8 +685,8 @@ Flags:
 
 | Flag | Meaning | Default | Repeatable |
 |---|---|---|---|
-| `--platform <ios\|android>` | Target platform. | `android` | no |
-| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | none | no |
+| `--platform <ios\|android>` | Target platform. | every platform | no |
+| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | the one ready device, see "Choosing a device" | no |
 | `--json` | Outputs the report as JSON instead of text. | off | no |
 | `--migrate-runs` | Rewrites flat run records as run folders instead of checking a device. See below. | off | no |
 | `--bundle <path.zip>` | Writes a diagnostic zip instead of checking a device. See below. | none | no |
@@ -850,8 +850,8 @@ Flags:
 
 | Flag | Meaning | Default | Repeatable |
 |---|---|---|---|
-| `--platform <ios\|android>` | Target platform. | `android` | no |
-| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | none | no |
+| `--platform <ios\|android>` | Target platform. | every platform | no |
+| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | the one ready device, see "Choosing a device" | no |
 | `--no-open` | Prints the URL without opening a browser. | off | no |
 | `--help`, `-h` | Prints this command's usage and exits. | off | no |
 
@@ -1049,8 +1049,8 @@ Flags:
 
 | Flag | Meaning | Default | Repeatable |
 |---|---|---|---|
-| `--platform <ios\|android>` | Target platform. | `android` | no |
-| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | none | no |
+| `--platform <ios\|android>` | Target platform. | every platform | no |
+| `--device <id>` | Device identifier, as reported by `atomyx driver list-devices`. | the one ready device, see "Choosing a device" | no |
 | `--check` | Only observes. Nothing on this machine or the device is changed. | off | no |
 | `--json` | Prints the report as JSON instead of text. | off | no |
 | `--help`, `-h` | Prints this command's usage and exits. | off | no |
@@ -1243,6 +1243,24 @@ an `atomyx-mcp` server, can drive a device at a time.
   as `cancelled` with outcome `deviceLost`, writes no failure bundle,
   and exits with code `1`. A script that stops because its liveness
   probe found the device or agent unreachable ends the same way.
+
+### Choosing a device
+
+When `--device` is absent and the selected config environment names no
+device, the command scans the ready devices of the requested platform,
+or of every platform when none is requested, and uses the one it finds.
+
+- Exactly one ready device is used, whether it is a phone, an
+  emulator or a simulator.
+- No ready device fails with `DEVICE_NOT_FOUND`. The remedy says to
+  connect a device or boot one with `atomyx devices boot`.
+- Several ready devices fail with `INVALID_ARGUMENT`. The message
+  lists them, and the remedy says to pass `--device <id>` or narrow the
+  choice with `--platform`.
+
+An explicit `--device` id skips the scan and is used as given. With
+`--platform ios` and no `--device`, the runner already served decides, as
+the next paragraph describes.
 
 A run on iOS without `--device` is not provisioned by the CLI. It asks
 the runner served on the default port, 22087, which device it belongs
