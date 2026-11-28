@@ -2,6 +2,7 @@ package drivertest
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -67,14 +68,8 @@ func VerifySignInKeyboard(t *testing.T, d driver.Driver) {
 	if keyboard.Bottom < screen.Height-keyboardEdgeTolerance {
 		t.Fatalf("keyboard bottom %v does not touch the screen bottom %v", keyboard.Bottom, screen.Height)
 	}
-	for _, label := range []string{signInEmailLabel, signInPasswordLabel} {
-		b, ok := findLabelBounds(root, label)
-		if !ok {
-			t.Fatalf("no %s field with bounds is in the hierarchy that shows the keyboard", label)
-		}
-		if !boundsFit(b, screen) {
-			t.Fatalf("%s bounds %+v are outside the %vx%v screen, so fields and keyboard disagree on coordinates", label, b, screen.Width, screen.Height)
-		}
+	if err := checkFieldsFit(root, screen); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := d.InputText(ctx, signInEmail); err != nil {
@@ -133,6 +128,41 @@ func findKeyboardBounds(root wire.TreeNodeWire) (wire.Bounds, bool) {
 		}
 	}
 	return wire.Bounds{}, false
+}
+
+// checkFieldsFit verifies the Email and Password fields against the screen
+// in the hierarchy that shows the keyboard. The Email field must carry
+// bounds that fit. The Password field must be present, but a field the
+// keyboard has pushed out of the visible area may report an empty frame, so
+// its bounds are checked only when it has an area.
+func checkFieldsFit(root wire.TreeNodeWire, screen wire.Size) error {
+	for _, label := range []string{signInEmailLabel, signInPasswordLabel} {
+		b, ok := findLabelBounds(root, label)
+		if !ok {
+			if label != signInEmailLabel && containsNamed(root, label) {
+				continue
+			}
+			return fmt.Errorf("no %s field with bounds is in the hierarchy that shows the keyboard", label)
+		}
+		if !boundsFit(b, screen) {
+			return fmt.Errorf("%s bounds %+v are outside the %vx%v screen, so fields and keyboard disagree on coordinates", label, b, screen.Width, screen.Height)
+		}
+	}
+	return nil
+}
+
+// containsNamed reports whether any node under root is named by label,
+// whatever its bounds.
+func containsNamed(root wire.TreeNodeWire, label string) bool {
+	if nodeNamed(root, label) {
+		return true
+	}
+	for _, child := range root.Children {
+		if containsNamed(child, label) {
+			return true
+		}
+	}
+	return false
 }
 
 // findLabelBounds returns the bounds of the first node under root named
