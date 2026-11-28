@@ -43,6 +43,8 @@ func TestSignatureOfSkipsWebHosts(t *testing.T) {
 		"Crash at www.example.com":                  "",
 		"Crash at api.example.com":                  "",
 		"Crash at www.example.com in com.example.x": "com.example.x",
+		"Crash in com.example.app":                  "com.example.app",
+		"Crash in dev.example.tools.dev":            "dev.example.tools.dev",
 	}
 	for title, want := range cases {
 		if got := SignatureOf(Finding{Title: title}).App; got != want {

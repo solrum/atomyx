@@ -55,11 +55,15 @@ var (
 )
 
 // appIDOf returns the first reverse-DNS application identifier in text.
-// A web host is not an identifier, so a name that starts with www. or
-// ends in a common web top-level domain is skipped.
+// A web host is not an identifier, so a name that starts with www., or
+// ends in a common web top-level domain without starting with one, is
+// skipped. A reverse-DNS identifier starts with its top-level domain, so
+// com.example.app is kept while api.example.com is not.
 func appIDOf(text string) string {
 	for _, tok := range appToken.FindAllString(text, -1) {
-		if strings.HasPrefix(tok, "www.") || webTLDs[tok[strings.LastIndex(tok, ".")+1:]] {
+		first, _, _ := strings.Cut(tok, ".")
+		last := tok[strings.LastIndex(tok, ".")+1:]
+		if strings.HasPrefix(tok, "www.") || (webTLDs[last] && !webTLDs[first]) {
 			continue
 		}
 		return tok
