@@ -1110,3 +1110,39 @@ func (r *fakeXcodebuildRunner) VersionReads() int {
 	defer r.mu.Unlock()
 	return r.versionReads
 }
+
+func TestXctestLauncher_EnsureRunning_NoProjectAndNoGenerator_NamesTheMissingTool(t *testing.T) {
+	cases := []struct {
+		name       string
+		hasTool    bool
+		wantTool   bool
+		wantRemedy string
+	}{
+		{name: "generator missing", hasTool: false, wantTool: true, wantRemedy: "brew install xcodegen"},
+		{name: "generator present", hasTool: true, wantTool: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &fakeXcodebuildRunner{}
+			l := iosdriver.NewXctestLauncher(runner, runner, &fakeClock{}, iosdriver.LaunchConfig{
+				ProjectDir: t.TempDir(),
+				Port:       freeTCPPort(t),
+				Kind:       iosdriver.KindSimulator,
+				UDID:       "SIM-1",
+				HasTool:    func(string) bool { return tc.hasTool },
+			})
+
+			_, err := l.EnsureRunning(context.Background())
+			var launchErr *iosdriver.XctestLauncherError
+			if !errors.As(err, &launchErr) || launchErr.Code != iosdriver.XctestErrNoProject {
+				t.Fatalf("EnsureRunning() error = %v, want a no-project launcher error", err)
+			}
+			if got := strings.Contains(launchErr.Message, tc.wantRemedy); tc.wantTool && !got {
+				t.Errorf("Message = %q, want it to contain %q", launchErr.Message, tc.wantRemedy)
+			}
+			if !tc.wantTool && strings.Contains(launchErr.Message, "xcodegen") {
+				t.Errorf("Message = %q, want no xcodegen mention when it is installed", launchErr.Message)
+			}
+		})
+	}
+}

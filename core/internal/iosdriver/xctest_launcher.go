@@ -217,6 +217,11 @@ type LaunchConfig struct {
 	// reserved the port frees it before the next attempt or the final
 	// error. Nil ignores it.
 	ReleasePort func(port int)
+	// HasTool reports whether the named command line tool is on the host
+	// search path. A missing project then names a missing generator as
+	// the cause instead of only pointing at setup. Nil looks the tool
+	// up on the host search path.
+	HasTool func(name string) bool
 	// Warn receives a one-line warning when a runner is adopted without
 	// a launch identifier. Nil discards it.
 	Warn func(message string)
@@ -379,7 +384,17 @@ func NewXctestLauncher(proc process.Runner, background process.BackgroundRunner,
 	if cfg.Xcode == nil {
 		cfg.Xcode = NewXcodeIdentity()
 	}
+	if cfg.HasTool == nil {
+		cfg.HasTool = onSearchPath
+	}
 	return &XctestLauncher{proc: proc, background: background, clock: clock, cfg: cfg, port: cfg.Port}
+}
+
+// onSearchPath reports whether the named tool resolves on the host
+// search path.
+func onSearchPath(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
 }
 
 // noopKill is the kill function EnsureRunning returns whenever it
@@ -460,6 +475,10 @@ func (l *XctestLauncher) EnsureBuilt(ctx context.Context) error {
 // ensureBuilt validates the project, then builds the runner when it is
 // missing or stale. With alwaysLock false, a product that is already
 // fresh returns without touching the build lock.
+// projectGenerator is the command line tool that generates the Xcode
+// project from its specification.
+const projectGenerator = "xcodegen"
+
 func (l *XctestLauncher) ensureBuilt(ctx context.Context, alwaysLock bool) error {
 	if l.usesPrebuilt() {
 		return l.checkPrebuilt()
@@ -467,13 +486,17 @@ func (l *XctestLauncher) ensureBuilt(ctx context.Context, alwaysLock bool) error
 	projectFileName := l.cfg.projectFileName()
 	xcodeprojPath := filepath.Join(l.cfg.ProjectDir, projectFileName)
 	if _, err := os.Stat(xcodeprojPath); err != nil {
-		return &XctestLauncherError{
-			Code: XctestErrNoProject,
-			Message: fmt.Sprintf(
-				"%s not found at %s. Run `atomyx setup --platform ios --device %s` to generate it.",
-				projectFileName, xcodeprojPath, l.setupDeviceID(),
-			),
+		message := fmt.Sprintf(
+			"%s not found at %s. Run `atomyx setup --platform ios --device %s` to generate it.",
+			projectFileName, xcodeprojPath, l.setupDeviceID(),
+		)
+		if !l.cfg.HasTool(projectGenerator) {
+			message = fmt.Sprintf(
+				"%s not found at %s, and %s is not installed so setup cannot generate it. Install it with `brew install %s`, then run `atomyx setup --platform ios --device %s`.",
+				projectFileName, xcodeprojPath, projectGenerator, projectGenerator, l.setupDeviceID(),
+			)
 		}
+		return &XctestLauncherError{Code: XctestErrNoProject, Message: message}
 	}
 	if _, err := l.signOverrides(); err != nil {
 		return err
