@@ -225,3 +225,17 @@ func TestAndroidAgentSetupStartAgentStartsTheServiceWithoutReinstalling(t *testi
 		t.Error("StartAgent did not start the foreground service")
 	}
 }
+
+func TestAndroidAgentSetupFallsBackToTheBundledAPK(t *testing.T) {
+	t.Setenv("ATOMYX_ANDROID_APK", "")
+	t.Chdir(t.TempDir())
+	bundled := filepath.Join(t.TempDir(), "atomyx-agent.apk")
+	if err := os.WriteFile(bundled, []byte("apk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setup := NewAndroidAgentSetup(AndroidAgentSetupDeps{Runner: process.NewFake(), BundledAPK: bundled})
+
+	if path, found := setup.ResolveAgentAPK(); path != bundled || !found {
+		t.Errorf("ResolveAgentAPK = %q, %v, want the bundled APK", path, found)
+	}
+}

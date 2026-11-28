@@ -14,6 +14,7 @@ import (
 	"sync"
 	"syscall"
 
+	"dev.atomyx/internal/assets"
 	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/logging"
 	"dev.atomyx/internal/orchestra"
@@ -64,7 +65,8 @@ func run() int {
 	)
 	simHid := device.NewSimHidManager(background)
 	factory := device.NewDriverFactory(device.DriverFactoryDeps{Runner: procRunner, Background: background, Clock: clock, SimHid: simHid, Logger: logger})
-	provisioner := device.NewDriverProvisioner(device.DriverProvisionerDeps{Runner: procRunner, Background: background, Clock: clock, FixedIosPort: true})
+	bundledAPK, _ := assets.FromEnvironment().AndroidAPK()
+	provisioner := device.NewDriverProvisioner(device.DriverProvisionerDeps{Runner: procRunner, Background: background, Clock: clock, FixedIosPort: true, AndroidBundledAPK: bundledAPK})
 
 	dispatcher := sidecar.NewDispatcher()
 	events := sidecar.NewEventBus()

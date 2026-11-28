@@ -14,7 +14,8 @@ import (
 const (
 	adbRemedy       = "Check that the device is connected and unlocked and that adb can reach it, then run atomyx setup again."
 	noAdbRemedy     = "Install Android platform-tools and make sure adb is on PATH, then try again."
-	noAPKRemedy     = "Build the agent APK or set ATOMYX_ANDROID_APK to a built agent APK, then run atomyx setup again."
+	noAPKRemedy     = "Build the agent APK, set ATOMYX_ANDROID_APK to a built agent APK, or reinstall Atomyx from a release archive that includes it, then run atomyx setup again."
+	signatureRemedy = "Uninstall the agent with adb uninstall dev.atomyx.agent, then run atomyx setup again to install this build and enable accessibility. Atomyx does not remove it for you."
 	installRemedy   = "Make sure the device is unlocked and allows installs over USB, then run atomyx setup again."
 	rebindRemedy    = "Enable Atomyx in Settings, Accessibility on the device, then run atomyx setup again."
 	launchRemedy    = "Open the Atomyx app on the device, then run atomyx setup again."
@@ -60,6 +61,8 @@ func launcherFailure(code androiddriver.AgentLauncherErrorCode, err error) error
 		return noAdb(err)
 	case androiddriver.ErrCodeNoAPK:
 		return diag.New(diag.CodeAgentSetupFailed, withoutPackagePrefixes(err), noAPKRemedy, err)
+	case androiddriver.ErrCodeSignatureMismatch:
+		return diag.New(diag.CodeAppInstallFailed, withoutPackagePrefixes(err), signatureRemedy, err)
 	case androiddriver.ErrCodeInstallFailed:
 		return diag.New(diag.CodeAppInstallFailed, withoutPackagePrefixes(err), installRemedy, err)
 	case androiddriver.ErrCodeRebindFailed:

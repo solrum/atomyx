@@ -17,8 +17,11 @@ type AndroidAgentSetupDeps struct {
 	Clock  orchestra.Clock
 	// APKPath is the agent APK to install. Empty falls back to the
 	// ATOMYX_ANDROID_APK environment variable, then to the built
-	// output in the source tree.
+	// output in the source tree, then to BundledAPK.
 	APKPath string
+	// BundledAPK is the agent APK shipped with a release install. Empty
+	// means the install ships none.
+	BundledAPK string
 }
 
 // AndroidAgentSetup reads and repairs the Atomyx agent on an Android
@@ -27,9 +30,10 @@ type AndroidAgentSetupDeps struct {
 // cannot fail a connect. Every method takes the serial of the device
 // it acts on.
 type AndroidAgentSetup struct {
-	runner  process.Runner
-	clock   orchestra.Clock
-	apkPath string
+	runner     process.Runner
+	clock      orchestra.Clock
+	apkPath    string
+	bundledAPK string
 }
 
 // NewAndroidAgentSetup returns an AndroidAgentSetup. A nil Clock
@@ -39,13 +43,13 @@ func NewAndroidAgentSetup(deps AndroidAgentSetupDeps) *AndroidAgentSetup {
 	if clk == nil {
 		clk = orchestra.SystemClock{}
 	}
-	return &AndroidAgentSetup{runner: deps.Runner, clock: clk, apkPath: deps.APKPath}
+	return &AndroidAgentSetup{runner: deps.Runner, clock: clk, apkPath: deps.APKPath, bundledAPK: deps.BundledAPK}
 }
 
 // ResolveAgentAPK reports the agent APK path and whether a file exists
 // there, resolved the way the agent launcher resolves it.
 func (s *AndroidAgentSetup) ResolveAgentAPK() (string, bool) {
-	return androiddriver.ResolveAgentAPK(s.apkPath)
+	return androiddriver.ResolveAgentAPK(s.apkPath, s.bundledAPK)
 }
 
 // agentSession is the launcher and HTTP client of one call, together
@@ -64,7 +68,7 @@ func (s *AndroidAgentSetup) open(ctx context.Context, serial string) (agentSessi
 	if err != nil {
 		return agentSession{}, adbFailure(err)
 	}
-	launcher, client := launcherForForward(s.runner, s.clock, serial, s.apkPath, hostPort)
+	launcher, client := launcherForForward(s.runner, s.clock, serial, s.apkPath, s.bundledAPK, hostPort)
 	release := func() {}
 	if created {
 		release = func() {

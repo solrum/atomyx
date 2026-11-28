@@ -51,6 +51,11 @@ const (
 
 	apkPathEnvVar      = "ATOMYX_ANDROID_APK"
 	apkAscentMaxLevels = 8
+
+	// installUpdateIncompatible is the package manager status that adb
+	// install reports when the installed package and the new APK are
+	// signed with different keys.
+	installUpdateIncompatible = "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
 )
 
 // apkRelPath is the debug APK's location relative to the repo root,
@@ -69,6 +74,10 @@ const (
 	ErrCodeInstallFailed AgentLauncherErrorCode = "install-failed"
 	ErrCodeRebindFailed  AgentLauncherErrorCode = "rebind-failed"
 	ErrCodeLaunchTimeout AgentLauncherErrorCode = "launch-timeout"
+	// ErrCodeSignatureMismatch means the device holds an agent signed
+	// with a different key than the APK being installed, so Android
+	// refuses the update. Nothing was changed on the device.
+	ErrCodeSignatureMismatch AgentLauncherErrorCode = "signature-mismatch"
 )
 
 // AgentLauncherError is the error EnsureRunning returns for a failure
@@ -107,8 +116,13 @@ type AgentLauncherOptions struct {
 
 	// APKPath is an absolute path to the agent APK. When empty,
 	// resolveAPKPath falls back to the ATOMYX_ANDROID_APK environment
-	// variable, then to a repo-relative default location.
+	// variable, then to a repo-relative default location, then to
+	// BundledAPK.
 	APKPath string
+
+	// BundledAPK is the agent APK shipped with a release install. It is
+	// the last resort, so a contributor's own build always wins.
+	BundledAPK string
 
 	// LaunchTimeoutMs bounds how long EnsureRunning waits for /health
 	// to report ready after starting the foreground service. Defaults
@@ -252,15 +266,16 @@ func (l *AgentLauncher) installAndStart(ctx context.Context) error {
 }
 
 func (l *AgentLauncher) resolveAPKPath() string {
-	return resolveAgentAPKPath(l.opts.APKPath)
+	return resolveAgentAPKPath(l.opts.APKPath, l.opts.BundledAPK)
 }
 
 // ResolveAgentAPK resolves the agent APK path the way AgentLauncher does
-// for the given explicit option, which may be empty, and reports whether
-// a file exists at the resolved path. The path is returned either way,
-// so a caller can tell the operator where the APK is expected.
-func ResolveAgentAPK(explicit string) (path string, found bool) {
-	path = resolveAgentAPKPath(explicit)
+// for the given explicit option and bundled APK, either of which may be
+// empty, and reports whether a file exists at the resolved path. The
+// path is returned either way, so a caller can tell the operator where
+// the APK is expected.
+func ResolveAgentAPK(explicit, bundled string) (path string, found bool) {
+	path = resolveAgentAPKPath(explicit, bundled)
 	_, err := os.Stat(path)
 	return path, err == nil
 }
@@ -270,10 +285,11 @@ func ResolveAgentAPK(explicit string) (path string, found bool) {
 // variable, then an ascent from the running binary's directory and
 // the current working directory looking for the repo-relative
 // default path, up to apkAscentMaxLevels parent directories per
-// anchor. When nothing is found it returns the default path relative
-// to the current working directory, so the caller's existence check
-// reports an actionable location.
-func resolveAgentAPKPath(explicit string) string {
+// anchor, then the bundled APK of a release install when it exists.
+// When nothing is found it returns the default path relative to the
+// current working directory, so the caller's existence check reports
+// an actionable location.
+func resolveAgentAPKPath(explicit, bundled string) string {
 	if explicit != "" {
 		return explicit
 	}
@@ -304,6 +320,12 @@ func resolveAgentAPKPath(explicit string) string {
 		}
 	}
 
+	if bundled != "" {
+		if _, err := os.Stat(bundled); err == nil {
+			return bundled
+		}
+	}
+
 	cwd, _ := os.Getwd()
 	return filepath.Join(cwd, apkRelPath)
 }
@@ -320,6 +342,15 @@ func (l *AgentLauncher) adbInstall(ctx context.Context, apk string) error {
 		message := strings.TrimSpace(result.Stderr)
 		if message == "" {
 			message = err.Error()
+		}
+		if strings.Contains(result.Stderr+result.Stdout, installUpdateIncompatible) {
+			return &AgentLauncherError{
+				Code: ErrCodeSignatureMismatch,
+				Message: fmt.Sprintf(
+					"the agent installed on %s was signed with a different key than %s, so Android refuses to update it",
+					l.opts.Serial, apk,
+				),
+			}
 		}
 		return &AgentLauncherError{
 			Code:    ErrCodeInstallFailed,

@@ -40,6 +40,11 @@ func TestAdbFailureCodes(t *testing.T) {
 			wantCode: diag.CodeAppInstallFailed,
 		},
 		{
+			name:     "install refused because the signatures differ",
+			err:      &androiddriver.AgentLauncherError{Code: androiddriver.ErrCodeSignatureMismatch, Message: "the installed agent was signed with a different key"},
+			wantCode: diag.CodeAppInstallFailed,
+		},
+		{
 			name:          "device offline",
 			err:           errors.New("androiddriver: adb: error: device offline"),
 			wantCode:      diag.CodeAgentUnreachable,
@@ -87,5 +92,13 @@ func TestAdbFailureMissingAdbKeepsItsRemedy(t *testing.T) {
 func TestAdbFailurePassesThroughContextErrors(t *testing.T) {
 	if got := adbFailure(context.Canceled); !errors.Is(got, context.Canceled) {
 		t.Errorf("adbFailure(context.Canceled) = %v, want it unchanged", got)
+	}
+}
+
+func TestAdbFailureSignatureMismatchSaysHowToRecover(t *testing.T) {
+	err := &androiddriver.AgentLauncherError{Code: androiddriver.ErrCodeSignatureMismatch, Message: "different key"}
+	_, _, remedy := diag.Describe(adbFailure(err))
+	if remedy != signatureRemedy {
+		t.Errorf("remedy = %q, want %q", remedy, signatureRemedy)
 	}
 }

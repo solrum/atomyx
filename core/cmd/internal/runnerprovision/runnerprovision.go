@@ -7,6 +7,7 @@ package runnerprovision
 import (
 	"os"
 
+	"dev.atomyx/internal/assets"
 	clk "dev.atomyx/internal/clock"
 	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/lease"
@@ -23,8 +24,9 @@ import (
 // when its process exits. The keeper stops a device's runner only after it
 // takes that device's lease with one non-blocking attempt. When the runtime directory cannot be resolved, the
 // provisioner still launches runners but writes no record, and a warning
-// says so.
-func New(runner process.Runner, background process.BackgroundRunner, clock orchestra.Clock, logger logging.Logger) (*device.DriverProvisioner, *device.RunnerKeeper) {
+// says so. share is the release install's bundled files, which the
+// provisioner uses when a source checkout has none.
+func New(runner process.Runner, background process.BackgroundRunner, clock orchestra.Clock, logger logging.Logger, share assets.Share) (*device.DriverProvisioner, *device.RunnerKeeper) {
 	keeper := device.NewRunnerKeeper()
 	deps := device.DriverProvisionerDeps{
 		Keeper:     keeper,
@@ -34,6 +36,7 @@ func New(runner process.Runner, background process.BackgroundRunner, clock orche
 		Clock:      clock,
 		Logger:     logger,
 	}
+	deps.AndroidBundledAPK, _ = share.AndroidAPK()
 	leases, err := lease.NewManager(lease.DefaultEnvironment(), clk.SystemClock{})
 	if err != nil {
 		logger.Warn("runner records are disabled because the runtime directory is unusable", logging.LogContext{"error": err.Error()})

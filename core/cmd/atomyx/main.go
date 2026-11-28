@@ -13,6 +13,7 @@ import (
 	"dev.atomyx/cmd/internal/browseropen"
 	"dev.atomyx/cmd/internal/runnerprovision"
 	"dev.atomyx/cmd/internal/sessionwire"
+	"dev.atomyx/internal/assets"
 	"dev.atomyx/internal/cli"
 	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/logging"
@@ -39,7 +40,9 @@ func main() {
 		device.NewAndroidAdbProbe(procRunner),
 		device.NewIosBootedSimulatorProbe(procRunner),
 	)
-	provisioner, keeper := runnerprovision.New(procRunner, background, clock, logger)
+	share := assets.FromEnvironment()
+	bundledAPK, _ := share.AndroidAPK()
+	provisioner, keeper := runnerprovision.New(procRunner, background, clock, logger, share)
 	factory := device.NewDriverFactory(device.DriverFactoryDeps{Runner: procRunner, Background: background, Clock: clock, Logger: logger, Provisioner: provisioner, OwnAndroidForwards: true})
 	recorder := device.NewScreenRecorder(device.RecorderDeps{Runner: procRunner, Background: background, Logger: logger})
 
@@ -74,7 +77,7 @@ func main() {
 		Recorder:     recorder,
 		Shards:       shards,
 		Timeouts:     sessionwire.ResolveTimeouts(sessionwire.LoadConfigBestEffort(logger), os.Getenv, logger),
-		AndroidAgent: device.NewAndroidAgentSetup(device.AndroidAgentSetupDeps{Runner: procRunner, Clock: clock}),
+		AndroidAgent: device.NewAndroidAgentSetup(device.AndroidAgentSetupDeps{Runner: procRunner, Clock: clock, BundledAPK: bundledAPK}),
 		HostCommand: func(ctx context.Context, name string, args ...string) (string, error) {
 			res, err := procRunner.Run(ctx, name, args...)
 			return res.Stdout + res.Stderr, err

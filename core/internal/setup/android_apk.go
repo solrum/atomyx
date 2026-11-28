@@ -31,6 +31,6 @@ func (s androidAPKStep) Check(context.Context) Result {
 	return Result{
 		Status:  StatusManual,
 		Message: "agent APK not found at " + path,
-		Remedy:  "Build it with cd platforms/android-agent && ./gradlew :app:assembleDebug, or set ATOMYX_ANDROID_APK to the path of a built agent APK.",
+		Remedy:  "Build it with cd platforms/android-agent && ./gradlew :app:assembleDebug, set ATOMYX_ANDROID_APK to the path of a built agent APK, or reinstall Atomyx from a release archive, which bundles it.",
 	}
 }

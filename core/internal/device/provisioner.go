@@ -107,6 +107,9 @@ type DriverProvisionerDeps struct {
 	IosCodeSignStyle       string
 	IosProvisioningProfile string
 	AndroidAPKPath         string
+	// AndroidBundledAPK is the agent APK shipped with a release
+	// install, used after every other source. Empty means none.
+	AndroidBundledAPK string
 	// Inspector reads the start time of a launched runner and the host
 	// boot time for the runner record. A nil Inspector defaults to
 	// process.SystemInspector{}.
@@ -664,31 +667,32 @@ func (p *DriverProvisioner) androidLauncher(ctx context.Context, serial string) 
 	if apkPath == "" {
 		apkPath = os.Getenv("ATOMYX_ANDROID_APK")
 	}
-	launcher, _, err := newAndroidAgentLauncher(ctx, p.runner, p.clock, serial, apkPath)
+	launcher, _, err := newAndroidAgentLauncher(ctx, p.runner, p.clock, serial, apkPath, p.deps.AndroidBundledAPK)
 	return launcher, err
 }
 
 // newAndroidAgentLauncher forwards the agent port of the device with
 // the given serial and returns the launcher for it together with the
 // HTTP client that reaches the same forward.
-func newAndroidAgentLauncher(ctx context.Context, runner process.Runner, clk orchestra.Clock, serial, apkPath string) (*androiddriver.AgentLauncher, *transport.HTTPClient, error) {
+func newAndroidAgentLauncher(ctx context.Context, runner process.Runner, clk orchestra.Clock, serial, apkPath, bundledAPK string) (*androiddriver.AgentLauncher, *transport.HTTPClient, error) {
 	hostPort, err := androiddriver.ForwardHostPort(ctx, runner, serial, androidControlPort)
 	if err != nil {
 		return nil, nil, err
 	}
-	launcher, client := launcherForForward(runner, clk, serial, apkPath, hostPort)
+	launcher, client := launcherForForward(runner, clk, serial, apkPath, bundledAPK, hostPort)
 	return launcher, client, nil
 }
 
 // launcherForForward builds the launcher and HTTP client for an agent
 // reached through the given host port.
-func launcherForForward(runner process.Runner, clk orchestra.Clock, serial, apkPath string, hostPort int) (*androiddriver.AgentLauncher, *transport.HTTPClient) {
+func launcherForForward(runner process.Runner, clk orchestra.Clock, serial, apkPath, bundledAPK string, hostPort int) (*androiddriver.AgentLauncher, *transport.HTTPClient) {
 	client := transport.NewHTTPClient("127.0.0.1", hostPort)
 	launcher := androiddriver.NewAgentLauncher(runner, clk, client, androiddriver.AgentLauncherOptions{
 		Serial:     serial,
 		HostPort:   hostPort,
 		DevicePort: androidControlPort,
 		APKPath:    apkPath,
+		BundledAPK: bundledAPK,
 	})
 	return launcher, client
 }

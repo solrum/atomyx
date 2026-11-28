@@ -16,6 +16,7 @@ import (
 
 	"dev.atomyx/cmd/internal/runnerprovision"
 	"dev.atomyx/cmd/internal/sessionwire"
+	"dev.atomyx/internal/assets"
 	"dev.atomyx/internal/config"
 	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/httpclient"
@@ -132,7 +133,7 @@ func run(opts options) int {
 		device.NewAndroidAdbProbe(procRunner),
 		device.NewIosProbe(procRunner),
 	)
-	provisioner, keeper := runnerprovision.New(procRunner, background, clock, logger)
+	provisioner, keeper := runnerprovision.New(procRunner, background, clock, logger, assets.FromEnvironment())
 	factory := device.NewDriverFactory(device.DriverFactoryDeps{Runner: procRunner, Background: background, Clock: clock, Logger: logger, Provisioner: provisioner, OwnAndroidForwards: true})
 	recorder := device.NewScreenRecorder(device.RecorderDeps{Runner: procRunner, Background: background, Logger: logger})
 

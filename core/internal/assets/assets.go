@@ -140,3 +140,14 @@ func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
 }
+
+// FromEnvironment locates the share directory for the running process,
+// from EnvShareDir and the path of the executable. A composition root
+// calls it once and hands the result to the components that need it.
+func FromEnvironment() Share {
+	executable, err := os.Executable()
+	if err != nil {
+		executable = ""
+	}
+	return Locate(os.Getenv(EnvShareDir), executable)
+}

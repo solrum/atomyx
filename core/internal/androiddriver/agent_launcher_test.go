@@ -17,6 +17,26 @@ import (
 )
 
 // fakeHealthProber answers a scripted sequence of /health results.
+func TestAgentLauncher_EnsureRunning_SignatureMismatch_ReturnsSignatureMismatchAndDoesNotUninstall(t *testing.T) {
+	apk := newTestAPK(t)
+	runner := process.NewFake()
+	runner.Stub(process.ExactMatch("adb", "-s", "S1", "install", "-r", apk), process.Result{Stdout: "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]"}, errors.New("exit status 1"))
+	l := androiddriver.NewAgentLauncher(runner, newFakeClock(0), newFakeHealthProber(notReady()), androiddriver.AgentLauncherOptions{Serial: "S1", APKPath: apk})
+
+	err := l.EnsureRunning(context.Background())
+	var launcherErr *androiddriver.AgentLauncherError
+	if !errors.As(err, &launcherErr) || launcherErr.Code != androiddriver.ErrCodeSignatureMismatch {
+		t.Fatalf("EnsureRunning() error = %v, want a signature-mismatch launcher error", err)
+	}
+	for _, call := range runner.Invocations() {
+		for _, arg := range call.Args {
+			if arg == "uninstall" {
+				t.Fatalf("the launcher uninstalled the installed agent: %v", call.Args)
+			}
+		}
+	}
+}
+
 // Each call to Health consumes the next entry; once the sequence is
 // exhausted, the last entry repeats, so a test can express "not ready
 // for N attempts, then ready" without enumerating every poll.

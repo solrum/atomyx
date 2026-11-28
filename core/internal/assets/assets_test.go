@@ -152,3 +152,11 @@ func TestAccessorsReportMissingParts(t *testing.T) {
 		t.Error("zero Share reports an APK")
 	}
 }
+
+func TestFromEnvironmentHonorsTheOverride(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(EnvShareDir, dir)
+	if got := FromEnvironment(); got.Dir() != dir {
+		t.Fatalf("Dir = %q, want %q", got.Dir(), dir)
+	}
+}
