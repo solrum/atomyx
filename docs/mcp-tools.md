@@ -701,6 +701,9 @@ field only needs to be focused, with nothing typed into it.
   before typing, but only when the current driver supports erasing
   text. On a driver without that support, the field is left uncleared
   and no error is raised. clearFirst false always appends.
+- Clearing first removes the whole field on both platforms, and an
+  erase of N characters removes exactly N, or fewer when the field
+  holds fewer.
 - The coordinate path taps the point, then applies clearFirst the
   same way, then types. It does not scroll, does not check
   obscurement, and does not wait for the field to report focus before
@@ -807,9 +810,10 @@ equivalent on the current platform.
 - Any string passes argument validation at the tool boundary: `key`
   has no fixed enum here. A key the current platform cannot perform is
   rejected as a tool error, not as `ok: false`. The error code is
-  `KEY_UNSUPPORTED` on iOS, and an invalid-argument code on Android.
+  `KEY_UNSUPPORTED`, and its message names the key and lists the keys
+  the platform accepts.
 - A single printable character, such as `a`, `1`, or `@`, is a literal
-  key on iOS. It is typed into the focused element and reports success.
+  key. It is typed into the focused element and reports success.
 
 **Platform support**
 
@@ -817,13 +821,13 @@ equivalent on the current platform.
 |---|---|---|
 | back | Dispatches the system back action. Always reports success, regardless of whether the foreground app handled it. | Taps the navigation bar's back button when one is present, reporting success. Otherwise taps a button labelled or identified "Back" in the top band of the screen, reporting success. Otherwise performs a left-edge swipe gesture as a best-effort fallback, reporting no confirmable effect and naming an on-screen affordance to try instead. |
 | home | Dispatches the system home action. Always reports success. | Presses the device's home control. Always reports success. |
-| enter, return | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Types a newline into the focused field. Always reports success. |
-| delete, backspace | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Erases one character in the focused field and reports success. |
-| space | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Types a space into the focused field and reports success. |
-| a single printable character | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Types that character into the focused field and reports success. |
-| tab, escape, arrows, and any other key | Not recognized unless the device build lists it. | Rejected with `KEY_UNSUPPORTED`. The message names the key and the remedy lists the keys iOS accepts. |
+| enter, return | Performs the focused field's editor action, which needs API 30 or later and a field that exposes it. Otherwise the result is not ok with a reason. | Types a newline into the focused field. Always reports success. |
+| delete, backspace | Removes one character before the caret in the focused field and reports success. | Erases one character in the focused field and reports success. |
+| space | Types a space into the focused field and reports success. | Types a space into the focused field and reports success. |
+| a single printable character | Types that character into the focused field and reports success. | Types that character into the focused field and reports success. |
+| tab, escape, arrows, and any other key | Rejected with `KEY_UNSUPPORTED`. The message names the key and the remedy lists the keys Android accepts. | Rejected with `KEY_UNSUPPORTED`. The message names the key and the remedy lists the keys iOS accepts. |
 
-On iOS, typing a key into a field that has no focus fails with
+On both platforms, typing or deleting with no focused field fails with
 `INPUT_NOT_FOCUSED`. Tap the field first, then press the key again.
 
 **Returns**
