@@ -68,7 +68,7 @@ func arcTouch(id string, center wire.Point, radius, startAngleDeg, sweepDeg floa
 	actions := make([]script.PointerAction, 0, rotateArcSegments+2)
 	actions = append(actions, pointTargetAction("down", arcPoint(center, radius, startAngleDeg)))
 	for i := 1; i <= rotateArcSegments; i++ {
-		angle := startAngleDeg + sweepDeg*float64(i)/float64(rotateArcSegments)
+		angle := startAngleDeg + float64(sweepDeg*float64(i)/float64(rotateArcSegments))
 		actions = append(actions, pointTargetAction("move", arcPoint(center, radius, angle)))
 	}
 	actions = append(actions, script.PointerAction{Type: "up"})
@@ -80,5 +80,7 @@ func arcTouch(id string, center wire.Point, radius, startAngleDeg, sweepDeg floa
 // points down.
 func arcPoint(center wire.Point, radius, angleDeg float64) wire.Point {
 	rad := angleDeg * math.Pi / 180
-	return wire.Point{X: center.X + radius*math.Cos(rad), Y: center.Y + radius*math.Sin(rad)}
+	// The float64 conversions forbid fused multiply-add, so arm64 and
+	// amd64 produce identical coordinates.
+	return wire.Point{X: center.X + float64(radius*math.Cos(rad)), Y: center.Y + float64(radius*math.Sin(rad))}
 }
