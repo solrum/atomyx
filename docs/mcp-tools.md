@@ -420,7 +420,7 @@ Captures the current UI hierarchy as a flat, depth-annotated list of elements.
 - The filters run in this order: the overlay filter, then interactiveOnly and compact together, then limit. interactiveOnly and compact may be combined.
 - A dropped element does not hide its descendants. Each descendant is judged on its own and keeps its original `depth`.
 - interactiveOnly keeps an element only when it is not known to be hidden and is clickable, focused, or holds an input role. An element with no reported visibility counts as visible.
-- compact drops an element that has no id, text, label, hint or value, is not clickable, focused, selected or checked, and holds no input role.
+- compact drops an element only when it is a plain layout container: it has no id, text, label, hint or value, and is not clickable, focused, selected or checked. An unlabeled image or any other leaf is kept.
 - In compact mode `enabled` and `visible` are omitted when they are true, so an absent `enabled` or `visible` means true. A false value is still reported.
 - When limit is set and smaller than the full element count, the list is cut off after that many elements (in the same pre-order sequence) and truncation is reported.
 - Each element reports role, id, text, label, hint, value, bounds, and boolean interactive state (enabled, clickable, focused, selected, checked, visible) only for the fields the underlying platform actually supplied. Fields the platform does not report are omitted rather than sent as empty or false.

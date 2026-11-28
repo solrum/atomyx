@@ -130,14 +130,19 @@
               "visible": false
             },
             {
+              "bounds": "24,430,64,460",
+              "depth": 3,
+              "role": "image"
+            },
+            {
               "bounds": "24,470,300,500",
               "depth": 3,
               "role": "text",
               "text": "Terms apply"
             }
           ],
-          "returned": 7,
-          "total": 7,
+          "returned": 8,
+          "total": 8,
           "truncated": false
         }
       ],
@@ -217,8 +222,66 @@
             }
           ],
           "returned": 2,
-          "total": 7,
+          "total": 8,
           "truncated": true
+        }
+      ],
+      "isError": false
+    },
+    "tool": "get_ui_tree"
+  },
+  {
+    "result": {
+      "content": [
+        {
+          "nodes": [
+            {
+              "bounds": "0,0,10,10",
+              "clickable": true,
+              "depth": 2,
+              "id": "edge",
+              "label": "Edge",
+              "role": "button"
+            },
+            {
+              "bounds": "380,40,420,80",
+              "clickable": true,
+              "depth": 2,
+              "id": "close",
+              "label": "Close",
+              "role": "button"
+            },
+            {
+              "bounds": "16,150,414,200",
+              "depth": 3,
+              "focused": true,
+              "hint": "you@example.com",
+              "id": "email",
+              "role": "text-field",
+              "value": ""
+            },
+            {
+              "bounds": "16,250,414,300",
+              "depth": 3,
+              "hint": "Password",
+              "id": "password",
+              "role": "secure-text-field",
+              "secure": true,
+              "text": "********",
+              "value": "********"
+            },
+            {
+              "bounds": "300,320,414,360",
+              "depth": 3,
+              "enabled": false,
+              "label": "Notifications",
+              "role": "switch",
+              "selected": false
+            }
+          ],
+          "returned": 5,
+          "total": 5,
+          "truncated": false
         }
       ],
       "isError": false

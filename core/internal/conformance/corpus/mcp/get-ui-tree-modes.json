@@ -5,6 +5,9 @@
     "apps": ["com.example.app"],
     "hierarchy":
     {"attributes": {"role": "container", "bounds": "0,0,430,932"}, "children": [
+      {"attributes": {"role": "container", "bounds": "0,0,10,10", "id": "com.samsung.android.app.cocktailbarservice:id/edge_handle"}, "children": [
+        {"attributes": {"role": "button", "bounds": "0,0,10,10", "id": "edge", "label": "Edge"}, "children": [], "clickable": true, "enabled": true, "visible": true}
+      ]},
       {"attributes": {"role": "container", "bounds": "0,0,430,100"}, "children": [
         {"attributes": {"role": "text", "bounds": "16,40,200,80", "text": "Sign in", "label": "Sign in"}, "children": [], "enabled": true, "visible": true},
         {"attributes": {"role": "button", "bounds": "380,40,420,80", "id": "close", "label": "Close"}, "children": [], "clickable": true, "enabled": true, "visible": true}
@@ -30,6 +33,7 @@
     { "tool": "get_ui_tree", "args": { "interactiveOnly": true } },
     { "tool": "get_ui_tree", "args": { "compact": true } },
     { "tool": "get_ui_tree", "args": { "interactiveOnly": true, "compact": true } },
-    { "tool": "get_ui_tree", "args": { "compact": true, "limit": 2 } }
+    { "tool": "get_ui_tree", "args": { "compact": true, "limit": 2 } },
+    { "tool": "get_ui_tree", "args": { "interactiveOnly": true, "compact": true, "includeSystemOverlays": true } }
   ]
 }

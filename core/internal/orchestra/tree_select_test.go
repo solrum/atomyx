@@ -36,8 +36,8 @@ func TestIsInteractive(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := IsInteractive(tc.node); got != tc.want {
-				t.Fatalf("IsInteractive = %v, want %v", got, tc.want)
+			if got := isInteractive(tc.node); got != tc.want {
+				t.Fatalf("isInteractive = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -50,23 +50,27 @@ func TestIsStructural(t *testing.T) {
 		want bool
 	}{
 		{"bare-container", attrNode(map[string]string{AttrRole: "container", "bounds": "0,0,1,1"}), true},
-		{"id", attrNode(map[string]string{AttrID: "x"}), false},
-		{"text", attrNode(map[string]string{AttrText: "x"}), false},
-		{"label", attrNode(map[string]string{AttrLabel: "x"}), false},
-		{"hint", attrNode(map[string]string{AttrHint: "x"}), false},
-		{"value", attrNode(map[string]string{AttrValue: "x"}), false},
-		{"empty-content-strings", attrNode(map[string]string{AttrText: "", AttrValue: ""}), true},
-		{"clickable", wire.TreeNodeWire{Attributes: map[string]string{}, Clickable: boolPtr(true)}, false},
-		{"focused", wire.TreeNodeWire{Attributes: map[string]string{}, Focused: boolPtr(true)}, false},
-		{"selected", wire.TreeNodeWire{Attributes: map[string]string{}, Selected: boolPtr(true)}, false},
-		{"checked", wire.TreeNodeWire{Attributes: map[string]string{}, Checked: boolPtr(true)}, false},
-		{"selected-false", wire.TreeNodeWire{Attributes: map[string]string{}, Selected: boolPtr(false)}, true},
+		{"bare-other", attrNode(map[string]string{AttrRole: "other"}), true},
+		{"unlabeled-image", attrNode(map[string]string{AttrRole: "image"}), false},
+		{"no-role", attrNode(map[string]string{}), false},
+		{"id", attrNode(map[string]string{AttrRole: "container", AttrID: "x"}), false},
+		{"text", attrNode(map[string]string{AttrRole: "container", AttrText: "x"}), false},
+		{"label", attrNode(map[string]string{AttrRole: "container", AttrLabel: "x"}), false},
+		{"hint", attrNode(map[string]string{AttrRole: "container", AttrHint: "x"}), false},
+		{"value", attrNode(map[string]string{AttrRole: "container", AttrValue: "x"}), false},
+		{"ios-title", attrNode(map[string]string{AttrRole: "container", "ext:ios-title": "x"}), false},
+		{"empty-content-strings", attrNode(map[string]string{AttrRole: "container", AttrText: "", AttrValue: ""}), true},
+		{"clickable", wire.TreeNodeWire{Attributes: map[string]string{AttrRole: "container"}, Clickable: boolPtr(true)}, false},
+		{"focused", wire.TreeNodeWire{Attributes: map[string]string{AttrRole: "container"}, Focused: boolPtr(true)}, false},
+		{"selected", wire.TreeNodeWire{Attributes: map[string]string{AttrRole: "container"}, Selected: boolPtr(true)}, false},
+		{"checked", wire.TreeNodeWire{Attributes: map[string]string{AttrRole: "container"}, Checked: boolPtr(true)}, false},
+		{"selected-false", wire.TreeNodeWire{Attributes: map[string]string{AttrRole: "container"}, Selected: boolPtr(false)}, true},
 		{"input-role-without-content", attrNode(map[string]string{AttrRole: "text-field"}), false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := IsStructural(tc.node); got != tc.want {
-				t.Fatalf("IsStructural = %v, want %v", got, tc.want)
+			if got := isStructural(tc.node); got != tc.want {
+				t.Fatalf("isStructural = %v, want %v", got, tc.want)
 			}
 		})
 	}
