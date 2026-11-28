@@ -39,6 +39,28 @@ reads `.mcp.json`:
 }
 ```
 
+### One server per device
+
+To drive several devices at once, register one server per device.
+`atomyx mcp-config` writes the entries for you:
+
+```
+atomyx mcp-config --devices auto
+```
+
+It writes `.mcp.json` in the current directory, one entry per ready
+device, each named `atomyx-<platform>-<short id>` and bound to its
+device as described in [Binding a server to one device](#binding-a-server-to-one-device). Use `--client cursor` for the Cursor file,
+`--devices android:<id>,ios:<id>` to name devices, and `--print` to see
+the result without writing a file. Existing servers in the file are
+kept. The file holds full device ids, so keep it out of version
+control. See [`cli.md`](./cli.md#mcp-config) for every flag, and
+[`examples/agents/README.md`](../examples/agents/README.md) for a script
+that starts one headless agent per device.
+
+Once connected, the `explore_app` prompt starts a free exploration of
+one app. See [Prompts](#prompts).
+
 ### Binding a server to one device
 
 `atomyx-mcp` accepts `--platform <ios|android> --device <id>` as arguments.

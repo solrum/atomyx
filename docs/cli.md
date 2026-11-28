@@ -23,7 +23,8 @@ The `atomyx` binary routes to modules. Today one module ships
 commands: `driver`, for device interaction. A second module, `skills`,
 installs and updates the bundled Claude skill files. A third module,
 `runs`, reads the recorded runs: it lists them, reports outcome
-statistics per test, and prunes old ones.
+statistics per test, groups agent findings, and prunes old ones. One
+standalone command, `mcp-config`, writes MCP client configuration.
 
 ```
 atomyx <module> <command> [flags]
@@ -42,7 +43,9 @@ atomyx <module> <command> [flags]
 | `atomyx skills update-skills` | Updates an existing skills install to the bundled version. |
 | `atomyx runs list` | Lists recorded runs, newest first. |
 | `atomyx runs stats` | Reports pass, fail, and flaky statistics per test key. |
+| `atomyx runs summary` | Groups the bug findings of agent runs into distinct bugs. |
 | `atomyx runs prune` | Deletes old runs together with their worker runs. |
+| `atomyx mcp-config` | Writes one MCP server entry per device into an MCP client's configuration file. |
 
 Six shortcuts skip the `driver` module name: `atomyx run`, `atomyx
 suite`, `atomyx doctor`, `atomyx inspect`, `atomyx setup`, and `atomyx devices` map to
@@ -1378,6 +1381,57 @@ Example:
 atomyx skills update-skills
 ```
 
+## mcp-config
+
+```
+atomyx mcp-config [--devices auto|<ios|android>:<id>,...] [--client claude-code|cursor] [--dir <path>] [--print]
+```
+
+Writes one MCP server entry per device into an MCP client's
+configuration file. Each entry starts `atomyx-mcp` bound to one device,
+so several agents can drive several devices at once. The command only
+writes configuration. It starts no server and no agent. It needs the
+`atomyx-mcp` binary next to the `atomyx` binary and fails with
+`INVALID_ARGUMENT` when it is missing.
+
+| Flag | Meaning | Default | Required |
+|---|---|---|---|
+| `--devices <list>` | `auto` uses the ready devices that `atomyx devices` lists. Otherwise a comma separated list of `<ios\|android>:<id>`. | `auto` | no |
+| `--client <name>` | `claude-code` writes `.mcp.json`. `cursor` writes the file `mcp.json` in the `.cursor` folder. | `claude-code` | no |
+| `--dir <path>` | The project directory that holds the client file. | the current directory | no |
+| `--print` | Writes the entries as a JSON document to standard output and changes no file. | off | no |
+| `--help`, `-h` | Prints this command's usage and exits. | off | no |
+
+Entries are named `atomyx-<platform>-<short id>`, where the short id is
+the last letters and digits of the device id, lowercased. The id grows
+only when two devices would otherwise share a name.
+
+How the file is written:
+
+- A missing file is created, with its parent directory.
+- Servers under other names and keys outside `mcpServers` are kept.
+- An entry with the same name is replaced, so running the command twice gives the same file.
+- The file is replaced atomically, so a failure never leaves a half-written file.
+- A file that is not a JSON object, or whose `mcpServers` value is not an object, fails with `INVALID_ARGUMENT` and is left untouched.
+
+With `--devices auto`, a device that is offline or unauthorized is
+skipped, because a server bound to it could not drive anything. When no
+ready device is found, the command fails with `DEVICE_NOT_FOUND`. Scan
+warnings go to standard error, so they never corrupt a `--print`
+document.
+
+On success the command prints the file path and the entry names. Exit
+code 0 means success, 2 means a misused flag, and any other failure
+exits 1.
+
+The generated file holds the full device ids. This repository
+git-ignores both client files. Do the same in your
+project, and do not commit them to a public repository.
+
+To start one headless agent per device, see
+[`examples/agents/README.md`](../examples/agents/README.md). To use the
+servers from a client, see [Connect a client](./mcp-tools.md#connect-a-client).
+
 ## runs
 
 The `runs` module reads the run folders under the storage directory,
@@ -1511,6 +1565,45 @@ device or was interrupted is an aborted run. It is not in `runs`, `passed`,
 `failed`, or `lastOutcomes`, but it counts in `infraFailures`, and `attempts`
 is `runs` plus `abortedRuns`, the denominator of `infraFailureRate`. A
 cancelled run is an operator decision and is in no count.
+
+### runs summary
+
+```
+atomyx runs summary [--name-prefix <prefix>] [--since <date>] [--json]
+```
+
+Groups the bug findings of agent-driven runs into distinct bugs. It
+reads run folders only and needs no device. Name the runs of one
+exploration with a shared prefix, for example one per device and
+persona, and they read as one exploration.
+
+| Flag | Meaning | Default | Required |
+|---|---|---|---|
+| `--name-prefix <prefix>` | Only runs whose name starts with this prefix. | all runs | no |
+| `--since <date>` | Only runs started at or after this time. | no limit | no |
+| `--json` | Prints one JSON document instead of a table. | off | no |
+| `--help`, `-h` | Prints this command's usage and exits. | off | no |
+
+Two findings are the same bug when their signature matches. The
+signature has three parts:
+
+- The title, lowercased, with each run of digits replaced by `#` and punctuation dropped.
+- The application identifier that the finding text names.
+- The error code, which is the run's own code, else the first code-like token in the finding.
+
+Groups are sorted by count, then by last seen.
+
+The table has the columns `COUNT`, `TITLE`, `APP`, `CODE`, `RUNS`,
+`FIRST SEEN`, and `LAST SEEN`, followed by a line with the number of
+findings, groups, and runs. With no finding the command prints `No
+findings in <n> matching runs.`
+
+The JSON document has `groups`, `runs`, `findings`, and `skipped`.
+`runs` counts the matching runs, `findings` counts their findings, and
+`skipped` counts unreadable run records. `groups` is always present.
+Each group has `title`, `app`, `code`, `count`, `runNames` (distinct and
+sorted), `firstSeen`, and `lastSeen` as RFC 3339 timestamps. `app` and
+`code` are absent when empty.
 
 ### runs prune
 
