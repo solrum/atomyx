@@ -133,7 +133,9 @@ func run(opts options) int {
 		device.NewAndroidAdbProbe(procRunner),
 		device.NewIosProbe(procRunner),
 	)
-	provisioner, keeper := runnerprovision.New(procRunner, background, clock, logger, assets.FromEnvironment())
+	share := assets.FromEnvironment()
+	iosSources := device.NewIosSources(device.IosSourcesDeps{Share: share, Runner: procRunner, Logger: logger})
+	provisioner, keeper := runnerprovision.New(procRunner, background, clock, logger, share, iosSources)
 	factory := device.NewDriverFactory(device.DriverFactoryDeps{Runner: procRunner, Background: background, Clock: clock, Logger: logger, Provisioner: provisioner, OwnAndroidForwards: true})
 	recorder := device.NewScreenRecorder(device.RecorderDeps{Runner: procRunner, Background: background, Logger: logger})
 

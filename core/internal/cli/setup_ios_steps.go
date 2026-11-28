@@ -78,9 +78,25 @@ func iosXcodeEntry(t setupTarget) setup.Entry {
 	return setup.Entry{Step: setup.NewIOSXcodeStep(t.Deps.toolLocator(), t.Deps.developerDirReader())}
 }
 
+// iosAgentKind maps the resolved target to the kind the runner source
+// choice takes. A target that was not resolved stays unknown, which
+// never selects the prebuilt runner.
+func iosAgentKind(t setupTarget) device.IosAgentKind {
+	switch iosTarget(t) {
+	case setup.IOSTargetSimulator:
+		return device.IosAgentKindSimulator
+	case setup.IOSTargetPhysical:
+		return device.IosAgentKindDevice
+	default:
+		return ""
+	}
+}
+
 func iosProjectEntry(t setupTarget) setup.Entry {
+	source := t.Deps.IosSources.Resolve(context.Background(), t.DeviceID, iosAgentKind(t), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
 	cfg := setup.IOSProjectConfig{
-		ProjectDir: device.ResolveIosProjectDir(os.Getenv("ATOMYX_IOS_DRIVER_DIR")),
+		ProjectDir: source.ProjectDir,
+		Prebuilt:   source.PrebuiltBuildDir != "",
 		BundleID:   os.Getenv("ATOMYX_BUNDLE_ID"),
 		DevTeam:    os.Getenv("ATOMYX_DEV_TEAM"),
 	}

@@ -75,6 +75,9 @@ type Deps struct {
 	// command. A nil value makes every Android agent step report that
 	// the tooling is missing, which only a test wants.
 	AndroidAgent setup.AndroidAgentHost
+	// IosSources chooses where the iOS runner comes from for the setup
+	// command. A nil value serves a source checkout only.
+	IosSources *device.IosSources
 	// Executable is the path of the running atomyx binary as the
 	// operating system reports it, which on Linux is the symlink target.
 	// The mcp-config command looks for atomyx-mcp next to it. Empty

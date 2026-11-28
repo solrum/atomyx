@@ -52,6 +52,9 @@ type IOSProjectConfig struct {
 	// DevTeam is passed to the generation when set. The check ignores
 	// it because every build overrides the team.
 	DevTeam string
+	// Prebuilt is true when the target runs the prebuilt simulator
+	// runner, which needs no generated project.
+	Prebuilt bool
 }
 
 type iosProjectStep struct {
@@ -89,6 +92,9 @@ func NewIOSProjectStep(cfg IOSProjectConfig, tools ToolLocator, files ProjectFil
 func (iosProjectStep) ID() string { return IOSProjectStepID }
 
 func (s iosProjectStep) Check(context.Context) Result {
+	if s.cfg.Prebuilt {
+		return prebuiltRunner()
+	}
 	if s.cfg.ProjectDir == "" {
 		return s.missingDir()
 	}
@@ -109,6 +115,9 @@ func (s iosProjectStep) Check(context.Context) Result {
 }
 
 func (s iosProjectStep) Fix(ctx context.Context) Result {
+	if s.cfg.Prebuilt {
+		return prebuiltRunner()
+	}
 	if s.cfg.ProjectDir == "" {
 		return s.missingDir()
 	}
@@ -148,6 +157,13 @@ func (s iosProjectStep) Fix(ctx context.Context) Result {
 		}
 	}
 	return Result{Status: StatusFixed, Message: "generated the iOS driver project for the bundle id " + s.cfg.BundleID}
+}
+
+// prebuiltRunner reports the step as satisfied because the simulator
+// runs a runner that was built ahead of time, so there is no project to
+// generate.
+func prebuiltRunner() Result {
+	return Result{Status: StatusOK, Message: "the prebuilt simulator runner is used, so no iOS driver project is needed"}
 }
 
 // keptProject reports an existing project as satisfied when no bundle

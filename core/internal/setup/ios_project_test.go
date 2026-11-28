@@ -284,3 +284,17 @@ func assertResult(t *testing.T, got Result, status Status, contains []string) {
 		t.Error("a result that is not satisfied needs a remedy")
 	}
 }
+
+func TestIOSProjectStepPrebuiltRunnerNeedsNoProject(t *testing.T) {
+	generator := &fakeGenerator{files: &fakeProjectFiles{}}
+	step := NewIOSProjectStep(IOSProjectConfig{Prebuilt: true}, fakeLocator{}, generator.files, generator)
+
+	for name, result := range map[string]Result{"check": step.Check(context.Background()), "fix": step.Fix(context.Background())} {
+		if result.Status != StatusOK {
+			t.Errorf("%s: status = %v, want OK", name, result.Status)
+		}
+	}
+	if len(generator.commands) != 0 {
+		t.Errorf("the prebuilt runner generated a project: %v", generator.commands)
+	}
+}
