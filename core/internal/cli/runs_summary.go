@@ -63,7 +63,6 @@ func runsSummary(ctx context.Context, deps Deps, env runsEnv, flags map[string]F
 				RunName:     m.MCP.Name,
 				Title:       f.Title,
 				Description: f.Description,
-				ErrorCode:   m.ErrorCode,
 				Timestamp:   f.Timestamp,
 			})
 		}

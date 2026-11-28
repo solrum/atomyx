@@ -11,14 +11,11 @@ import (
 )
 
 // Finding is one bug finding together with the run that recorded it.
-// ErrorCode is the diag code of the failure that ended the run, empty
-// when the run carries none.
 type Finding struct {
 	RunID       string
 	RunName     string
 	Title       string
 	Description string
-	ErrorCode   string
 	Timestamp   int64
 }
 
@@ -49,10 +46,26 @@ var (
 	// codeToken matches an upper-case error code with at least one
 	// underscore, such as AGENT_NOT_READY.
 	codeToken = regexp.MustCompile(`\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b`)
-	// appToken matches a reverse-DNS application identifier with at
-	// least three labels, such as com.example.shop.
+	// appToken matches a dotted lowercase name with at least three
+	// labels, such as com.example.shop.
 	appToken = regexp.MustCompile(`\b[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*){2,}\b`)
+	// webTLDs are final labels that mark a host name rather than a
+	// reverse-DNS application identifier.
+	webTLDs = map[string]bool{"com": true, "org": true, "net": true, "io": true, "dev": true, "app": true}
 )
+
+// appIDOf returns the first reverse-DNS application identifier in text.
+// A web host is not an identifier, so a name that starts with www. or
+// ends in a common web top-level domain is skipped.
+func appIDOf(text string) string {
+	for _, tok := range appToken.FindAllString(text, -1) {
+		if strings.HasPrefix(tok, "www.") || webTLDs[tok[strings.LastIndex(tok, ".")+1:]] {
+			continue
+		}
+		return tok
+	}
+	return ""
+}
 
 // NormalizeTitle lowercases a title, replaces each run of digits with a
 // single hash sign so counts and ids do not split a bug, drops
@@ -65,19 +78,15 @@ func NormalizeTitle(title string) string {
 }
 
 // SignatureOf computes the signature of one finding. The error code is
-// the run's own code when it has one, otherwise the first code token in
-// the title or description. The application is the first reverse-DNS
-// identifier in the title or description.
+// the first code token in the title or description, so a run's own
+// failure never splits one bug into several groups. The application is
+// the first reverse-DNS identifier in the title alone, because a
+// description often mentions unrelated packages and hosts.
 func SignatureOf(f Finding) Signature {
-	text := f.Title + "\n" + f.Description
-	code := f.ErrorCode
-	if code == "" {
-		code = codeToken.FindString(text)
-	}
 	return Signature{
 		Title: NormalizeTitle(f.Title),
-		App:   appToken.FindString(text),
-		Code:  code,
+		App:   appIDOf(f.Title),
+		Code:  codeToken.FindString(f.Title + "\n" + f.Description),
 	}
 }
 

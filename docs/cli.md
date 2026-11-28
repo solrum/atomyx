@@ -1588,8 +1588,8 @@ Two findings are the same bug when their signature matches. The
 signature has three parts:
 
 - The title, lowercased, with each run of digits replaced by `#` and punctuation dropped.
-- The application identifier that the finding text names.
-- The error code, which is the run's own code, else the first code-like token in the finding.
+- The application identifier in the finding title, a reverse-DNS name with at least three labels. Web hosts such as `www.example.com` do not count.
+- The first code-like token in the finding title or description. The code of the run that recorded the finding is not used.
 
 Groups are sorted by count, then by last seen.
 

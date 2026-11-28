@@ -22,19 +22,32 @@ func TestNormalizeTitle(t *testing.T) {
 
 func TestSignatureOf(t *testing.T) {
 	f := Finding{
-		Title:       "Checkout fails",
-		Description: "In com.example.shop the call returns AGENT_NOT_READY",
+		Title:       "Checkout fails in com.example.shop",
+		Description: "The call returns AGENT_NOT_READY",
 	}
-	want := Signature{Title: "checkout fails", App: "com.example.shop", Code: "AGENT_NOT_READY"}
+	want := Signature{Title: "checkout fails in com example shop", App: "com.example.shop", Code: "AGENT_NOT_READY"}
 	if got := SignatureOf(f); got != want {
 		t.Fatalf("SignatureOf = %+v, want %+v", got, want)
 	}
 }
 
-func TestSignatureOfPrefersRunErrorCode(t *testing.T) {
-	f := Finding{Title: "Boom", Description: "saw OTHER_CODE", ErrorCode: "RUN_CODE"}
-	if got := SignatureOf(f).Code; got != "RUN_CODE" {
-		t.Fatalf("Code = %q, want RUN_CODE", got)
+func TestSignatureOfAppFromTitleOnly(t *testing.T) {
+	f := Finding{Title: "Crash", Description: "opened com.android.chrome via www.example.com"}
+	if got := SignatureOf(f).App; got != "" {
+		t.Fatalf("App = %q, want empty", got)
+	}
+}
+
+func TestSignatureOfSkipsWebHosts(t *testing.T) {
+	cases := map[string]string{
+		"Crash at www.example.com":                  "",
+		"Crash at api.example.com":                  "",
+		"Crash at www.example.com in com.example.x": "com.example.x",
+	}
+	for title, want := range cases {
+		if got := SignatureOf(Finding{Title: title}).App; got != want {
+			t.Errorf("App(%q) = %q, want %q", title, got, want)
+		}
 	}
 }
 
@@ -70,9 +83,9 @@ func TestGroupFindingsMergesAndOrders(t *testing.T) {
 
 func TestGroupFindingsSeparatesByAppAndCode(t *testing.T) {
 	all := []Finding{
-		{Title: "Crash", Description: "com.example.one", Timestamp: 1},
-		{Title: "Crash", Description: "com.example.two", Timestamp: 2},
-		{Title: "Crash", ErrorCode: "X_Y", Timestamp: 3},
+		{Title: "Crash com.example.one", Timestamp: 1},
+		{Title: "Crash com.example.two", Timestamp: 2},
+		{Title: "Crash", Description: "BAD_CODE", Timestamp: 3},
 	}
 	if got := len(GroupFindings(all)); got != 3 {
 		t.Fatalf("groups = %d, want 3", got)
