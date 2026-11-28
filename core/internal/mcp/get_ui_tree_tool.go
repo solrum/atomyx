@@ -13,6 +13,8 @@ import (
 var getUiTreeInputSchema = jsObject(map[string]any{
 	"limit":                 jsNumber(),
 	"includeSystemOverlays": jsBoolean(),
+	"interactiveOnly":       jsBoolean(),
+	"compact":               jsBoolean(),
 })
 
 var getUiTreeSchema = compileToolSchema("get_ui_tree", getUiTreeInputSchema)
@@ -20,6 +22,8 @@ var getUiTreeSchema = compileToolSchema("get_ui_tree", getUiTreeInputSchema)
 type getUiTreeArgs struct {
 	Limit                 *int  `json:"limit,omitempty"`
 	IncludeSystemOverlays *bool `json:"includeSystemOverlays,omitempty"`
+	InteractiveOnly       *bool `json:"interactiveOnly,omitempty"`
+	Compact               *bool `json:"compact,omitempty"`
 }
 
 type flatNode struct {
@@ -53,7 +57,15 @@ func attrPtr(attrs map[string]string, key string) *string {
 // passes an already-shaped tree (see orchestra.FilterSystemOverlays
 // for the system-overlay case get_ui_tree uses).
 func flattenTree(node wire.TreeNodeWire, depth int) []flatNode {
-	var out []flatNode
+	out := []flatNode{flattenNode(node, depth)}
+	for _, child := range node.Children {
+		out = append(out, flattenTree(child, depth+1)...)
+	}
+	return out
+}
+
+// flattenNode renders one node, without its children, as a flatNode.
+func flattenNode(node wire.TreeNodeWire, depth int) flatNode {
 	var ext map[string]string
 	for key, value := range node.Attributes {
 		if strings.HasPrefix(key, "ext:") {
@@ -67,7 +79,7 @@ func flattenTree(node wire.TreeNodeWire, depth int) []flatNode {
 	if role == "" {
 		role = "other"
 	}
-	out = append(out, flatNode{
+	return flatNode{
 		Role:      role,
 		ID:        attrPtr(node.Attributes, orchestra.AttrID),
 		Text:      attrPtr(node.Attributes, orchestra.AttrText),
@@ -84,9 +96,25 @@ func flattenTree(node wire.TreeNodeWire, depth int) []flatNode {
 		Secure:    secureFlag(node),
 		Ext:       ext,
 		Depth:     depth,
-	})
-	for _, child := range node.Children {
-		out = append(out, flattenTree(child, depth+1)...)
+	}
+}
+
+// flattenSelected renders the entries of a selected tree. In compact
+// mode it omits enabled and visible when they are true, so an absent
+// value means true.
+func flattenSelected(entries []orchestra.TreeEntry, compact bool) []flatNode {
+	out := make([]flatNode, 0, len(entries))
+	for _, entry := range entries {
+		node := flattenNode(entry.Node, entry.Depth)
+		if compact {
+			if node.Enabled != nil && *node.Enabled {
+				node.Enabled = nil
+			}
+			if node.Visible != nil && *node.Visible {
+				node.Visible = nil
+			}
+		}
+		out = append(out, node)
 	}
 	return out
 }
@@ -110,7 +138,10 @@ func registerGetUiTreeTool(server *mcp.Server, tc *ToolContext) {
 			"FIRST after launch_app, after every navigation action (tap, back, " +
 			"swipe), and whenever you need to understand the current screen. " +
 			"Prefer this over screenshot because it is faster, cheaper, and gives you " +
-			"actionable selectors for tap/input_text directly.",
+			"actionable selectors for tap/input_text directly. Set interactiveOnly " +
+			"to list only visible elements you can act on, and compact to drop " +
+			"structural containers with no content. In compact mode an absent " +
+			"enabled or visible means true.",
 		InputSchema: getUiTreeInputSchema,
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if err := validateToolArguments(getUiTreeSchema, req.Params.Arguments); err != nil {
@@ -130,11 +161,22 @@ func registerGetUiTreeTool(server *mcp.Server, tc *ToolContext) {
 			return errorResult(err), nil
 		}
 		includeOverlays := args.IncludeSystemOverlays != nil && *args.IncludeSystemOverlays
+		interactiveOnly := args.InteractiveOnly != nil && *args.InteractiveOnly
+		compact := args.Compact != nil && *args.Compact
 		var flat []flatNode
-		if includeOverlays {
-			flat = flattenTree(tree, 0)
-		} else if filtered, ok := orchestra.FilterSystemOverlays(tree); ok {
-			flat = flattenTree(filtered, 0)
+		shaped, ok := tree, true
+		if !includeOverlays {
+			shaped, ok = orchestra.FilterSystemOverlays(tree)
+		}
+		if ok {
+			if interactiveOnly || compact {
+				flat = flattenSelected(orchestra.SelectNodes(shaped, orchestra.TreeSelection{
+					InteractiveOnly: interactiveOnly,
+					Compact:         compact,
+				}), compact)
+			} else {
+				flat = flattenTree(shaped, 0)
+			}
 		}
 		limited := flat
 		if args.Limit != nil && *args.Limit < len(flat) {

@@ -1,0 +1,228 @@
+[
+  {
+    "result": {
+      "content": [
+        {
+          "active": {
+            "connectedAt": "\u003cnormalized\u003e",
+            "id": "mock-device",
+            "kind": "simulator",
+            "platform": "android"
+          },
+          "ok": true
+        }
+      ],
+      "isError": false
+    },
+    "tool": "select_device"
+  },
+  {
+    "result": {
+      "content": [
+        {
+          "nodes": [
+            {
+              "bounds": "380,40,420,80",
+              "clickable": true,
+              "depth": 2,
+              "enabled": true,
+              "id": "close",
+              "label": "Close",
+              "role": "button",
+              "visible": true
+            },
+            {
+              "bounds": "16,150,414,200",
+              "depth": 3,
+              "enabled": true,
+              "focused": true,
+              "hint": "you@example.com",
+              "id": "email",
+              "role": "text-field",
+              "value": "",
+              "visible": true
+            },
+            {
+              "bounds": "16,250,414,300",
+              "depth": 3,
+              "enabled": true,
+              "hint": "Password",
+              "id": "password",
+              "role": "secure-text-field",
+              "secure": true,
+              "text": "********",
+              "value": "********",
+              "visible": true
+            },
+            {
+              "bounds": "300,320,414,360",
+              "depth": 3,
+              "enabled": false,
+              "label": "Notifications",
+              "role": "switch",
+              "selected": false,
+              "visible": true
+            }
+          ],
+          "returned": 4,
+          "total": 4,
+          "truncated": false
+        }
+      ],
+      "isError": false
+    },
+    "tool": "get_ui_tree"
+  },
+  {
+    "result": {
+      "content": [
+        {
+          "nodes": [
+            {
+              "bounds": "16,40,200,80",
+              "depth": 2,
+              "label": "Sign in",
+              "role": "text",
+              "text": "Sign in"
+            },
+            {
+              "bounds": "380,40,420,80",
+              "clickable": true,
+              "depth": 2,
+              "id": "close",
+              "label": "Close",
+              "role": "button"
+            },
+            {
+              "bounds": "16,150,414,200",
+              "depth": 3,
+              "focused": true,
+              "hint": "you@example.com",
+              "id": "email",
+              "role": "text-field",
+              "value": ""
+            },
+            {
+              "bounds": "16,250,414,300",
+              "depth": 3,
+              "hint": "Password",
+              "id": "password",
+              "role": "secure-text-field",
+              "secure": true,
+              "text": "********",
+              "value": "********"
+            },
+            {
+              "bounds": "300,320,414,360",
+              "depth": 3,
+              "enabled": false,
+              "label": "Notifications",
+              "role": "switch",
+              "selected": false
+            },
+            {
+              "bounds": "0,0,0,0",
+              "clickable": true,
+              "depth": 3,
+              "id": "ghost",
+              "label": "Ghost",
+              "role": "button",
+              "visible": false
+            },
+            {
+              "bounds": "24,470,300,500",
+              "depth": 3,
+              "role": "text",
+              "text": "Terms apply"
+            }
+          ],
+          "returned": 7,
+          "total": 7,
+          "truncated": false
+        }
+      ],
+      "isError": false
+    },
+    "tool": "get_ui_tree"
+  },
+  {
+    "result": {
+      "content": [
+        {
+          "nodes": [
+            {
+              "bounds": "380,40,420,80",
+              "clickable": true,
+              "depth": 2,
+              "id": "close",
+              "label": "Close",
+              "role": "button"
+            },
+            {
+              "bounds": "16,150,414,200",
+              "depth": 3,
+              "focused": true,
+              "hint": "you@example.com",
+              "id": "email",
+              "role": "text-field",
+              "value": ""
+            },
+            {
+              "bounds": "16,250,414,300",
+              "depth": 3,
+              "hint": "Password",
+              "id": "password",
+              "role": "secure-text-field",
+              "secure": true,
+              "text": "********",
+              "value": "********"
+            },
+            {
+              "bounds": "300,320,414,360",
+              "depth": 3,
+              "enabled": false,
+              "label": "Notifications",
+              "role": "switch",
+              "selected": false
+            }
+          ],
+          "returned": 4,
+          "total": 4,
+          "truncated": false
+        }
+      ],
+      "isError": false
+    },
+    "tool": "get_ui_tree"
+  },
+  {
+    "result": {
+      "content": [
+        {
+          "nodes": [
+            {
+              "bounds": "16,40,200,80",
+              "depth": 2,
+              "label": "Sign in",
+              "role": "text",
+              "text": "Sign in"
+            },
+            {
+              "bounds": "380,40,420,80",
+              "clickable": true,
+              "depth": 2,
+              "id": "close",
+              "label": "Close",
+              "role": "button"
+            }
+          ],
+          "returned": 2,
+          "total": 7,
+          "truncated": true
+        }
+      ],
+      "isError": false
+    },
+    "tool": "get_ui_tree"
+  }
+]

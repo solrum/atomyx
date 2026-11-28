@@ -410,11 +410,14 @@ Captures the current UI hierarchy as a flat, depth-annotated list of elements.
 |---|---|---|---|---|
 | limit | number | No | None (no limit) | Maximum number of elements to return, counted in the flattened, pre-order list |
 | includeSystemOverlays | boolean | No | false | When true, includes known OEM system-overlay elements (such as an edge-panel trigger) that are otherwise pruned |
+| interactiveOnly | boolean | No | false | When true, lists only visible elements you can act on: clickable, focused, or an input role such as a text field, checkbox, switch or slider. Disabled elements stay and report `enabled: false`. Each element keeps its original `depth` |
+| compact | boolean | No | false | When true, drops structural containers that have no id, text, label, hint or value, and omits `enabled` and `visible` when they are true. In compact mode an absent `enabled` or `visible` means true |
 
 **Behavior**
 - Requires an active device. Call select_device first.
 - Returns elements as a flat list in pre-order (parent before its children), not a nested tree. Each entry carries a `depth` field giving its nesting level, so a caller can reconstruct structure from the sequence if needed.
 - By default, elements belonging to a known OEM system overlay, and everything nested under them, are excluded from the list before it is counted or truncated. Set includeSystemOverlays to true to see them.
+- interactiveOnly and compact apply after the overlay filter and before limit, and may be combined. `total` counts elements after all filtering, before limit.
 - When limit is set and smaller than the full element count, the list is cut off after that many elements (in the same pre-order sequence) and truncation is reported.
 - Each element reports role, id, text, label, hint, value, bounds, and boolean interactive state (enabled, clickable, focused, selected, checked, visible) only for the fields the underlying platform actually supplied. Fields the platform does not report are omitted rather than sent as empty or false.
 - Bounds are reported as a raw rectangle string in the form "left,top,right,bottom", in device pixels. This tool does not compute a center point for you. Use find_element or wait_for_element when you need a ready-to-tap center coordinate for a specific element.

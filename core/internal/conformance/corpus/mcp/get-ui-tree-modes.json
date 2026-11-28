@@ -1,0 +1,35 @@
+{
+  "name": "get-ui-tree-modes",
+  "description": "get_ui_tree with interactiveOnly, compact and both over a tree of hidden, disabled, input, clickable and structural nodes using the roles the drivers emit.",
+  "driver": {
+    "apps": ["com.example.app"],
+    "hierarchy":
+    {"attributes": {"role": "container", "bounds": "0,0,430,932"}, "children": [
+      {"attributes": {"role": "container", "bounds": "0,0,430,100"}, "children": [
+        {"attributes": {"role": "text", "bounds": "16,40,200,80", "text": "Sign in", "label": "Sign in"}, "children": [], "enabled": true, "visible": true},
+        {"attributes": {"role": "button", "bounds": "380,40,420,80", "id": "close", "label": "Close"}, "children": [], "clickable": true, "enabled": true, "visible": true}
+      ]},
+      {"attributes": {"role": "container", "bounds": "0,100,430,700"}, "children": [
+        {"attributes": {"role": "container", "bounds": "16,120,414,200"}, "children": [
+          {"attributes": {"role": "text-field", "bounds": "16,150,414,200", "id": "email", "hint": "you@example.com", "value": ""}, "children": [], "enabled": true, "focused": true, "visible": true},
+          {"attributes": {"role": "secure-text-field", "bounds": "16,250,414,300", "id": "password", "hint": "Password", "text": "pw", "value": "pw", "secure": "true"}, "children": [], "enabled": true, "visible": true}
+        ]},
+        {"attributes": {"role": "container", "bounds": "16,320,414,400"}, "children": [
+          {"attributes": {"role": "switch", "bounds": "300,320,414,360", "label": "Notifications"}, "children": [], "enabled": false, "selected": false, "visible": true},
+          {"attributes": {"role": "button", "bounds": "0,0,0,0", "id": "ghost", "label": "Ghost"}, "children": [], "clickable": true, "enabled": true, "visible": false}
+        ]},
+        {"attributes": {"role": "container", "bounds": "16,420,414,600"}, "children": [
+          {"attributes": {"role": "image", "bounds": "24,430,64,460"}, "children": [], "enabled": true, "visible": true},
+          {"attributes": {"role": "text", "bounds": "24,470,300,500", "text": "Terms apply"}, "children": [], "enabled": true, "visible": true}
+        ]}
+      ]}
+    ]}
+  },
+  "steps": [
+    { "tool": "select_device", "args": { "platform": "android", "id": "mock-device" } },
+    { "tool": "get_ui_tree", "args": { "interactiveOnly": true } },
+    { "tool": "get_ui_tree", "args": { "compact": true } },
+    { "tool": "get_ui_tree", "args": { "interactiveOnly": true, "compact": true } },
+    { "tool": "get_ui_tree", "args": { "compact": true, "limit": 2 } }
+  ]
+}

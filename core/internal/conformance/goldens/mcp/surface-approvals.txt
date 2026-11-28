@@ -13,3 +13,4 @@
 add check_health: owner approved freezing the existing tool in the schema golden
 change: owner approved the list_devices description change
 change: owner approved the default get_ui_tree golden
+change: owner approved the opt-in interactiveOnly and compact get_ui_tree parameters
