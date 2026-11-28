@@ -72,6 +72,27 @@ func TestParseRunnerManifest(t *testing.T) {
 	}
 }
 
+func TestParseRunnerManifestRejectsAMissingMatchField(t *testing.T) {
+	tests := []struct {
+		name, body, field string
+	}{
+		{"no Xcode build", `{"schemaVersion":1,"archive":"a.zip","deploymentTarget":"17.0","architectures":["arm64"],"agentProtocolVersion":6}`, "xcodeBuild"},
+		{"no deployment target", `{"schemaVersion":1,"archive":"a.zip","xcodeBuild":"1","architectures":["arm64"],"agentProtocolVersion":6}`, "deploymentTarget"},
+		{"blank deployment target", `{"schemaVersion":1,"archive":"a.zip","xcodeBuild":"1","deploymentTarget":" ","architectures":["arm64"],"agentProtocolVersion":6}`, "deploymentTarget"},
+		{"no architectures", `{"schemaVersion":1,"archive":"a.zip","xcodeBuild":"1","deploymentTarget":"17.0","architectures":[],"agentProtocolVersion":6}`, "architectures"},
+		{"empty architecture", `{"schemaVersion":1,"archive":"a.zip","xcodeBuild":"1","deploymentTarget":"17.0","architectures":[""],"agentProtocolVersion":6}`, "architecture"},
+		{"no protocol version", `{"schemaVersion":1,"archive":"a.zip","xcodeBuild":"1","deploymentTarget":"17.0","architectures":["arm64"]}`, "agentProtocolVersion"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := iosdriver.ParseRunnerManifest([]byte(tc.body))
+			if err == nil || !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("ParseRunnerManifest error = %v, want it to name %s", err, tc.field)
+			}
+		})
+	}
+}
+
 func TestCompareVersions(t *testing.T) {
 	tests := []struct {
 		a, b string

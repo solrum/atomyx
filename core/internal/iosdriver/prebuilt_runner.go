@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,7 +39,10 @@ type RunnerManifest struct {
 }
 
 // ParseRunnerManifest decodes a manifest and rejects one that names an
-// archive outside its own directory or lacks a field the match needs.
+// archive outside its own directory or lacks a field the match needs,
+// because an empty field would otherwise match any host. The error
+// names the missing field so the reason can be reported when the host
+// builds from sources instead.
 func ParseRunnerManifest(data []byte) (RunnerManifest, error) {
 	var m RunnerManifest
 	if err := json.Unmarshal(data, &m); err != nil {
@@ -46,6 +50,18 @@ func ParseRunnerManifest(data []byte) (RunnerManifest, error) {
 	}
 	if m.Archive == "" || m.Archive != filepath.Base(m.Archive) || m.Archive == "." || m.Archive == ".." {
 		return RunnerManifest{}, fmt.Errorf("iosdriver: the runner manifest names the archive %q, which is not a file name", m.Archive)
+	}
+	switch {
+	case strings.TrimSpace(m.XcodeBuild) == "":
+		return RunnerManifest{}, errors.New("iosdriver: the runner manifest names no xcodeBuild")
+	case strings.TrimSpace(m.DeploymentTarget) == "":
+		return RunnerManifest{}, errors.New("iosdriver: the runner manifest names no deploymentTarget")
+	case len(m.Architectures) == 0:
+		return RunnerManifest{}, errors.New("iosdriver: the runner manifest lists no architectures")
+	case slices.Contains(m.Architectures, ""):
+		return RunnerManifest{}, errors.New("iosdriver: the runner manifest lists an empty architecture")
+	case m.AgentProtocolVersion <= 0:
+		return RunnerManifest{}, errors.New("iosdriver: the runner manifest names no agentProtocolVersion")
 	}
 	return m, nil
 }
