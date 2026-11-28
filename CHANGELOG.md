@@ -7,12 +7,10 @@ Atomyx is in development. Notable changes are recorded under Unreleased.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-11-28
-
-First release. Atomyx is a cross-platform runtime that lets a human QA
+Atomyx is a cross-platform runtime that lets a human QA
 engineer or an AI agent drive a real Android or iOS app. Humans use the
 `atomyx` CLI and YAML scripts, and agents use the `atomyx-mcp` MCP
-server, both over the same runtime. The release ships macOS binaries
+server, both over the same runtime. A release ships macOS binaries
 signed with a Developer ID and notarized, Linux binaries, a signed
 Android agent APK, an iOS Simulator runner, and a Homebrew cask, all on
 GitHub Releases.
