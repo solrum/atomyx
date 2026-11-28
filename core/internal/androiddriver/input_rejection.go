@@ -20,6 +20,7 @@ const (
 // character counts the agent reported.
 type TypeRejectionError struct {
 	Reason string
+	Code   string
 	Typed  int
 	Total  int
 }
@@ -53,7 +54,7 @@ func typeRejection(res transport.TypeKeyboardResult) error {
 	if res.Success && res.Typed >= res.Total {
 		return nil
 	}
-	return &TypeRejectionError{Reason: res.Reason, Typed: res.Typed, Total: res.Total}
+	return &TypeRejectionError{Reason: res.Reason, Code: res.Code, Typed: res.Typed, Total: res.Total}
 }
 
 // GestureRejectionError is returned by a gesture method when the agent

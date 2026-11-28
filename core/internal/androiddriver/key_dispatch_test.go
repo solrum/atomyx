@@ -105,7 +105,8 @@ func TestAndroidDriver_PressKey_RefusalWithoutCodeIsReportedInTheResult(t *testi
 func TestAndroidDriver_PressKey_LiteralWithNoKeyboardIsInputNotFocused(t *testing.T) {
 	tr := newFakeTransport()
 	tr.typeKbResp = &transport.TypeKeyboardResult{
-		Reason: "no system IME visible AND no on-screen keypad detected. Focus the target field.",
+		Reason: "no keypad detected",
+		Code:   "INPUT_NOT_FOCUSED",
 		Total:  1,
 	}
 	_, err := newKeyDriver(tr).PressKey(context.Background(), "a")
@@ -150,5 +151,17 @@ func TestAndroidDriver_EraseText_EraseAllClearsTheWholeField(t *testing.T) {
 	}
 	if tr.lastPressKey.Key != "" {
 		t.Fatalf("EraseAll used the key route: %+v", tr.lastPressKey)
+	}
+}
+
+func TestAndroidDriver_PressKey_LiteralRejectionWithoutCodeStaysAgentRejected(t *testing.T) {
+	tr := newFakeTransport()
+	tr.typeKbResp = &transport.TypeKeyboardResult{
+		Reason: "no system IME visible AND no on-screen keypad detected. Focus the target field.",
+		Total:  1,
+	}
+	_, err := newKeyDriver(tr).PressKey(context.Background(), "a")
+	if code, _, _ := diag.Describe(err); code != diag.CodeAgentRejected {
+		t.Fatalf("code = %q, want %q", code, diag.CodeAgentRejected)
 	}
 }

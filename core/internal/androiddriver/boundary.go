@@ -49,6 +49,10 @@ func (d *AndroidDriver) fail(err error) error {
 	var rejection agentRejection
 	if errors.As(err, &rejection) {
 		reason, remedy := rejection.AgentRejection()
+		var typeErr *TypeRejectionError
+		if errors.As(err, &typeErr) && typeErr.Code == agentCodeInputNotFocused {
+			return newInputNotFocused(err)
+		}
 		var clearErr *ClearTextError
 		if errors.As(err, &clearErr) && clearErr.focusLost() {
 			return diag.New(diag.CodeInputNotFocused, diag.SanitizeAgentMessage(reason), remedy, err)

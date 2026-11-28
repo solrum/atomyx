@@ -202,6 +202,10 @@ type TypeKeyboardResult struct {
 	Typed   int    `json:"typed"`
 	Total   int    `json:"total"`
 	Reason  string `json:"reason"`
+
+	// Code names the cause when the agent verified one the host acts
+	// on, such as INPUT_NOT_FOCUSED.
+	Code string `json:"code,omitempty"`
 }
 
 // OkResponse is the response shape shared by the key and launch

@@ -2,8 +2,6 @@ package androiddriver
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -21,14 +19,9 @@ const (
 	agentKeyEnter  = "enter"
 	agentKeyDelete = "delete"
 
-	// agentCodeInputNotFocused is the code the agent's key route sets
-	// when no editable field has input focus.
+	// agentCodeInputNotFocused is the code the agent sets on its key and type routes
+	// when it verified that no editable field has input focus.
 	agentCodeInputNotFocused = "INPUT_NOT_FOCUSED"
-
-	// noKeyboardRejectionPrefix starts the reason the agent gives when
-	// it found neither a system keyboard nor an on-screen keypad to type
-	// through, which is what a text entry with no focused field meets.
-	noKeyboardRejectionPrefix = "no system IME visible"
 
 	literalKeyStrategy = "typed_literal"
 
@@ -93,16 +86,10 @@ func (d *AndroidDriver) pressAgentKey(ctx context.Context, req transport.KeyRequ
 	return driver.KeyResult{Ok: false, Reason: res.Reason}, nil
 }
 
-// pressLiteral types text through the same path as InputText. A
-// rejection that says the agent found no keyboard to type through is
-// reported as a missing focus.
+// pressLiteral types text through the same path as InputText, which
+// reports a verified missing focus as INPUT_NOT_FOCUSED.
 func (d *AndroidDriver) pressLiteral(ctx context.Context, text string) (driver.KeyResult, error) {
 	if err := d.InputText(ctx, text); err != nil {
-		var rejection *TypeRejectionError
-		if errors.As(err, &rejection) && rejection.Typed == 0 &&
-			strings.HasPrefix(rejection.Reason, noKeyboardRejectionPrefix) {
-			return driver.KeyResult{}, newInputNotFocused(err)
-		}
 		return driver.KeyResult{}, err
 	}
 	return driver.KeyResult{Ok: true, Reason: literalKeyStrategy}, nil
