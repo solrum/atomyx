@@ -290,7 +290,7 @@ Rules:
 - An arguments name must not be empty and must not contain `=`.
 - Arguments take effect only when the launch starts the app. A project launch policy that attaches to a running instance ignores them.
 - A launch that carries `arguments` always runs, even when it repeats an earlier launch of the same app.
-- A `launchApp` that would only repeat an earlier launch of the same app in the flow is skipped. A launch with `stopApp: true`, `clearState: true`, `arguments` or `permissions` always runs.
+- A `launchApp` that would only repeat an earlier launch of the same app in the flow is skipped. Where the driver can query the foreground (Android), the repeat is skipped only while that app is in the foreground, so an app stopped or replaced outside the flow, or a failed foreground query, launches for real. On iOS the skip is unconditional, so a repeat launch of an app terminated outside the flow still returns ok. Use `stopApp: true` there. A launch with `stopApp: true`, `clearState: true`, `arguments` or `permissions` always runs.
 - A `launchApp` after a `stopApp`, `killApp` or `clearState` of the same app runs again.
 - On iOS, `clearState` reinstalls the app and needs the app's `artifact` in the project config. The step fails with the `INVALID_ARGUMENT` code when none is configured.
 

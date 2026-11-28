@@ -34,6 +34,8 @@ current code or docs.
 - [A sharded suite does not route entries by platform](#a-sharded-suite-does-not-route-entries-by-platform)
 - [The merged report of a sharded suite does not link videos](#the-merged-report-of-a-sharded-suite-does-not-link-videos)
 - [Gestures can miss when the app in front is not known to the iOS driver or runs in a resized iPad window](#gestures-can-miss-when-the-app-in-front-is-not-known-to-the-ios-driver-or-runs-in-a-resized-ipad-window)
+- [A repeat launchApp on iOS stays a no-op after the app is terminated outside the flow](#a-repeat-launchapp-on-ios-stays-a-no-op-after-the-app-is-terminated-outside-the-flow)
+- [Android custom keypad fallback can tap a short-labeled control](#android-custom-keypad-fallback-can-tap-a-short-labeled-control)
 
 ## Obscurement check can flag a dialog's backdrop as blocking the dialog's own button
 
@@ -377,3 +379,39 @@ than tall in portrait.
 hierarchy once, before the first gesture. When an app installed during
 the run comes to the front, launch it with `launchApp`. On iPad, run
 the app under test full screen while a script drives it.
+
+## A repeat launchApp on iOS stays a no-op after the app is terminated outside the flow
+
+**Symptom**: a `launchApp` in default or attach mode for an app that
+the flow already launched returns ok, but the app is not running and
+the next step fails.
+
+**Where**: the iOS device and simulator drivers. On Android the repeat
+launch is skipped only while the app is in the foreground, so a stopped
+or replaced app is launched for real.
+
+**Why**: the iOS driver has no foreground query, so the repeat launch
+is skipped unconditionally. An app that crashed or was terminated
+outside the flow is not detected, and a crash mid-flow shows up as the
+next step failing.
+
+**Workaround**: use `mode: fresh` (`stopApp: true` in a YAML script),
+which always force-stops and relaunches the app. A launch with
+arguments also bypasses the skip.
+
+## Android custom keypad fallback can tap a short-labeled control
+
+**Symptom**: `input_text` or `press_key` taps a control instead of
+typing, for example a button labeled "x" on a screen that has no
+keypad.
+
+**Where**: Android, when no system keyboard is visible. The fallback
+types by tapping on-screen clickable elements whose short labels match
+the characters. It serves banking and OTP keypads that have no focused
+field.
+
+**Why**: a screen with no keypad can still hold a clickable element
+whose short label matches a typed character.
+
+**Workaround**: focus the target field first, so the system keyboard
+path is used.
