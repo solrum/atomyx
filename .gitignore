@@ -96,6 +96,7 @@ desktop.ini
 # ─── Atomyx local state ────────────────────────────────────────────
 .atomyx/
 .mcp.json
+.cursor/mcp.json
 
 # .claude/ is local config and cached state, except docs, rules,
 # skills and agents. Those hold contributor and AI-agent documentation,
