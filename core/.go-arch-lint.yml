@@ -103,6 +103,8 @@ components:
     in: internal/shard
   setup:
     in: internal/setup
+  mcpconfig:
+    in: internal/mcpconfig
   cmd:
     in: cmd/**
   scripttools:
@@ -383,6 +385,10 @@ deps:
     mayDependOn:
       - diag
       - setup
+  mcpconfig:
+    mayDependOn:
+      - diag
+      - mcpconfig
   inspector:
     mayDependOn:
       - wire
