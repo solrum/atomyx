@@ -105,6 +105,8 @@ components:
     in: internal/setup
   mcpconfig:
     in: internal/mcpconfig
+  findings:
+    in: internal/findings
   cmd:
     in: cmd/**
   scripttools:
@@ -390,6 +392,9 @@ deps:
     mayDependOn:
       - diag
       - mcpconfig
+  findings:
+    mayDependOn:
+      - findings
   inspector:
     mayDependOn:
       - wire
