@@ -119,7 +119,8 @@ type Driver interface {
 	InputText(ctx context.Context, text string) error
 
 	// EraseText erases count characters backwards from the focused
-	// field. An implementation without native erase support reports
+	// field. A count of EraseAll or more clears the whole field. An
+	// implementation without native erase support reports
 	// Capabilities().CanEraseText false; the caller then falls back
 	// to issuing the platform's backspace key count times.
 	EraseText(ctx context.Context, count int) error

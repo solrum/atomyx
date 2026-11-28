@@ -40,10 +40,6 @@ const (
 	// between focus polls.
 	inputFocusSettleTimeoutMs = 1500
 	inputFocusSettlePollMs    = 50
-
-	// inputEraseCount is the delete budget for clearing a field before
-	// typing, large enough to empty any realistic value.
-	inputEraseCount = 999
 )
 
 // OrchestraDeps constructs an Orchestra. Driver and Clock are
@@ -232,8 +228,8 @@ func (o *Orchestra) LongPress(ctx context.Context, selector Selector, durationMs
 }
 
 // InputTextOptions configures InputText. ClearFirst nil or true
-// erases existing content with Driver.EraseText(999) before typing
-// (the default); false appends to the existing value.
+// clears existing content with Driver.EraseText(driver.EraseAll)
+// before typing (the default); false appends to the existing value.
 type InputTextOptions struct {
 	ClearFirst *bool
 }
@@ -296,7 +292,7 @@ func (o *Orchestra) InputText(ctx context.Context, selector Selector, text strin
 // holds focus at dispatch time.
 func (o *Orchestra) eraseAndType(ctx context.Context, text string, clearFirst bool) error {
 	if clearFirst && o.driver.Capabilities().CanEraseText {
-		if err := o.driver.EraseText(ctx, inputEraseCount); err != nil {
+		if err := o.driver.EraseText(ctx, driver.EraseAll); err != nil {
 			return err
 		}
 	}

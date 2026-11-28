@@ -642,13 +642,6 @@ func (d *IosDriver) InputText(ctx context.Context, text string) error {
 	return nil
 }
 
-func (d *IosDriver) EraseText(ctx context.Context, count int) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return d.failInput(d.conn.CallInto(ctx, "clearFocusedInput", map[string]any{"maxDeletes": count}, nil))
-}
-
 type pressKeyResponse struct {
 	AffordanceFound bool   `json:"affordanceFound"`
 	Strategy        string `json:"strategy"`

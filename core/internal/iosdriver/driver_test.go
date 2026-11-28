@@ -865,18 +865,6 @@ func TestIosDriver_InputText_SendsText(t *testing.T) {
 	}
 }
 
-func TestIosDriver_EraseText_SendsMaxDeletes(t *testing.T) {
-	conn := newFakeConn()
-	d := iosdriver.New(conn, process.NewFake(), iosdriver.Options{Background: process.NewFakeBackground(), UDID: "SIM-1", Kind: iosdriver.KindSimulator})
-
-	if err := d.EraseText(context.Background(), 5); err != nil {
-		t.Fatalf("EraseText() error = %v", err)
-	}
-	if conn.Calls()[0].args["maxDeletes"] != 5 {
-		t.Fatalf("clearFocusedInput args = %+v, want maxDeletes=5", conn.Calls()[0].args)
-	}
-}
-
 func TestIosDriver_PressKey_ReportsAffordanceFoundAsOk(t *testing.T) {
 	conn := newFakeConn()
 	conn.Respond("pressKey", func(map[string]any) (map[string]any, error) {
@@ -1619,7 +1607,7 @@ func TestIosDriver_KeyboardFocusLostRunnerErrorIsClassifiedAsInputNotFocused(t *
 		if command == "typeText" {
 			err = d.InputText(context.Background(), "hello")
 		} else {
-			err = d.EraseText(context.Background(), 5)
+			err = d.EraseText(context.Background(), driver.EraseAll)
 		}
 		if code, _, _ := diag.Describe(err); code != diag.CodeInputNotFocused {
 			t.Errorf("%s: code = %q, want %q", command, code, diag.CodeInputNotFocused)

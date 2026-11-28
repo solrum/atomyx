@@ -2,6 +2,10 @@ package driver
 
 import "dev.atomyx/internal/wire"
 
+// EraseAll is the EraseText count that asks a driver to clear the
+// whole focused field instead of erasing a fixed number of characters.
+const EraseAll = 999
+
 // Capabilities are the static capability flags for a driver
 // instance. Callers check these before invoking a conditionally
 // supported Driver method and fall back to a portable

@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"unicode/utf16"
 
+	"dev.atomyx/internal/driver"
 	"dev.atomyx/internal/orchestra"
 	"dev.atomyx/internal/wire"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-const eraseTextUpperBound = 999
 
 var inputTextInputSchema = jsObject(map[string]any{
 	"selector":   selectorInputSchema(),
@@ -70,7 +69,7 @@ func registerInputTextTool(server *mcp.Server, tc *ToolContext) {
 			// A driver without erase support is not an action-level
 			// failure here: the caller already knows where the field
 			// is and can clear it explicitly if this is a no-op.
-			_ = orch.EraseText(ctx, eraseTextUpperBound)
+			_ = orch.EraseText(ctx, driver.EraseAll)
 		}
 		if err := orch.TypeText(ctx, args.Text); err != nil {
 			return errorResult(err), nil
