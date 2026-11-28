@@ -254,6 +254,7 @@ deps:
       - scenario
       - suite
       - skills
+      - mcpconfig
       - diag
       - session
       - runfolder

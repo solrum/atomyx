@@ -75,6 +75,8 @@ MODULES
                   devices, check device health.
   skills          Install and update the bundled Claude skill and
                   agent files.
+  mcp-config      Write MCP client configuration with one server per
+                  device.
   runs            Inspect and prune recorded runs: list them, report
                   outcome statistics, and delete old ones.
 
@@ -98,7 +100,8 @@ DRIVER COMMANDS
 MCP SERVER
   The MCP server ships as a separate binary, atomyx-mcp. It speaks
   the Model Context Protocol over stdio, so an AI client launches it
-  directly instead of going through this binary.
+  directly instead of going through this binary. atomyx mcp-config
+  writes the client configuration that starts one server per device.
 
 EXAMPLES
   atomyx run --file test.yml --platform ios --device <UDID>

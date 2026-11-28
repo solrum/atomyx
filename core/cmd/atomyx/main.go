@@ -44,8 +44,9 @@ func main() {
 	recorder := device.NewScreenRecorder(device.RecorderDeps{Runner: procRunner, Background: background, Logger: logger})
 
 	var shards shard.Launcher
-	if executable, err := os.Executable(); err == nil {
-		shards = shard.NewProcessLauncher(background, executable)
+	selfExecutable, err := os.Executable()
+	if err == nil {
+		shards = shard.NewProcessLauncher(background, selfExecutable)
 	}
 
 	sessionDeps, err := sessionwire.Deps(procRunner, clock, logger, "", "cli")
@@ -74,7 +75,8 @@ func main() {
 			res, err := procRunner.Run(ctx, name, args...)
 			return res.Stdout + res.Stderr, err
 		},
-		Debug: os.Getenv("ATOMYX_DEBUG") == "1",
+		Executable: selfExecutable,
+		Debug:      os.Getenv("ATOMYX_DEBUG") == "1",
 	}
 	deps.StdinTerminal = stdinIsTerminal()
 

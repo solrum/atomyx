@@ -72,6 +72,10 @@ type Deps struct {
 	// command. A nil value makes every Android agent step report that
 	// the tooling is missing, which only a test wants.
 	AndroidAgent setup.AndroidAgentHost
+	// Executable is the path of the running atomyx binary. The mcp-config
+	// command looks for atomyx-mcp next to it. Empty means the sibling
+	// binary is never found.
+	Executable string
 	// Debug, when true, appends a stack trace to an unhandled error
 	// reported on Stderr, matching ATOMYX_DEBUG=1.
 	Debug bool

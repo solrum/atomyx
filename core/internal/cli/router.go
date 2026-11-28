@@ -7,9 +7,10 @@ type ModuleExecutor func(ctx context.Context, deps Deps, args []string) int
 
 // Modules lists the top-level modules this build registers.
 var Modules = map[string]ModuleExecutor{
-	"driver": ExecuteDriver,
-	"skills": ExecuteSkills,
-	"runs":   ExecuteRuns,
+	"driver":     ExecuteDriver,
+	"skills":     ExecuteSkills,
+	"runs":       ExecuteRuns,
+	"mcp-config": ExecuteMcpConfig,
 }
 
 // Shortcut resolves a top-level shortcut command into the module and

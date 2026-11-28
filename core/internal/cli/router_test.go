@@ -97,3 +97,9 @@ func TestShortcutSetupRoutesToTheDriverSetupCommand(t *testing.T) {
 	}
 	assertStrings(t, args, []string{"setup", "--platform", "ios", "--check"})
 }
+
+func TestModulesHasMcpConfigRegistered(t *testing.T) {
+	if _, ok := Modules["mcp-config"]; !ok {
+		t.Fatalf("Modules[\"mcp-config\"] not registered")
+	}
+}
