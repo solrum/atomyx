@@ -363,3 +363,45 @@ func TestDeviceEnvValuesWalksUpward(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestBundleMasksDeviceSerialsAndUDIDsKeepingTheLastFour(t *testing.T) {
+	const serial = "TESTSERIAL0001"
+	// Built from pieces so the source never holds a UDID-shaped literal.
+	udid := "0000" + "1111" + "-" + "2222222233334444"
+	root := t.TempDir()
+	dir := seedRun(t, root, "20261002-100001-run-aaaa", 1000, "adb -s "+serial+" shell, ios "+udid+"\n")
+	meta := runfolder.Meta{
+		SchemaVersion: runfolder.SchemaVersion, RunID: "20261002-100001-run-aaaa", Kind: runfolder.KindScript, StartedAt: 1000,
+		DeviceID: serial, Device: &runfolder.Device{Platform: "android", HardwareID: serial},
+	}
+	body, err := json.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, runfolder.MetaFileName), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deps, _, _ := bundleDeps(&fakeLeases{}, nil)
+	deps.Probe = fakeProbe{devices: []device.Descriptor{
+		{ID: serial, Platform: device.PlatformAndroid, Kind: device.KindDevice, State: device.StateOnline},
+		{ID: "emulator-5554", Platform: device.PlatformAndroid, Kind: device.KindEmulator, State: device.StateOnline},
+	}}
+	out := filepath.Join(t.TempDir(), "bundle.zip")
+	if err := writeBundle(context.Background(), deps, bundleOptions{Output: out, Root: root, EnvSearchDir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, content := range readZip(t, out) {
+		if strings.Contains(content, serial) || strings.Contains(content, udid) {
+			t.Errorf("%s still holds a full device id", name)
+		}
+	}
+	files := readZip(t, out)
+	if !strings.Contains(files["devices.json"], "****0001") || !strings.Contains(files["devices.json"], "emulator-5554") {
+		t.Errorf("devices.json must mask the serial to its last four and keep the emulator: %s", files["devices.json"])
+	}
+	logBody := files["runs/20261002-100001-run-aaaa/"+runfolder.LogFileName]
+	if !strings.Contains(logBody, "****0001") || !strings.Contains(logBody, "****4444") {
+		t.Errorf("log must keep the last four characters of each id: %q", logBody)
+	}
+}

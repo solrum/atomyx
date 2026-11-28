@@ -162,8 +162,8 @@ func doctorBundle(ctx context.Context, deps Deps, flags map[string]FlagValue) in
 	return 0
 }
 
-// writeBundle collects the bundle, scrubs every file and writes the zip
-// atomically: a temporary file in the target directory, then a rename.
+// writeBundle collects the bundle, scrubs every file of secrets and
+// device ids, and writes the zip atomically: a temporary file in the target directory, then a rename.
 func writeBundle(ctx context.Context, deps Deps, opts bundleOptions) error {
 	redactor := redact.New(append(redact.EnvValues(opts.Environ), deviceEnvValues(opts.EnvSearchDir)...))
 
@@ -179,11 +179,12 @@ func writeBundle(ctx context.Context, deps Deps, opts bundleOptions) error {
 	tmpName := tmp.Name()
 	defer func() { _ = os.Remove(tmpName) }()
 
+	deviceIDs := newDeviceIDMasker(bundleDeviceIDs(files))
 	zw := zip.NewWriter(tmp)
 	for _, f := range files {
 		w, err := zw.Create(f.name)
 		if err == nil {
-			_, err = w.Write(redactor.Bytes(f.body))
+			_, err = w.Write(deviceIDs.Bytes(redactor.Bytes(f.body)))
 		}
 		if err != nil {
 			_ = tmp.Close()
@@ -218,7 +219,7 @@ func collectBundleFiles(ctx context.Context, deps Deps, opts bundleOptions) ([]b
 	if err := add("environment.json", collectEnvironment(ctx, deps)); err != nil {
 		return nil, err
 	}
-	if err := add("devices.json", collectBundleDevices(ctx, deps)); err != nil {
+	if err := add(bundleDevicesFileName, collectBundleDevices(ctx, deps)); err != nil {
 		return nil, err
 	}
 	files = append(files, collectRunFiles(opts.Root)...)
