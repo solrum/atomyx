@@ -31,8 +31,7 @@ import (
 )
 
 const (
-	serverName    = "atomyx"
-	serverVersion = "0.1.0"
+	serverName = "atomyx"
 
 	// binaryName identifies this binary on its own --version line. It
 	// is distinct from serverName, which the MCP protocol handshake
@@ -168,7 +167,7 @@ func run(opts options) int {
 		httpPolicy = httpclient.Options{AllowHosts: project.Config.HTTPAllowHosts(), CAFile: project.HTTPCAFile()}
 	}
 
-	server, err := mcp.NewServer(mcp.Info{Name: serverName, Version: serverVersion}, mcp.ServerDeps{
+	server, err := mcp.NewServer(mcp.Info{Name: serverName, Version: version.Read().Version}, mcp.ServerDeps{
 		Probe:          probe,
 		Runners:        device.TunnelRunnerIdentifier{Background: background, Clock: clock},
 		Factory:        factory,
