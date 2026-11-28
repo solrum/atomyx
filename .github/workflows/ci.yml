@@ -115,6 +115,8 @@ jobs:
         run: bash scripts/check-no-agent-launch.sh
       - name: Release workflow gate test
         run: bash scripts/check-release-workflow-test.sh
+      - name: Release scripts test
+        run: bash scripts/check-release-scripts-test.sh
       - name: Release workflow shape gate
         run: node scripts/check-release-workflow.mjs
       - name: Private information guard test

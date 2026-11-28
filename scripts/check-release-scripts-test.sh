@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+#
+# Behavior test for the release helper scripts that run without
+# credentials: the codesign hook and the publish script in dry-run mode.
+# The keychain and notarization scripts need a macOS runner with real
+# secrets, so only their argument handling is covered here.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+failures=0
+
+# expect NAME WANT_EXIT WANT_OUTPUT_PATTERN COMMAND... runs the command
+# and compares its exit status and output.
+expect() {
+  local name="$1" want="$2" pattern="$3" out got=0
+  shift 3
+  out="$("$@" 2>&1)" || got=$?
+  if [ "$got" -ne "$want" ] || ! grep -Eq -- "$pattern" <<< "$out"; then
+    echo "FAIL: $name (exit $got, want $want)" >&2
+    printf "  %s\n" "${out//$'\n'/$'\n  '}" >&2
+    failures=$((failures + 1))
+  else
+    echo "PASS: $name"
+  fi
+}
+
+# expect_absent NAME PATTERN COMMAND... fails when the output matches.
+expect_absent() {
+  local name="$1" pattern="$2" out
+  shift 2
+  out="$("$@" 2>&1)" || true
+  if grep -Eq -- "$pattern" <<< "$out"; then
+    echo "FAIL: $name" >&2
+    failures=$((failures + 1))
+  else
+    echo "PASS: $name"
+  fi
+}
+
+codesign_hook="$root/scripts/release-codesign.sh"
+publish="$root/scripts/release-publish.sh"
+
+touch "$work/binary"
+expect "codesign skips a linux binary" 0 '^$' env -u MACOS_SIGN_IDENTITY ATOMYX_REQUIRE_SIGNING=1 "$codesign_hook" linux "$work/binary"
+expect "codesign leaves a darwin binary unsigned without an identity" 0 'unsigned' env -u MACOS_SIGN_IDENTITY "$codesign_hook" darwin "$work/binary"
+expect "codesign refuses an unsigned darwin binary when signing is required" 1 'MACOS_SIGN_IDENTITY is not set' env -u MACOS_SIGN_IDENTITY ATOMYX_REQUIRE_SIGNING=1 "$codesign_hook" darwin "$work/binary"
+
+mkdir -p "$work/assets"
+touch "$work/assets/SHA256SUMS" "$work/cask.rb"
+dry() { env ATOMYX_RELEASE_DRY_RUN=1 GITHUB_REPOSITORY=example/repo "$publish" "$@"; }
+
+expect "publish creates a stable release and updates the tap" 0 'DRY RUN: push .* to git@github.com:solrum/homebrew-atomyx.git' dry v1.2.0 "$work/assets" "$work/cask.rb"
+expect_absent "publish marks a stable release as not a pre-release" '--prerelease' dry v1.2.0 "$work/assets" "$work/cask.rb"
+expect "publish marks a hyphenated tag as a pre-release" 0 '--prerelease' dry v1.2.0-rc.1 "$work/assets" "$work/cask.rb"
+expect_absent "publish leaves the tap alone for a pre-release" 'homebrew-atomyx' dry v1.2.0-rc.1 "$work/assets" "$work/cask.rb"
+expect "publish requires its arguments" 1 'usage' dry v1.2.0
+
+if [ "$failures" -ne 0 ]; then
+  echo "$failures check(s) failed" >&2
+  exit 1
+fi
+echo "release scripts test passed"
