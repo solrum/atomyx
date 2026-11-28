@@ -196,6 +196,10 @@ func NewServer(info Info, deps ServerDeps) (*Server, error) {
 
 	registerRunScriptTool(server, tc)
 
+	if err := registerExploreAppPrompt(server); err != nil {
+		return nil, err
+	}
+
 	return &Server{Server: server, session: devices}, nil
 }
 

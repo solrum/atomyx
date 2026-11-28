@@ -1,1 +1,16 @@
-{}
+{
+  "explore_app": {
+    "arguments": [
+      {
+        "description": "Bundle id or package name of the app to explore.",
+        "name": "appId",
+        "required": true
+      },
+      {
+        "description": "An area, flow or risk to concentrate on. Omit to explore freely.",
+        "name": "focus"
+      }
+    ],
+    "description": "Start a script-free exploration session of one app with the Atomyx tools. Returns the exploration method and the target app."
+  }
+}

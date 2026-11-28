@@ -295,6 +295,7 @@ deps:
       - debugrun
       - recording
       - history
+      - skills
   config:
     anyVendorDeps: true
   report:
