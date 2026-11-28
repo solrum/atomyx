@@ -429,12 +429,13 @@ those are specific to `atomyx driver run`.
 Example:
 
 ```
-atomyx driver suite --tag smoke --tag regression --glob "flows/*.yml"
+atomyx driver suite --tag login --tag flow --glob "flows/*.yml"
 ```
 
 Without a `testRoots` entry in the project config, the glob is
 resolved against the current directory, so the example runs from the
-folder that holds `flows/`.
+folder that holds `flows/`, such as `examples/` in the repository, where
+`flows/sign-in.yml` carries the `login` and `flow` tags.
 
 Exit codes: `0` when every flow passed, `1` when the suite ran and at
 least one flow failed, `2` when the selector matched no flows or the
