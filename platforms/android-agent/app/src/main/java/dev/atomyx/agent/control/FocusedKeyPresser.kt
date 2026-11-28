@@ -28,14 +28,14 @@ class FocusedKeyPresser(
         data class NotPerformed(val reason: String) : Outcome()
     }
 
-    fun press(key: String): Outcome {
+    fun press(key: String, count: Int = 1): Outcome {
         val root = service.rootInActiveWindow ?: return Outcome.NoFocus
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return Outcome.NoFocus
         try {
             if (!focused.isEditable) return Outcome.NoFocus
             return when (key) {
                 KEY_ENTER -> pressEnter(focused)
-                KEY_DELETE -> pressDelete(focused)
+                KEY_DELETE -> pressDelete(focused, count)
                 else -> Outcome.NotPerformed("Unsupported focused-field key.")
             }
         } finally {
@@ -51,9 +51,9 @@ class FocusedKeyPresser(
         else Outcome.NotPerformed(NO_IME_ACTION_REASON)
     }
 
-    private fun pressDelete(focused: AccessibilityNodeInfo): Outcome {
+    private fun pressDelete(focused: AccessibilityNodeInfo, count: Int): Outcome {
         val text = if (focused.isShowingHintText) "" else focused.text?.toString() ?: ""
-        val edit = deleteOneCharacter(text, focused.textSelectionStart, focused.textSelectionEnd)
+        val edit = deleteCharacters(text, focused.textSelectionStart, focused.textSelectionEnd, count)
             ?: return Outcome.Performed
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, edit.text)
@@ -82,23 +82,28 @@ class FocusedKeyPresser(
         private const val NO_IME_ACTION_REASON = "The focused field has no editor action to perform."
 
         /**
-         * Removes the selected range, or the one character before the
-         * cursor when nothing is selected, and returns null when there is
-         * nothing to remove. A negative selection means the field reports
+         * Removes the selected range, or up to [count] characters before
+         * the cursor when nothing is selected, and returns null when there
+         * is nothing to remove. A negative selection means the field reports
          * no cursor, so the end of the text is used. A surrogate pair
          * counts as one character.
          */
-        fun deleteOneCharacter(text: String, selectionStart: Int, selectionEnd: Int): DeleteEdit? {
+        fun deleteCharacters(text: String, selectionStart: Int, selectionEnd: Int, count: Int = 1): DeleteEdit? {
             val end = if (selectionEnd < 0) text.length else selectionEnd.coerceAtMost(text.length)
             val start = if (selectionStart < 0) end else selectionStart.coerceAtMost(end)
             if (start != end) {
                 return DeleteEdit(text.removeRange(start, end), start)
             }
-            if (start == 0) return null
-            val width = if (start >= 2 && Character.isLowSurrogate(text[start - 1]) &&
-                Character.isHighSurrogate(text[start - 2])
-            ) 2 else 1
-            return DeleteEdit(text.removeRange(start - width, start), start - width)
+            var cursor = start
+            repeat(count) {
+                if (cursor == 0) return@repeat
+                val width = if (cursor >= 2 && Character.isLowSurrogate(text[cursor - 1]) &&
+                    Character.isHighSurrogate(text[cursor - 2])
+                ) 2 else 1
+                cursor -= width
+            }
+            if (cursor == start) return null
+            return DeleteEdit(text.removeRange(cursor, start), cursor)
         }
     }
 }

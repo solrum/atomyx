@@ -10,7 +10,7 @@ class FocusedKeyPresserTest {
     fun removesTheCharacterBeforeTheCursor() {
         assertEquals(
             FocusedKeyPresser.DeleteEdit("a1@", 3),
-            FocusedKeyPresser.deleteOneCharacter("a1@ ", 4, 4),
+            FocusedKeyPresser.deleteCharacters("a1@ ", 4, 4),
         )
     }
 
@@ -18,7 +18,7 @@ class FocusedKeyPresserTest {
     fun removesTheCharacterBeforeACursorInTheMiddle() {
         assertEquals(
             FocusedKeyPresser.DeleteEdit("ac", 1),
-            FocusedKeyPresser.deleteOneCharacter("abc", 2, 2),
+            FocusedKeyPresser.deleteCharacters("abc", 2, 2),
         )
     }
 
@@ -26,7 +26,7 @@ class FocusedKeyPresserTest {
     fun removesTheSelectedRangeWhenOneExists() {
         assertEquals(
             FocusedKeyPresser.DeleteEdit("ad", 1),
-            FocusedKeyPresser.deleteOneCharacter("abcd", 1, 3),
+            FocusedKeyPresser.deleteCharacters("abcd", 1, 3),
         )
     }
 
@@ -34,7 +34,7 @@ class FocusedKeyPresserTest {
     fun usesTheEndOfTheTextWhenTheFieldReportsNoCursor() {
         assertEquals(
             FocusedKeyPresser.DeleteEdit("ab", 2),
-            FocusedKeyPresser.deleteOneCharacter("abc", -1, -1),
+            FocusedKeyPresser.deleteCharacters("abc", -1, -1),
         )
     }
 
@@ -42,17 +42,33 @@ class FocusedKeyPresserTest {
     fun removesAWholeSurrogatePair() {
         assertEquals(
             FocusedKeyPresser.DeleteEdit("a", 1),
-            FocusedKeyPresser.deleteOneCharacter("a😀", 3, 3),
+            FocusedKeyPresser.deleteCharacters("a😀", 3, 3),
+        )
+    }
+
+    @Test
+    fun removesSeveralCharactersBeforeTheCursor() {
+        assertEquals(
+            FocusedKeyPresser.DeleteEdit("abc", 3),
+            FocusedKeyPresser.deleteCharacters("abcdef", 6, 6, 3),
+        )
+    }
+
+    @Test
+    fun stopsAtTheStartWhenTheCountExceedsTheText() {
+        assertEquals(
+            FocusedKeyPresser.DeleteEdit("c", 0),
+            FocusedKeyPresser.deleteCharacters("abc", 2, 2, 5),
         )
     }
 
     @Test
     fun removesNothingAtTheStartOfTheText() {
-        assertNull(FocusedKeyPresser.deleteOneCharacter("abc", 0, 0))
+        assertNull(FocusedKeyPresser.deleteCharacters("abc", 0, 0))
     }
 
     @Test
     fun removesNothingFromEmptyText() {
-        assertNull(FocusedKeyPresser.deleteOneCharacter("", -1, -1))
+        assertNull(FocusedKeyPresser.deleteCharacters("", -1, -1))
     }
 }

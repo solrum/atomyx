@@ -376,7 +376,7 @@ class KeyRoute : Route {
         val body = parseBody(request.body)
         val key = body.get("key").asString
         if (key in FocusedKeyPresser.KEYS) {
-            return RouteResponse.ok(toJson(focusedKeyReply(services.focusedKeys.press(key))))
+            return RouteResponse.ok(toJson(focusedKeyReply(services.focusedKeys.press(key, body.get("count")?.takeIf { !it.isJsonNull }?.asInt ?: 1))))
         }
         return when (val outcome = services.system.pressKey(key)) {
             is SystemActionDispatcher.KeyPressOutcome.Dispatched ->
