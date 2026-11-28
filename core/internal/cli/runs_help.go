@@ -40,6 +40,29 @@ func PrintRunsCommandHelp(command RunsCommand, w io.Writer) {
   LAST lists up to 10 outcomes, most recent first: P passed, F failed,
   K flaky (failed, then passed on a retry).
 `)
+	case RunsCommandSummary:
+		_, _ = io.WriteString(w, `atomyx runs summary [--name-prefix <prefix>] [--since <date>] [--json]
+  Group the bug findings of agent-driven runs into distinct bugs. Runs
+  named with a shared prefix, for example one per device and persona,
+  read as one exploration. Two findings are the same bug when their
+  signature matches: the title lowercased with digit runs replaced by
+  "#" and punctuation dropped, the application identifier the finding
+  names, and the error code. The error code is the run's own code, else
+  the first CODE_LIKE token in the finding. Groups are sorted by count,
+  then by last seen.
+
+  --name-prefix <p> Only runs whose name starts with this prefix
+  --since <date>    Only runs started at or after this time, as an
+                    RFC 3339 timestamp or a YYYY-MM-DD date (midnight UTC)
+  --json            Print one JSON document instead of a table
+  --help, -h        Show this message
+
+  The JSON document has the keys groups, runs, findings, and skipped.
+  runs counts the matching runs, findings counts their findings, and
+  skipped counts unreadable run records. Each group holds title, app,
+  code, count, runNames (distinct, sorted), firstSeen, and lastSeen as
+  RFC 3339 timestamps. The keys app and code are absent when empty.
+`)
 	case RunsCommandPrune:
 		_, _ = io.WriteString(w, `atomyx runs prune [--keep <n>] [--older-than <days>] [--dry-run] [--json]
   Delete old runs. Give --keep, --older-than, or both. With neither, the
@@ -76,6 +99,7 @@ USAGE
 COMMANDS
   list             List recorded runs, newest first
   stats            Report pass, fail, and flaky statistics per test
+  summary          Group the findings of agent runs into distinct bugs
   prune            Delete old runs and their worker runs
   help             Print this usage and exit
 
@@ -91,6 +115,12 @@ FLAGS (stats)
   --since <date>   Count only runs started at or after this time
   --json           Print JSON instead of a table
   --help, -h       Show command help
+
+FLAGS (summary)
+  --name-prefix <p>  Only runs whose name starts with this prefix
+  --since <date>     Only runs started at or after this time
+  --json             Print JSON instead of a table
+  --help, -h         Show command help
 
 FLAGS (prune)
   --keep <n>           Keep the newest n runs
