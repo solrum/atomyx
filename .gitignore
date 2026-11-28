@@ -133,6 +133,7 @@ platforms/*/scripts/
 # Check scripts that MUST ship (referenced by package.json gates)
 !apps/studio/scripts/
 !apps/studio/scripts/check-feature-api.mjs
+!platforms/ios-agent/scripts/
 /scripts/bench-ios-type.mjs
 /scripts/ios-flutter-pointer-smoke.mjs
 /scripts/ios-pointer-smoke.mjs
