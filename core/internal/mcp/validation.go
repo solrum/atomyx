@@ -3,7 +3,9 @@ package mcp
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	"dev.atomyx/internal/diag"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -22,7 +24,10 @@ func compileToolSchema(name string, schema map[string]any) *jsonschema.Schema {
 		panic(fmt.Errorf("mcp: marshaling %s input schema: %w", name, err))
 	}
 	compiler := jsonschema.NewCompiler()
-	resourceName := name + "-input.json"
+	// The resource name is an absolute URL with its own scheme. A
+	// relative name would be resolved against the working directory
+	// and carry the server's file system path into every message.
+	resourceName := "tool:///" + name + "-input.json"
 	if err := compiler.AddResource(resourceName, bytes.NewReader(raw)); err != nil {
 		panic(fmt.Errorf("mcp: adding %s input schema resource: %w", name, err))
 	}
@@ -44,7 +49,35 @@ func validateToolArguments(schema *jsonschema.Schema, raw json.RawMessage) error
 	} else if err := json.Unmarshal(raw, &doc); err != nil {
 		return err
 	}
-	return schema.Validate(doc)
+	return describeSchemaFailure(schema.Validate(doc))
+}
+
+// describeSchemaFailure rewrites a schema validation failure into one
+// line per failing argument, naming the argument and the rule it broke.
+// The library's own text names the schema resource, which has no
+// meaning to a caller. Any other error is returned as it is.
+func describeSchemaFailure(err error) error {
+	var invalid *jsonschema.ValidationError
+	if !errors.As(err, &invalid) {
+		return err
+	}
+	var problems []string
+	var collect func(*jsonschema.ValidationError)
+	collect = func(e *jsonschema.ValidationError) {
+		if len(e.Causes) == 0 {
+			where := "arguments"
+			if e.InstanceLocation != "" {
+				where = fmt.Sprintf("argument '%s'", e.InstanceLocation)
+			}
+			problems = append(problems, where+": "+e.Message)
+			return
+		}
+		for _, cause := range e.Causes {
+			collect(cause)
+		}
+	}
+	collect(invalid)
+	return errors.New(strings.Join(problems, ", "))
 }
 
 // invalidArgumentsResult builds the isError:true result returned when

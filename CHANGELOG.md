@@ -14,6 +14,7 @@ Atomyx is in development. Notable changes are recorded under Unreleased.
 - `atomyx doctor` and `atomyx run` with `--platform ios` and no `--device` now pick the one booted simulator or connected iPhone and provision its runner, instead of failing with `DEVICE_NOT_FOUND` and a remedy that asks for `make serve` in a source checkout. Several devices fail with `INVALID_ARGUMENT` and none with `DEVICE_NOT_FOUND`.
 - A bare `atomyx setup` or `atomyx setup --check` follows the same device rule as `atomyx doctor`: the one ready device decides the platform, so a lone simulator no longer runs the Android steps. Several ready devices fail with `INVALID_ARGUMENT` and none with `DEVICE_NOT_FOUND`. `atomyx doctor` also reports the platform of the device it picked.
 - `atomyx --help` lists `inspect`, and `atomyx skills --help` and `atomyx runs --help` print the group help and exit 0 instead of reporting an unknown command and exiting 2.
+- An MCP tool call with invalid arguments reports the failing argument and the rule it broke, without the server's working directory as a `file://` path.
 
 ## [0.1.0] - 2026-11-28
 
