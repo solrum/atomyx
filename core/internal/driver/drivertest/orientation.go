@@ -3,7 +3,6 @@ package drivertest
 import (
 	"context"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,10 +32,9 @@ const (
 	// tapCountPoll is the gap between hierarchy reads while waiting.
 	tapCountPoll = 250 * time.Millisecond
 
-	// tapTargetCenterTolerance is how far, as a share of the root width,
-	// the tap target may sit from the center before its layout is treated
-	// as not yet turned.
-	tapTargetCenterTolerance = 0.01
+	// layoutStableReads is how many consecutive hierarchy reads must
+	// agree on the tap target's bounds before its layout is trusted.
+	layoutStableReads = 3
 
 	// tapTargetID is the id of the demo app's tap button.
 	tapTargetID = "gesture-tap-target"
@@ -120,13 +118,14 @@ func awaitTapCounter(t *testing.T, d driver.Driver) (wire.TreeNodeWire, string) 
 	t.Helper()
 	ctx := context.Background()
 	deadline := time.Now().Add(tapCountSettleTimeout)
+	var settle layoutSettle
 	for {
 		root, err := d.Hierarchy(ctx)
 		if err != nil {
 			t.Fatalf("Hierarchy before tapping the tap target: %v", err)
 		}
 		count, counterShown := findPrefixedText(root, tapCountPrefix)
-		if counterShown && tapTargetCenteredInRoot(root) {
+		if settle.observe(root) && counterShown {
 			return root, count
 		}
 		if !time.Now().Before(deadline) {
@@ -137,14 +136,24 @@ func awaitTapCounter(t *testing.T, d driver.Driver) (wire.TreeNodeWire, string) 
 	}
 }
 
-// tapTargetCenteredInRoot reports whether the tap target sits centered
-// across the root node, which is how the demo screen lays it out. After a
-// rotation the root already reports the new size while the app is still
-// drawing the previous orientation's layout, so the target keeps its old
-// margins and sits off center. A tap aimed from that hierarchy misses. A
-// hierarchy whose root or target bounds cannot be read cannot disagree,
-// so it counts as settled.
-func tapTargetCenteredInRoot(root wire.TreeNodeWire) bool {
+// layoutSettle decides when the tap target's layout has caught up with
+// the screen after a rotation. Right after a rotation the root already
+// reports the new size while the app may still draw the previous
+// orientation's layout, so a tap aimed from that hierarchy misses. No
+// geometry is assumed about where the app places the target, because
+// that differs per platform and per device. The layout counts as
+// settled when the target lies fully inside the root and the root and
+// target bounds are identical across layoutStableReads consecutive
+// reads.
+type layoutSettle struct {
+	root, target wire.Bounds
+	seen         int
+}
+
+// observe records one hierarchy read and reports whether the layout has
+// settled. A hierarchy whose root or target bounds cannot be read cannot
+// disagree with the screen, so it counts as settled.
+func (s *layoutSettle) observe(root wire.TreeNodeWire) bool {
 	rootBounds, ok := parseNodeBounds(root.Attributes["bounds"])
 	if !ok {
 		return true
@@ -153,10 +162,17 @@ func tapTargetCenteredInRoot(root wire.TreeNodeWire) bool {
 	if !ok {
 		return true
 	}
-	leftMargin := target.Left - rootBounds.Left
-	rightMargin := rootBounds.Right - target.Right
-	tolerance := (rootBounds.Right - rootBounds.Left) * tapTargetCenterTolerance
-	return math.Abs(leftMargin-rightMargin) <= tolerance
+	if target.Left < rootBounds.Left || target.Top < rootBounds.Top ||
+		target.Right > rootBounds.Right || target.Bottom > rootBounds.Bottom {
+		s.seen = 0
+		return false
+	}
+	if s.seen > 0 && s.root == rootBounds && s.target == target {
+		s.seen++
+	} else {
+		s.root, s.target, s.seen = rootBounds, target, 1
+	}
+	return s.seen >= layoutStableReads
 }
 
 // describeScreenLayout names the orientation the screen size implies, for
