@@ -17,10 +17,9 @@ class TextLandingVerifierTest {
     private fun identity(
         className: String? = "android.widget.EditText",
         left: Int = 40,
-        right: Int = 1040,
-        width: Int = 1000,
         height: Int = 120,
-    ) = fieldIdentity(className, false, left, right, width, height, null)
+        viewId: String? = null,
+    ) = fieldIdentity(className, false, left, height, viewId, null)
 
     @Test
     fun verticalShiftOfTheSameFieldKeepsItsIdentity() {
@@ -35,19 +34,41 @@ class TextLandingVerifierTest {
     }
 
     @Test
-    fun differentWidthOrClassChangesTheIdentity() {
-        assertNotEquals(identity(), identity(width = 900, right = 940))
+    fun differentClassOrHeightChangesTheIdentityOfAnIdlessField() {
         assertNotEquals(identity(), identity(className = "android.widget.TextView"))
+        assertNotEquals(identity(), identity(height = 90))
+        assertNotEquals(identity(), identity(left = 80))
         assertEquals(
             Landing.MISMATCH,
-            verifyLanding("a", 1, field("", id = identity()), field("a", id = identity(width = 900))).landing,
+            verifyLanding("a", 1, field("", id = identity()), field("a", id = identity(height = 90))).landing,
+        )
+    }
+
+    @Test
+    fun aFieldWithAViewIdKeepsItsIdentityWhenItsEdgesMove() {
+        val before = fieldIdentity("c", false, 137, 82, "app:id/search_src_text", null)
+        val after = fieldIdentity("c", false, 150, 90, "app:id/search_src_text", null)
+
+        assertEquals(before, after)
+        assertEquals(Landing.MATCH, verifyLanding("a", 1, field("", id = before), field("a", id = after)).landing)
+    }
+
+    @Test
+    fun differentViewIdsAreDifferentFieldsEvenWithTheSameGeometry() {
+        val first = fieldIdentity("c", false, 0, 10, "app:id/email", null)
+        val second = fieldIdentity("c", false, 0, 10, "app:id/password", null)
+
+        assertNotEquals(first, second)
+        assertEquals(
+            Landing.MISMATCH,
+            verifyLanding("a", 1, field("", id = first), field("a", id = second)).landing,
         )
     }
 
     @Test
     fun uniqueIdSeparatesOtherwiseIdenticalFields() {
-        val first = fieldIdentity("c", false, 0, 10, 10, 10, "u1")
-        val second = fieldIdentity("c", false, 0, 10, 10, 10, "u2")
+        val first = fieldIdentity("c", false, 0, 10, null, "u1")
+        val second = fieldIdentity("c", false, 0, 10, null, "u2")
 
         assertNotEquals(first, second)
     }

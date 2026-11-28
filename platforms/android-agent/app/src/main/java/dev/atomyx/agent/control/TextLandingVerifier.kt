@@ -18,22 +18,25 @@ data class FieldSnapshot(
 /**
  * Builds the key that tells whether two reads are the same field.
  *
- * The vertical position is deliberately excluded, because opening the
- * keyboard shifts a field vertically and apps without resource ids (such
- * as Flutter) would otherwise look like a different field. [uniqueId] is
- * included only when the platform reports one.
+ * A field that exposes a resource id or a unique id is named by that id
+ * alone, because its geometry changes while it is edited: a clear button
+ * appearing after the first character narrows the field, and opening the
+ * keyboard shifts it vertically. A field with no id, such as a Flutter
+ * text field, falls back to its class, its left edge and its height. The
+ * right edge, the width and the vertical position are left out because
+ * content and the keyboard move them.
  */
 fun fieldIdentity(
     className: String?,
     secure: Boolean,
     left: Int,
-    right: Int,
-    width: Int,
     height: Int,
+    viewId: String?,
     uniqueId: String?,
 ): String {
-    val base = "$className|$secure|$left|$right|$width|$height"
-    return if (uniqueId != null) "$base|$uniqueId" else base
+    val base = "$className|$secure"
+    if (viewId == null && uniqueId == null) return "$base|$left|$height"
+    return "$base|${viewId.orEmpty()}|${uniqueId.orEmpty()}"
 }
 
 enum class Landing { MATCH, NOTHING_LANDED, MISMATCH }
