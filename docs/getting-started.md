@@ -143,7 +143,7 @@ atomyx setup --platform ios --device <UDID>
 ```
 
 The steps run in this order: `ios-xcode`, `ios-project`, `ios-iproxy`,
-`ios-signing-team`, and `ios-signing-style`. `ios-project` generates
+`ios-signing-team`, `ios-signing-style`, and `ios-signing-profile`. `ios-project` generates
 the driver's Xcode project with `xcodegen`, using the bundle id in
 effect, `dev.atomyx.driver.host` when `ATOMYX_BUNDLE_ID` is unset. Set
 both variables before the first `setup`. Running `setup` again after
@@ -167,8 +167,8 @@ atomyx setup --platform ios --device <UDID>
 ```
 
 A simulator needs no `iproxy` and no signing, so `ios-iproxy`,
-`ios-signing-team`, and `ios-signing-style` pass without any signing
-variable set.
+`ios-signing-team`, `ios-signing-style`, and `ios-signing-profile` pass
+without any signing variable set.
 
 Full setup details, troubleshooting, and proxy capture are in
 [`device-setup.md`](./device-setup.md). Every setup step and

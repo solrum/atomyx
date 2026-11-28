@@ -225,6 +225,11 @@ core/bin/atomyx setup --platform ios --device <UDID>
 5. `ios-signing-style` checks the signing style in
    `ATOMYX_CODE_SIGN_STYLE` and, for `Manual`,
    `ATOMYX_PROVISIONING_PROFILE_SPECIFIER`.
+6. `ios-signing-profile` proves automatic signing can sign the build.
+   With no Apple account signed in to Xcode, it fails unless a current
+   Xcode-managed profile of the team lists the device and allows a
+   certificate in the keychain. Its remedy names signing in to Xcode,
+   or `ATOMYX_CODE_SIGN_STYLE=Manual` with a profile specifier.
 
 On first use, the first `atomyx run` installs the driver, and the
 iPhone refuses to launch it until its developer certificate is trusted:

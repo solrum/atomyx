@@ -1148,11 +1148,12 @@ happens with `--check`.
 | `ios-iproxy` | none | `iproxy` is on `PATH`. A simulator needs no tunnel, so the step passes without checking. | none, the remedy names `brew install libusbmuxd`. |
 | `ios-signing-team` | none | A physical device build has a signing team: `ATOMYX_DEV_TEAM` names the team of a development identity in the keychain. A simulator build needs no signing, so the step passes. | none |
 | `ios-signing-style` | none | The signing style in `ATOMYX_CODE_SIGN_STYLE` is usable. `Manual` needs `ATOMYX_PROVISIONING_PROFILE_SPECIFIER`. `Automatic`, the default, passes, with a warning that names the `Manual` variables when the keychain holds no development identity of the team in `ATOMYX_DEV_TEAM`. Any other value needs the operator. A simulator build needs no signing, so the step passes. | none |
+| `ios-signing-profile` | `ios-signing-team` | Automatic signing can sign the build. With an Apple account signed in to Xcode the step passes, because Xcode creates the profile during the build. With no account, it needs a current Xcode-managed provisioning profile of the team that covers the runner bundle id, lists the device, and allows a certificate whose identity is in the keychain, otherwise it fails. `Manual` signing, a simulator build and an unset `ATOMYX_DEV_TEAM` pass without a check. | none, the remedy names signing in to Xcode, or `ATOMYX_CODE_SIGN_STYLE=Manual` with `ATOMYX_PROVISIONING_PROFILE_SPECIFIER`. |
 
 The target is a simulator when the resolved device's kind is
 `simulator`, and a physical device for any other resolved kind. When no
 iOS device is resolved, `ios-iproxy`, `ios-signing-team`, and
-`ios-signing-style` check what a
+`ios-signing-style`, and `ios-signing-profile` check what a
 physical device needs.
 
 `ios-signing-team` lists the development identities with `security
