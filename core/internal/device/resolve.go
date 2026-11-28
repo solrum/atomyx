@@ -134,9 +134,10 @@ func isAmbiguousChoice(err error) bool {
 //     device. A runner that reports neither was served by hand for a
 //     physical device, so the single connected iPhone is used. Either
 //     Descriptor carries the default control port, so nothing is
-//     launched. No answering runner, or a runner that names no device
-//     while the number of connected iPhones is not exactly one,
-//     returns a *DeviceNotFoundError with an empty id.
+//     launched. With no usable served runner, the single booted
+//     simulator or connected iPhone is picked like an iOS device named
+//     by id. None returns DEVICE_NOT_FOUND and several return
+//     INVALID_ARGUMENT listing them.
 func ResolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, id string) (Descriptor, error) {
 	return resolveDescriptor(ctx, probe, runners, platform, id, &iosScanMemo{ctx: ctx, probe: probe}, false)
 }
@@ -202,7 +203,12 @@ func resolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 		return Descriptor{ID: id, Platform: PlatformAndroid, Kind: resolveAndroidKind(report.Devices, id)}, nil
 	}
 	if id == "" {
-		return resolveServedRunner(ctx, probe, runners)
+		desc, err := resolveServedRunner(ctx, ios, runners)
+		var notFound *DeviceNotFoundError
+		if errors.As(err, &notFound) {
+			return pickOnlyDevice(ctx, probe, runners, PlatformIOS, ios)
+		}
+		return desc, err
 	}
 	report := ios.report()
 	for _, d := range report.Devices {
@@ -222,7 +228,8 @@ func resolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 
 // pickOnlyDevice resolves a caller that named no device. It scans the
 // ready devices of platform, or of every platform when platform is
-// empty, and uses the single one found. No ready device returns a
+// empty, and uses the single one found. For iOS the ready devices are
+// the booted simulators and the connected iPhones. No ready device returns a
 // DEVICE_NOT_FOUND error and several return an INVALID_ARGUMENT error
 // that lists them, so the caller never guesses between devices. When
 // the Android tooling could not run and no other ready device exists,
@@ -230,15 +237,21 @@ func resolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 // device was found. A chosen iOS device resolves like an iOS device
 // named by id.
 func pickOnlyDevice(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, ios *iosScanMemo) (Descriptor, error) {
-	report := scanPlatformReport(ctx, probe, PlatformAndroid)
-	ready := readyDevices(report.Devices, PlatformAndroid)
-	if platform == "" {
+	var report ScanReport
+	var ready []Descriptor
+	if platform != PlatformIOS {
+		report = scanPlatformReport(ctx, probe, PlatformAndroid)
+		ready = readyDevices(report.Devices, PlatformAndroid)
+	}
+	if platform != PlatformAndroid {
 		ready = append(ready, readyDevices(ios.report().Devices, PlatformIOS)...)
 	}
 	switch len(ready) {
 	case 0:
-		if err := report.FailureFor(PlatformAndroid); err != nil {
-			return Descriptor{}, err
+		if platform != PlatformIOS {
+			if err := report.FailureFor(PlatformAndroid); err != nil {
+				return Descriptor{}, err
+			}
 		}
 		return Descriptor{}, diag.New(
 			diag.CodeDeviceNotFound,
@@ -309,7 +322,7 @@ func resolveAndroidKind(scanned []Descriptor, id string) Kind {
 
 // resolveServedRunner names the device behind the runner answering on
 // the default control port.
-func resolveServedRunner(ctx context.Context, probe Probe, runners RunnerIdentifier) (Descriptor, error) {
+func resolveServedRunner(ctx context.Context, ios *iosScanMemo, runners RunnerIdentifier) (Descriptor, error) {
 	notFound := func(reason string) error {
 		return &DeviceNotFoundError{Platform: PlatformIOS, Reason: reason}
 	}
@@ -327,11 +340,9 @@ func resolveServedRunner(ctx context.Context, probe Probe, runners RunnerIdentif
 		return Descriptor{ID: got.TargetUDID, Platform: PlatformIOS, Kind: KindDevice, State: StateOnline, Port: iosControlPort, RunnerVerified: true}, nil
 	}
 	var phones []Descriptor
-	if probe != nil {
-		for _, d := range probe.Scan(ctx) {
-			if d.Platform == PlatformIOS && d.Kind == KindDevice && (d.State == "" || d.State == StateOnline) {
-				phones = append(phones, d)
-			}
+	for _, d := range readyDevices(ios.report().Devices, PlatformIOS) {
+		if d.Kind == KindDevice {
+			phones = append(phones, d)
 		}
 	}
 	if len(phones) != 1 {

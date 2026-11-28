@@ -20,7 +20,6 @@ current code or docs.
 - [A misplaced otherwise in a handle step is silently ignored](#a-misplaced-otherwise-in-a-handle-step-is-silently-ignored)
 - [A focus-timeout error omits the field name for role-only selectors](#a-focus-timeout-error-omits-the-field-name-for-role-only-selectors)
 - [The CLI needs signing settings in the environment to drive a physical iPhone](#the-cli-needs-signing-settings-in-the-environment-to-drive-a-physical-iphone)
-- [An iOS run without --device is not provisioned](#an-ios-run-without---device-is-not-provisioned)
 - [A scenario file cannot carry a breakpoint](#a-scenario-file-cannot-carry-a-breakpoint)
 - [Terminal debugging of atomyx run only resumes](#terminal-debugging-of-atomyx-run-only-resumes)
 - [A nested step cannot carry a breakpoint](#a-nested-step-cannot-carry-a-breakpoint)
@@ -155,23 +154,6 @@ them.
 **Workaround**: export `ATOMYX_DEV_TEAM` before the command, and also
 `ATOMYX_IOS_DRIVER_DIR` when the binary does not sit inside the
 checkout. See `getting-started.md`.
-
-## An iOS run without --device is not provisioned
-
-**Symptom**: `atomyx driver run --platform ios` with no `--device`
-does not launch a runner. It asks the runner served on the default
-port, 22087, which device it belongs to, and fails with
-`DEVICE_NOT_FOUND` when nothing serves there, or when the served runner
-names no device and the number of connected iPhones is not exactly one.
-
-**Where**: iOS, `run`, `suite`, and `doctor` without `--device`.
-
-**Why**: a launched runner is keyed on a device udid, and no udid
-means nothing to key it on. The command can only take over a runner
-that is already served.
-
-**Workaround**: pass `--device <udid>`, or start a runner yourself
-with `make serve` before the command.
 
 ## A scenario file cannot carry a breakpoint
 

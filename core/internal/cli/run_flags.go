@@ -177,14 +177,6 @@ func resolveDescriptor(ctx context.Context, probe device.Probe, runners device.R
 		return device.Descriptor{}, diag.New(code, message, remedy+passIOSPlatformRemedy, err)
 	}
 	var notFound *device.DeviceNotFoundError
-	if errors.As(err, &notFound) && notFound.ID == "" {
-		return device.Descriptor{}, diag.New(
-			diag.CodeDeviceNotFound,
-			notFound.Error(),
-			"Serve the runner on the target device (make serve in platforms/ios-agent), or pass --device with an id from `atomyx devices`.",
-			err,
-		)
-	}
 	if errors.As(err, &notFound) {
 		return device.Descriptor{}, diag.New(
 			diag.CodeDeviceNotFound,

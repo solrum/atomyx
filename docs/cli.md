@@ -1258,17 +1258,17 @@ or of every platform when none is requested, and uses the one it finds.
   lists them, and the remedy says to pass `--device <id>` or narrow the
   choice with `--platform`.
 
-An explicit `--device` id skips the scan and is used as given. With
-`--platform ios` and no `--device`, the runner already served decides, as
-the next paragraph describes.
+An explicit `--device` id skips the scan and is used as given.
 
-A run on iOS without `--device` is not provisioned by the CLI. It asks
-the runner served on the default port, 22087, which device it belongs
-to, and takes ownership of that device like any other run. A runner
-that names no device is taken to serve the single connected iPhone. When
-no runner answers, or a runner that names no device is served while the
-number of connected iPhones is not exactly one, the command fails with
-DEVICE_NOT_FOUND. Serve the runner or pass `--device`.
+With `--platform ios` and no `--device`, a runner already served on the
+default port, 22087, decides first. It names the device it belongs to,
+and a runner that names none is taken to serve the single connected
+iPhone. The command then takes ownership of that device like any other
+run and does not launch a runner. With no usable served runner, the
+rule above applies to the booted simulators and the connected iPhones,
+and the command then provisions the runner for the one it picks like it
+does for an iOS `--device <udid>`. The remedy of a failure never asks
+for a source checkout.
 
 An iOS `--device` id that no scan lists also fails with
 DEVICE_NOT_FOUND. The remedy is the same for every platform: run

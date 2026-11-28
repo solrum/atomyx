@@ -2,7 +2,6 @@ package device
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -74,26 +73,43 @@ func TestResolveDescriptor_HandServedRunnerUsesTheSingleConnectedIPhone(t *testi
 	}
 }
 
-func TestResolveDescriptor_NoDeviceIsDeviceNotFound(t *testing.T) {
+func TestResolveDescriptor_IOSWithoutDeviceAndNoServedRunnerFollowsThePickRule(t *testing.T) {
+	sim := Descriptor{ID: "SIM-UDID", Platform: PlatformIOS, Kind: KindSimulator, State: StateOnline}
+	offlinePhone := Descriptor{ID: "A", Platform: PlatformIOS, Kind: KindDevice, State: StateOffline}
 	cases := []struct {
-		name    string
-		runners RunnerIdentifier
-		probe   Probe
-		reason  string
+		name     string
+		runners  RunnerIdentifier
+		probe    Probe
+		wantCode string
+		wantID   string
 	}{
-		{"no runner answers", &fakeRunnerIdentifier{}, NewStaticProbe(), "no runner answers"},
-		{"no identifier wired", nil, NewStaticProbe(), "no runner is being served"},
-		{"hand-served with no iPhone", &fakeRunnerIdentifier{ok: true}, NewStaticProbe(), "0 iPhones"},
-		{"hand-served with two iPhones", &fakeRunnerIdentifier{ok: true}, NewStaticProbe([]Descriptor{phone("A"), phone("B")}), "2 iPhones"},
-		{"hand-served with an offline iPhone", &fakeRunnerIdentifier{ok: true}, NewStaticProbe([]Descriptor{{ID: "A", Platform: PlatformIOS, Kind: KindDevice, State: StateOffline}}), "0 iPhones"},
+		{"one booted simulator and no runner", &fakeRunnerIdentifier{}, NewStaticProbe([]Descriptor{sim}), "", "SIM-UDID"},
+		{"one booted simulator and no identifier wired", nil, NewStaticProbe([]Descriptor{sim}), "", "SIM-UDID"},
+		{"one iPhone and no runner", &fakeRunnerIdentifier{}, NewStaticProbe([]Descriptor{phone("00008101-AAAA")}), "", "00008101-AAAA"},
+		{"a simulator and an iPhone", &fakeRunnerIdentifier{}, NewStaticProbe([]Descriptor{sim, phone("00008101-AAAA")}), diag.CodeInvalidArgument, ""},
+		{"two iPhones served by hand", &fakeRunnerIdentifier{ok: true}, NewStaticProbe([]Descriptor{phone("00008101-AAAA"), phone("00008101-BBBB")}), diag.CodeInvalidArgument, ""},
+		{"nothing is ready", &fakeRunnerIdentifier{}, NewStaticProbe(), diag.CodeDeviceNotFound, ""},
+		{"only an offline iPhone", &fakeRunnerIdentifier{ok: true}, NewStaticProbe([]Descriptor{offlinePhone}), diag.CodeDeviceNotFound, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := ResolveDescriptor(context.Background(), c.probe, c.runners, PlatformIOS, "")
+			desc, err := ResolveDescriptor(context.Background(), c.probe, c.runners, PlatformIOS, "")
 
-			var nf *DeviceNotFoundError
-			if !errors.As(err, &nf) || nf.ID != "" || !strings.Contains(err.Error(), c.reason) {
-				t.Fatalf("err = %v, want DeviceNotFoundError with an empty id mentioning %q", err, c.reason)
+			if c.wantCode == "" {
+				if err != nil || desc.ID != c.wantID || desc.Platform != PlatformIOS {
+					t.Fatalf("got %+v, %v, want iOS device %s", desc, err, c.wantID)
+				}
+				return
+			}
+			code, _, remedy := diag.Describe(err)
+			if code != c.wantCode {
+				t.Fatalf("code = %q, want %q (err %v)", code, c.wantCode, err)
+			}
+			if strings.Contains(remedy, "make serve") {
+				t.Fatalf("remedy %q must not send a release user to a source checkout", remedy)
+			}
+			if c.wantCode == diag.CodeDeviceNotFound && !strings.Contains(remedy, "atomyx devices boot") {
+				t.Fatalf("remedy %q must name atomyx devices boot", remedy)
 			}
 		})
 	}

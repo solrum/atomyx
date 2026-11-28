@@ -149,15 +149,22 @@ func TestResolveDescriptorIosWithoutDeviceUsesTheServedRunner(t *testing.T) {
 	}
 }
 
-func TestResolveDescriptorIosWithoutDeviceAndNoRunnerIsDeviceNotFoundWithTheRemedy(t *testing.T) {
-	_, err := resolveDescriptor(context.Background(), iosDevicesProbe(), nil, "ios", "")
-
-	code, _, remedy := diag.Describe(err)
-	if code != diag.CodeDeviceNotFound {
-		t.Fatalf("code = %q, want %q", code, diag.CodeDeviceNotFound)
+func TestResolveDescriptorIosWithoutDeviceAndNoRunnerPicksTheOnlyReadyDevice(t *testing.T) {
+	sim := device.NewStaticProbe([]device.Descriptor{
+		{ID: testSimulatorUDID, Platform: device.PlatformIOS, Kind: device.KindSimulator, State: device.StateOnline},
+	})
+	got, err := resolveDescriptor(context.Background(), sim, nil, "ios", "")
+	if err != nil || got.ID != testSimulatorUDID || got.Kind != device.KindSimulator {
+		t.Fatalf("one simulator: got %+v, %v", got, err)
 	}
-	if !strings.Contains(remedy, "make serve") || !strings.Contains(remedy, "--device") {
-		t.Fatalf("remedy %q must say to serve the runner or pass --device", remedy)
+	_, err = resolveDescriptor(context.Background(), iosDevicesProbe(), nil, "ios", "")
+	if code, _, _ := diag.Describe(err); code != diag.CodeInvalidArgument {
+		t.Fatalf("simulator and iPhone: code = %q, want INVALID_ARGUMENT", code)
+	}
+	_, err = resolveDescriptor(context.Background(), device.NewStaticProbe(nil), nil, "ios", "")
+	code, _, remedy := diag.Describe(err)
+	if code != diag.CodeDeviceNotFound || !strings.Contains(remedy, "atomyx devices boot") || strings.Contains(remedy, "make serve") {
+		t.Fatalf("no device: got %s %q, want DEVICE_NOT_FOUND naming atomyx devices boot and not make serve", code, remedy)
 	}
 }
 
