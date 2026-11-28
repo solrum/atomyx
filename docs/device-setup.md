@@ -11,11 +11,11 @@ flag, see [`cli.md`](./cli.md#driver-setup).
 
 ## Quick Start
 
-The main path is the same on every platform: build the CLI, run
-`atomyx setup` once for the device, then `atomyx run`.
+The main path is the same on every platform: install the CLI, or build
+it from source, run `atomyx setup` once for the device, then `atomyx run`.
 
 ```bash
-make build-core
+make build-core                                           # from source only
 core/bin/atomyx devices                                   # list serials and UDIDs
 core/bin/atomyx setup --platform <android|ios> --device <id>
 core/bin/atomyx run --file <script.yml> --platform <android|ios> --device <id>
@@ -54,16 +54,44 @@ each setup step reads them is in [`cli.md`](./cli.md#ios-steps).
 ### Prerequisites
 - `adb` installed (Android SDK)
 - USB debugging enabled on device
-- The Atomyx agent APK built:
-  ```bash
-  (cd platforms/android-agent && ./gradlew :app:assembleDebug)
-  ```
+- The Atomyx agent APK, from a release or built from source, see
+  [Agent APK](#agent-apk)
 
 `atomyx setup --platform android --device <serial>` checks each of these,
 installs the agent, enables its accessibility service, and starts the
 agent. `atomyx setup --check` only reports. Enabling the Atomyx
 accessibility service disables any other enabled accessibility service.
 See [`atomyx driver setup`](cli.md#driver-setup) for the steps.
+
+### Agent APK
+
+A release carries the signed agent APK `atomyx-agent-v<version>.apk`.
+Point `ATOMYX_ANDROID_APK` at it before `atomyx setup`:
+
+```bash
+export ATOMYX_ANDROID_APK=/path/to/atomyx-agent-v<version>.apk
+```
+
+From a source checkout, build it instead:
+
+```bash
+(cd platforms/android-agent && ./gradlew :app:assembleDebug)
+```
+
+Without the variable, `atomyx setup` uses the built output in the
+source tree.
+
+The release APK is signed with the project release key, and a locally
+built debug agent is signed with a debug key. Android refuses to
+install one over the other, so uninstall the agent already on the
+device before switching:
+
+```bash
+adb -s <serial> uninstall dev.atomyx.agent
+```
+
+To start an emulator, run `atomyx devices boot <AVD name>`, which
+waits until it is ready.
 
 ### Run
 ```bash
@@ -83,7 +111,7 @@ installed. Build it as described in
 
 ### Prerequisites
 - Xcode installed, and `xcodegen` (`brew install xcodegen`)
-- Simulator booted (`xcrun simctl boot <UDID>`)
+- Simulator booted, for example `atomyx devices boot "iPhone 16"`
 
 `atomyx setup --platform ios --device <UDID>` checks the Xcode tools and
 generates the driver's Xcode project. A simulator needs no `iproxy` and

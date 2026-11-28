@@ -2,31 +2,56 @@
 
 ## Purpose
 
-For a new end user: from a fresh clone to an AI agent driving your
+For a new end user: from an install to an AI agent driving your
 phone, or a YAML script running against a device.
 
-This guide covers building the core runtime, MCP client setup, a
-first smoke run, and where to go next. It does not cover device
-prerequisites, see [`device-setup.md`](./device-setup.md), or the
-full YAML command reference, see
-[`yml-script-reference.md`](./yml-script-reference.md).
+This guide covers installing Atomyx, MCP client setup, a first smoke
+run, and where to go next. It does not cover device prerequisites, see
+[`device-setup.md`](./device-setup.md), or the full YAML command
+reference, see [`yml-script-reference.md`](./yml-script-reference.md).
+
+Commands below use the installed names `atomyx` and `atomyx-mcp`. When
+you build from source, use `core/bin/atomyx` and `core/bin/atomyx-mcp`
+instead.
 
 ## Prerequisites
 
-- **Go 1.25+** to build the core runtime. An older Go version also
-  works: with `GOTOOLCHAIN=auto`, the default, Go downloads the 1.25
-  toolchain on first build, which needs network access.
-- **Git**.
-- For Android: `adb` on `PATH` (Android platform-tools) and a JDK
-  for Gradle.
+- For Android: `adb` on `PATH` (Android platform-tools).
 - For iOS simulator or physical device: **Xcode 15+** and
   **xcodegen** (`brew install xcodegen`).
-- For iOS simulator: at least one booted simulator.
 - For iOS physical device: an **Apple Developer team**, `iproxy`
   (`brew install libusbmuxd`), and `idevice_id` so `atomyx devices`
   lists the device (`brew install libimobiledevice`).
 
-## 1. Build the core runtime
+Building from source also needs **Go 1.25+**, **Git**, and for the
+Android agent a JDK for Gradle. An older Go version also works: with
+`GOTOOLCHAIN=auto`, the default, Go downloads the 1.25 toolchain on
+first build, which needs network access.
+
+## 1. Install Atomyx
+
+Homebrew, on macOS:
+
+```bash
+brew install --cask solrum/atomyx/atomyx
+```
+
+Or download `atomyx_<version>_<os>_<arch>.tar.gz` and `SHA256SUMS` from
+the [GitHub Releases](https://github.com/solrum/atomyx/releases) page
+(macOS or Linux, arm64 or amd64), then verify, extract, and put the
+three binaries `atomyx`, `atomyx-mcp`, and `atomyx-runtime` on your
+`PATH`:
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing
+tar -xzf atomyx_<version>_<os>_<arch>.tar.gz
+```
+
+A release also carries the signed Android agent APK
+`atomyx-agent-v<version>.apk`. Download it when you drive an Android
+device, see [`device-setup.md`](./device-setup.md#android).
+
+Alternative, build from source:
 
 ```bash
 git clone https://github.com/solrum/atomyx.git
@@ -60,7 +85,7 @@ or similar):
   "mcpServers": {
     "atomyx": {
       "type": "stdio",
-      "command": "/absolute/path/to/atomyx/core/bin/atomyx-mcp",
+      "command": "/absolute/path/to/atomyx-mcp",
       "args": []
     }
   }
@@ -73,7 +98,7 @@ or ask the agent: "what atomyx tools do you have?"
 ## 3. Prepare a device
 
 Prepare at least one device before asking the agent to drive it, or
-before running a script. `core/bin/atomyx devices` lists the serials
+before running a script. `atomyx devices` lists the serials
 of Android devices and the UDIDs of booted simulators and connected
 iPhones. Every command takes the device through `--device`.
 
@@ -84,9 +109,10 @@ everything else. Add `--check` to only report.
 **Android**:
 
 ```bash
-(cd platforms/android-agent && ./gradlew :app:assembleDebug)
-core/bin/atomyx devices                                  # confirm the device shows up
-core/bin/atomyx setup --platform android --device <serial>
+# release APK: export ATOMYX_ANDROID_APK=/path/to/atomyx-agent-v<version>.apk
+# from source: (cd platforms/android-agent && ./gradlew :app:assembleDebug)
+atomyx devices                                  # confirm the device shows up
+atomyx setup --platform android --device <serial>
 ```
 
 `atomyx setup` installs the agent APK, enables its accessibility
@@ -94,12 +120,15 @@ service, starts the agent, and checks that its protocol matches the
 host. Enabling the Atomyx accessibility service turns off any other
 enabled accessibility service.
 
+To start an emulator first, run `atomyx devices boot <AVD name>`. See
+[`device-setup.md`](./device-setup.md#android) for the release APK.
+
 **iOS physical device**:
 
 ```bash
 export ATOMYX_DEV_TEAM=<team id>
 export ATOMYX_BUNDLE_ID=<a bundle id unique to your team>
-core/bin/atomyx setup --platform ios --device <UDID>
+atomyx setup --platform ios --device <UDID>
 ```
 
 The steps run in this order: `ios-xcode`, `ios-project`, `ios-iproxy`,
@@ -122,10 +151,9 @@ then run again.
 **iOS simulator**:
 
 ```bash
-xcrun simctl list devices available                      # pick an iPhone UDID
-xcrun simctl boot <simulator UDID>                       # if none is booted
-core/bin/atomyx devices                                  # note the simulator UDID
-core/bin/atomyx setup --platform ios --device <UDID>
+atomyx devices boot "iPhone 16"                  # boots it, or succeeds if already booted
+atomyx devices                                  # note the simulator UDID
+atomyx setup --platform ios --device <UDID>
 ```
 
 A simulator needs no `iproxy` and no signing, so `ios-iproxy`,
@@ -169,16 +197,16 @@ name: Settings smoke
 Run it:
 
 ```bash
-core/bin/atomyx run --file test.yml --platform android --device <serial>
+atomyx run --file test.yml --platform android --device <serial>
 ```
 
-`<serial>` comes from `core/bin/atomyx devices` or `adb devices`. For iOS use
+`<serial>` comes from `atomyx devices` or `adb devices`. For iOS use
 `--platform ios --device <UDID>`. The script above targets the Android
 Settings app. On iOS, start with `examples/ios-settings.yml`, which
 drives the stock iOS Settings app and needs nothing else installed:
 
 ```bash
-core/bin/atomyx run --file examples/ios-settings.yml --platform ios --device <UDID>
+atomyx run --file examples/ios-settings.yml --platform ios --device <UDID>
 ```
 
 For iOS, `atomyx run` builds, installs, and starts the driver, and for
@@ -245,7 +273,7 @@ gesture-authoring guide.
 by tag or glob:
 
 ```bash
-core/bin/atomyx suite --tag smoke --platform android --device <serial>
+atomyx suite --tag smoke --platform android --device <serial>
 ```
 
 Each script in a suite runs in its own clean execution context: `env`

@@ -96,6 +96,17 @@ scenario format and runs each of its scripts in order:
 atomyx run --file examples/checkout-regression.scenario.yml --platform android --device <serial>
 ```
 
+## CI templates and agent scripts
+
+- `ci/` holds GitHub Actions workflows that install a release, boot a
+  device with `atomyx devices boot`, run a suite, and upload the JUnit
+  report. `ci/github-actions-android-emulator.yml` targets an Android
+  emulator and `ci/github-actions-ios-simulator.yml` targets an iOS
+  Simulator. Copy one into `.github/workflows/` of your app repository.
+- `agents/` holds a template that explores an app with several
+  headless agents, one per device, and personas for them. See
+  [`agents/README.md`](./agents/README.md).
+
 ## Writing your own
 
 Copy the script closest to what you need and edit it in place. A

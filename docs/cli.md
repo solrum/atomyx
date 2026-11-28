@@ -38,6 +38,7 @@ atomyx <module> <command> [flags]
 | `atomyx driver inspect` | Serves a browser inspector for a device: its live UI tree and screenshot, with selector suggestions. |
 | `atomyx driver setup` | Prepares a device to run Atomyx: runs the platform setup steps, fixes what is safe, and prints the exact action for the rest. |
 | `atomyx driver list-devices` | Lists Android, iOS simulator, and iOS physical devices. |
+| `atomyx driver boot` | Starts an iOS simulator or an Android emulator and waits until it is ready. |
 | `atomyx driver version` | Prints the driver module's version. |
 | `atomyx skills init` | Copies the bundled skill and agent files into a project. |
 | `atomyx skills update-skills` | Updates an existing skills install to the bundled version. |
@@ -66,6 +67,7 @@ atomyx driver doctor [flags]
 atomyx driver inspect [flags]
 atomyx driver setup [flags]
 atomyx driver list-devices [flags]
+atomyx driver boot <name-or-id> [flags]
 atomyx driver version
 atomyx driver help
 
@@ -1101,7 +1103,7 @@ first.
 |---|---|---|---|
 | `android-adb` | none | `adb` is on `PATH`. | none, the remedy names the platform tools install. |
 | `android-device` | `android-adb` | The resolved serial is listed by `adb devices` in the `device` state. An unauthorized, offline, bootloader, or missing device each gets its own message and remedy. | none |
-| `android-apk` | `android-adb` | The agent APK exists at `ATOMYX_ANDROID_APK` or at the built output in the source tree, the same resolution the agent launcher uses. | none, the remedy names the build command. |
+| `android-apk` | `android-adb` | The agent APK exists at `ATOMYX_ANDROID_APK` or at the built output in the source tree, the same resolution the agent launcher uses. A release APK is used by pointing `ATOMYX_ANDROID_APK` at it. | none, the remedy names the build command. |
 | `android-agent-installed` | `android-device` | The agent package is installed, and its APK has the same content as the local build, compared by SHA-256 because debug builds share one version code. Without a local APK any installed agent passes. When the installed APK cannot be read, the step passes with a remedy that says freshness was not checked. | Installs a missing agent, or reinstalls one that differs from the local build, and starts it, then names the accessibility services that were enabled before and are now disabled, because the install rebinds accessibility. When no APK exists it reports a manual result that points at `android-apk` instead of attempting the install. |
 | `android-accessibility` | `android-agent-installed` | The Atomyx accessibility service is enabled. | Enables it. Android keeps one list of enabled services, so enabling Atomyx disables every other enabled accessibility service. The message names the services that were enabled before. |
 | `android-agent-health` | `android-accessibility` | The agent's health route answers ready with its accessibility service connected. No driver connects. | Starts an agent that does not answer, for example after a reboot, a force stop, or an `adb install -r` of the agent, without reinstalling it or changing accessibility, then checks again. An agent that answers but is not ready, or whose accessibility service is not connected, needs the operator. If the start fails, open the Atomyx app on the device. |
@@ -1315,6 +1317,51 @@ Example:
 
 ```
 atomyx driver list-devices --json
+```
+
+## driver boot
+
+Starts an iOS simulator or an Android emulator and waits until it is
+ready to be driven. The argument is a simulator name or udid, or an
+emulator AVD name, matched ignoring case. An exact id match wins over
+a name match.
+
+A device that is already running is a success and prints `Already
+booted`. A newly started device prints `Booted`. The emulator keeps
+running after the command exits. Run `atomyx devices` afterwards to
+list it.
+
+Usage:
+
+```
+atomyx driver boot <name-or-id> [flags]
+atomyx devices boot <name-or-id> [flags]
+```
+
+Flags:
+
+| Flag | Meaning | Default | Repeatable |
+|---|---|---|---|
+| `--platform <ios|android>` | Searches one platform only. Needed when a name exists on both platforms. | both platforms | no |
+| `--timeout <duration>` | How long to wait for the device to finish booting, such as `90s` or `5m`, or a number of seconds. | `3m` | no |
+| `--help`, `-h` | Prints this command's usage and exits. | off | no |
+
+Errors:
+
+| Code | When |
+|---|---|
+| `DEVICE_NOT_FOUND` | Nothing matches the name or id. |
+| `INVALID_ARGUMENT` | Several devices match, so pass `--platform`, or the name is missing. |
+| `TOOL_TIMEOUT` | The device did not finish booting within the timeout. |
+| `AGENT_SETUP_FAILED` | The simulator or emulator tooling failed to start the device. |
+
+A missing argument or an invalid flag value prints the usage and exits
+`2`. Any other failure exits `1`.
+
+Example:
+
+```
+atomyx devices boot Pixel_8 --platform android --timeout 5m
 ```
 
 ## driver version
@@ -1670,6 +1717,7 @@ that was not deleted, `error`.
 | `atomyx inspect [flags]` | `atomyx driver inspect [flags]` |
 | `atomyx setup [flags]` | `atomyx driver setup [flags]` |
 | `atomyx devices [flags]` | `atomyx driver list-devices [flags]` |
+| `atomyx devices boot <name-or-id> [flags]` | `atomyx driver boot <name-or-id> [flags]` |
 | `atomyx init [flags]` | `atomyx skills init [flags]` |
 | `atomyx update-skills [flags]` | `atomyx skills update-skills [flags]` |
 

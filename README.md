@@ -21,11 +21,39 @@ By [Solrum](https://atomyx.dev). MIT.
 | Asserts on the app's network traffic inside a UI script: capture a request, check its response, extract values into variables, and branch on the result | [`docs/yml-script-reference.md`](./docs/yml-script-reference.md#api-capture) |
 | Runs the same YAML script from the CLI in CI or from an agent through `run_script`, with no agent required | [`docs/mcp-tools.md`](./docs/mcp-tools.md#run_script) |
 
+## Install
+
+Homebrew, on macOS:
+
+```bash
+brew install --cask solrum/atomyx/atomyx
+```
+
+The cask installs `atomyx`, `atomyx-mcp`, and `atomyx-runtime`.
+
+Manual download, on macOS or Linux, arm64 or amd64. Get
+`atomyx_<version>_<os>_<arch>.tar.gz` and `SHA256SUMS` from the
+[GitHub Releases](https://github.com/solrum/atomyx/releases) page,
+then:
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing
+tar -xzf atomyx_<version>_<os>_<arch>.tar.gz
+```
+
+Put the three binaries on your `PATH`. The macOS binaries are signed
+with a Developer ID and notarized. There is no Windows build.
+
+To work on Atomyx itself, build from source as described next.
+
 ## Quick start
 
-No release exists yet, so build from source.
+With a release install, use `atomyx` and `atomyx-mcp` in place of
+`core/bin/atomyx` and `core/bin/atomyx-mcp` below, and skip the build
+step. The Android agent APK that ships with a release is covered in
+[`docs/device-setup.md`](./docs/device-setup.md#android).
 
-Prerequisites:
+Prerequisites for building from source:
 
 - Go and Git, for every platform.
 - For iOS: Xcode and `xcodegen` (`brew install xcodegen`). A physical
@@ -37,7 +65,7 @@ Prerequisites:
 The full list is in
 [`docs/getting-started.md`](./docs/getting-started.md#prerequisites).
 
-Build the CLI once:
+Build the CLI once, when working from source:
 
 ```bash
 git clone https://github.com/solrum/atomyx.git
@@ -151,8 +179,9 @@ for you.
 
 ## Use with an AI agent (MCP)
 
-Build the core runtime with `make build-core`, which produces
-`core/bin/atomyx-mcp`, then point your MCP client at the binary:
+Install a release, or build from source with `make build-core`, which
+produces `core/bin/atomyx-mcp`. Then point your MCP client at the
+binary:
 
 ```json
 {
