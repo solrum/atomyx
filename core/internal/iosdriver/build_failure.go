@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"dev.atomyx/internal/diag"
 	"dev.atomyx/internal/process"
 )
 
@@ -121,7 +122,7 @@ func classifyBuildFailure(result process.Result, signing buildSigning, deviceID 
 					"Set ATOMYX_CODE_SIGN_STYLE, and for Manual signing ATOMYX_PROVISIONING_PROFILE_SPECIFIER, "+
 					"to a profile that includes your certificate, then run "+
 					"`atomyx setup --platform ios --device %s --check` to verify signing.",
-				signing.DevTeam, style, signingCause(errorLines, output), deviceID,
+				diag.MaskTail(signing.DevTeam), style, signingCause(errorLines, output), deviceID,
 			) + details,
 		}
 	}

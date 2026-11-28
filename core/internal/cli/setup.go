@@ -35,7 +35,9 @@ const setupCommandName = "atomyx setup"
 // every command follows: the one ready device of any platform is used
 // and decides the platform, several fail with INVALID_ARGUMENT, and none
 // fails with DEVICE_NOT_FOUND. Naming either flag keeps the steps of the
-// named platform running even when no device resolves.
+// named platform running even when no device resolves, except for iOS:
+// an iOS setup builds and installs a runner for one device, so with no
+// ready iOS target it fails with DEVICE_NOT_FOUND before any step runs.
 //
 // With --json the report is printed to standard output as
 // {ok, steps:[{id, status, message, remedy}]}.
@@ -72,7 +74,7 @@ func runSetup(ctx context.Context, deps Deps, flags map[string]FlagValue, steps 
 
 	target := setupTarget{Platform: platform, DeviceID: resolveDeviceID(flags, nil), Deps: deps}
 	desc, err := resolveDescriptor(ctx, deps.Probe, deps.Runners, requestedPlatform(flags, nil), target.DeviceID)
-	if err != nil && !platformNamed && !deviceNamed {
+	if err != nil && (!platformNamed && !deviceNamed || iosTargetMissing(platform, err)) {
 		return reportUncaught(ctx, stderr, deps.Debug, err)
 	}
 	if err != nil {
@@ -118,6 +120,13 @@ func runSetup(ctx context.Context, deps Deps, flags map[string]FlagValue, steps 
 		return code
 	}
 	return report.ExitCode()
+}
+
+// iosTargetMissing reports whether err says no iOS target is ready for a
+// setup that named the iOS platform.
+func iosTargetMissing(platform string, err error) bool {
+	code, _, _ := diag.Describe(err)
+	return platform == string(device.PlatformIOS) && code == diag.CodeDeviceNotFound
 }
 
 // takeSetupLease claims the device lease for desc without building a

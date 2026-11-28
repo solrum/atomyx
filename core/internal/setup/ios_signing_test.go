@@ -81,18 +81,18 @@ func TestIOSSigningTeamStep(t *testing.T) {
 		contains   []string
 	}{
 		{"simulator needs no signing", IOSTargetSimulator, "", fakeIdentities{err: errors.New("unused")}, StatusOK, []string{"needs no code signing"}},
-		{"team already exported", IOSTargetPhysical, "TTTTT11111", oneTeam, StatusOK, []string{"TTTTT11111"}},
+		{"team already exported", IOSTargetPhysical, "TTTTT11111", oneTeam, StatusOK, []string{"****1111"}},
 		{"export value with spaces around it", IOSTargetPhysical, " TTTTT11111\n", oneTeam, StatusOK, nil},
-		{"member id exported instead of the team", IOSTargetPhysical, "MMMMM11111", oneTeam, StatusManual, []string{"export ATOMYX_DEV_TEAM=TTTTT11111", "MMMMM11111, which has no signing identity"}},
-		{"team not exported", IOSTargetPhysical, "", oneTeam, StatusManual, []string{"export ATOMYX_DEV_TEAM=TTTTT11111", "is not set"}},
-		{"a different value", IOSTargetPhysical, "ZZZZZ99999", oneTeam, StatusManual, []string{"export ATOMYX_DEV_TEAM=TTTTT11111", "ZZZZZ99999, which has no signing identity"}},
-		{"two identities of one team", IOSTargetPhysical, "", sameTeam, StatusManual, []string{"export ATOMYX_DEV_TEAM=TTTTT11111"}},
-		{"several teams none chosen", IOSTargetPhysical, "", twoTeams, StatusManual, []string{"TTTTT11111, UUUUU22222", "export ATOMYX_DEV_TEAM=<id>"}},
-		{"several teams and one chosen", IOSTargetPhysical, "UUUUU22222", twoTeams, StatusOK, []string{"UUUUU22222"}},
-		{"several teams and a member id chosen", IOSTargetPhysical, "NNNNN22222", twoTeams, StatusManual, []string{"TTTTT11111, UUUUU22222"}},
+		{"member id exported instead of the team", IOSTargetPhysical, "MMMMM11111", oneTeam, StatusManual, []string{"the team ending in 1111", "****1111, which has no signing identity"}},
+		{"team not exported", IOSTargetPhysical, "", oneTeam, StatusManual, []string{"the team ending in 1111", "is not set"}},
+		{"a different value", IOSTargetPhysical, "ZZZZZ99999", oneTeam, StatusManual, []string{"the team ending in 1111", "****9999, which has no signing identity"}},
+		{"two identities of one team", IOSTargetPhysical, "", sameTeam, StatusManual, []string{"the team ending in 1111"}},
+		{"several teams none chosen", IOSTargetPhysical, "", twoTeams, StatusManual, []string{"****1111, ****2222", "ending in 1111, 2222"}},
+		{"several teams and one chosen", IOSTargetPhysical, "UUUUU22222", twoTeams, StatusOK, []string{"****2222"}},
+		{"several teams and a member id chosen", IOSTargetPhysical, "NNNNN22222", twoTeams, StatusManual, []string{"****1111, ****2222"}},
 		{"no identity", IOSTargetPhysical, "", fakeIdentities{output: "     0 valid identities found\n"}, StatusManual, []string{"Settings, then Accounts", "Manage Certificates"}},
 		{"only a distribution identity", IOSTargetPhysical, "TTTTT11111", fakeIdentities{output: distIdentity}, StatusManual, []string{"no development code signing identity"}},
-		{"unknown target checks like a physical one", IOSTargetUnknown, "", oneTeam, StatusManual, []string{"export ATOMYX_DEV_TEAM=TTTTT11111"}},
+		{"unknown target checks like a physical one", IOSTargetUnknown, "", oneTeam, StatusManual, []string{"the team ending in 1111"}},
 		{"unreadable certificate and a team set", IOSTargetPhysical, "TTTTT11111", unreadable, StatusOK, []string{"could not be read"}},
 		{"unreadable certificate and no team set", IOSTargetPhysical, "", unreadable, StatusManual, []string{"could not be read", "export ATOMYX_DEV_TEAM=<id>"}},
 		{"subject unit that is not a team id", IOSTargetPhysical, "", fakeIdentities{output: devIdentity, teams: map[string]string{devName: "not-a-team"}}, StatusManual, []string{"could not be read"}},
@@ -108,6 +108,11 @@ func TestIOSSigningTeamStep(t *testing.T) {
 			for _, want := range tc.contains {
 				if !strings.Contains(text, want) {
 					t.Errorf("result %+v does not contain %q", got, want)
+				}
+			}
+			for _, full := range []string{"TTTTT11111", "UUUUU22222", "MMMMM11111", "NNNNN22222", "ZZZZZ99999"} {
+				if strings.Contains(text, full) {
+					t.Errorf("result %+v shows the full team id %q", got, full)
 				}
 			}
 			if tc.status != StatusOK && got.Remedy == "" {

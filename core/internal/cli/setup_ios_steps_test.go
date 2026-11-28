@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"dev.atomyx/internal/device"
+	"dev.atomyx/internal/diag"
 )
 
 // The parenthesised id in an identity name is the member id. The team
@@ -119,8 +120,12 @@ func TestIOSSetupPhysicalDeviceWithoutIproxyAndTeamIsManual(t *testing.T) {
 	if code != 1 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 1 and %s", code, statuses(report), want)
 	}
-	if !strings.Contains(report.Steps[3].Remedy, "export ATOMYX_DEV_TEAM="+fakeTeam) {
-		t.Errorf("remedy = %q", report.Steps[3].Remedy)
+	remedy := report.Steps[3].Remedy
+	if !strings.Contains(remedy, "export ATOMYX_DEV_TEAM=<id>") || !strings.Contains(remedy, "ending in "+fakeTeam[len(fakeTeam)-4:]) {
+		t.Errorf("remedy = %q", remedy)
+	}
+	if strings.Contains(remedy, fakeTeam) {
+		t.Errorf("remedy shows the full team id: %q", remedy)
 	}
 }
 
@@ -181,7 +186,7 @@ func TestIOSSetupTreatsTheMemberIdInTheIdentityNameAsNoTeam(t *testing.T) {
 	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy"}
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil))
 
-	if code != 1 || report.Steps[3].Status != "manual" || !strings.Contains(report.Steps[3].Remedy, "export ATOMYX_DEV_TEAM="+fakeTeam) {
+	if code != 1 || report.Steps[3].Status != "manual" || !strings.Contains(report.Steps[3].Message, "which has no signing identity") {
 		t.Errorf("code = %d, signing step = %+v", code, report.Steps[3])
 	}
 }
@@ -264,5 +269,25 @@ func TestIOSSetupManualSigningWithoutAProfileIsManual(t *testing.T) {
 
 	if code != 1 || report.Steps[4].Status != "manual" || !strings.Contains(report.Steps[4].Message, "ATOMYX_PROVISIONING_PROFILE_SPECIFIER") {
 		t.Errorf("code = %d, signing style step = %+v", code, report.Steps[4])
+	}
+}
+
+func TestIOSSetupWithNoReadyIOSTargetFailsBeforeAnyStep(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	deps := setupDeps(t, &stdout, &stderr)
+	deps.Probe = fakeProbe{}
+	deps.HostCommand = func(context.Context, string, ...string) (string, error) {
+		t.Error("a step ran a host command although no iOS target is ready")
+		return "", errors.New("unused")
+	}
+	code := Setup(context.Background(), deps, map[string]FlagValue{"--platform": "ios"})
+	if code != 1 {
+		t.Fatalf("code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), diag.CodeDeviceNotFound) {
+		t.Errorf("stderr = %q, want %s", stderr.String(), diag.CodeDeviceNotFound)
+	}
+	if strings.Contains(stdout.String(), "ios-signing-team") || strings.Contains(stdout.String(), "Atomyx: setup") {
+		t.Errorf("stdout = %q, want no step output", stdout.String())
 	}
 }

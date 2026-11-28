@@ -4,6 +4,8 @@ import (
 	"context"
 	"regexp"
 	"strings"
+
+	"dev.atomyx/internal/diag"
 )
 
 // SigningIdentityLister lists the code signing identities in the
@@ -48,7 +50,10 @@ func NewIOSSigningTeamStep(target IOSTarget, currentTeam string, identities Sign
 
 func (iosSigningTeamStep) ID() string { return IOSSigningTeamStepID }
 
-const teamLookupHint = "The Team ID is also shown in Xcode, Settings, Accounts."
+// teamLookupHint says where the user reads the full Team ID, because
+// every message here shows only a masked form of it. The certificate
+// subject holds the id in its OU field.
+const teamLookupHint = "Read the full Team ID with `security find-certificate -c \"Apple Development\" -p | openssl x509 -noout -subject`, where it is the OU value, or in Xcode, Settings, Accounts."
 
 func (s iosSigningTeamStep) Check(ctx context.Context) Result {
 	if s.target == IOSTargetSimulator {
@@ -73,20 +78,20 @@ func (s iosSigningTeamStep) Check(ctx context.Context) Result {
 	}
 	for _, team := range teams {
 		if team == s.currentTeam {
-			return Result{Status: StatusOK, Message: teamEnvVar + " is " + team + ", which has a signing identity"}
+			return Result{Status: StatusOK, Message: teamEnvVar + " is " + diag.MaskTail(team) + ", which has a signing identity"}
 		}
 	}
 	if len(teams) == 1 {
 		return Result{
 			Status:  StatusManual,
-			Message: "the signing team " + teams[0] + " was found, but " + teamEnvVar + " " + s.currentDescription(),
-			Remedy:  "Run export " + teamEnvVar + "=" + teams[0] + " in your shell, and add the line to your shell profile to keep it. " + teamLookupHint,
+			Message: "the signing team " + diag.MaskTail(teams[0]) + " was found, but " + teamEnvVar + " " + s.currentDescription(),
+			Remedy:  "Run export " + teamEnvVar + "=<id> in your shell, with the full Team ID of the team ending in " + tailOf(teams[0]) + ", and add the line to your shell profile to keep it. " + teamLookupHint,
 		}
 	}
 	return Result{
 		Status:  StatusManual,
-		Message: "several signing teams were found: " + strings.Join(teams, ", ") + ". " + teamEnvVar + " " + s.currentDescription(),
-		Remedy:  "Choose the team to build with and run export " + teamEnvVar + "=<id> using one of " + strings.Join(teams, ", ") + ". " + teamLookupHint,
+		Message: "several signing teams were found: " + strings.Join(maskTeams(teams), ", ") + ". " + teamEnvVar + " " + s.currentDescription(),
+		Remedy:  "Choose the team to build with and run export " + teamEnvVar + "=<id> using the full Team ID of one of the teams ending in " + strings.Join(tails(teams), ", ") + ". " + teamLookupHint,
 	}
 }
 
@@ -113,7 +118,7 @@ func (s iosSigningTeamStep) unreadableTeams() Result {
 	if s.currentTeam != "" {
 		return Result{
 			Status:  StatusOK,
-			Message: teamEnvVar + " is " + s.currentTeam + ". The team of the keychain identities could not be read, so it was not compared.",
+			Message: teamEnvVar + " is " + diag.MaskTail(s.currentTeam) + ". The team of the keychain identities could not be read, so it was not compared.",
 		}
 	}
 	return Result{
@@ -127,7 +132,28 @@ func (s iosSigningTeamStep) currentDescription() string {
 	if s.currentTeam == "" {
 		return "is not set"
 	}
-	return "is " + s.currentTeam + ", which has no signing identity"
+	return "is " + diag.MaskTail(s.currentTeam) + ", which has no signing identity"
+}
+
+func maskTeams(teams []string) []string {
+	masked := make([]string, len(teams))
+	for i, team := range teams {
+		masked[i] = diag.MaskTail(team)
+	}
+	return masked
+}
+
+// tailOf returns the last characters of a team id that MaskTail keeps.
+func tailOf(team string) string {
+	return strings.TrimPrefix(diag.MaskTail(team), "****")
+}
+
+func tails(teams []string) []string {
+	out := make([]string, len(teams))
+	for i, team := range teams {
+		out[i] = tailOf(team)
+	}
+	return out
 }
 
 // identityLine matches one numbered line of the tool's output and

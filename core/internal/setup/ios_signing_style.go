@@ -3,6 +3,8 @@ package setup
 import (
 	"context"
 	"strings"
+
+	"dev.atomyx/internal/diag"
 )
 
 // IOSSigningStyleStepID is the stable identifier the step reports.
@@ -88,18 +90,18 @@ func (s iosSigningStyleStep) automatic(ctx context.Context) Result {
 	if err != nil {
 		return Result{
 			Status:  StatusOK,
-			Message: "automatic signing is selected, but the keychain identities could not be listed, so no identity of the team " + s.cfg.Team + " was confirmed",
+			Message: "automatic signing is selected, but the keychain identities could not be listed, so no identity of the team " + diag.MaskTail(s.cfg.Team) + " was confirmed",
 			Remedy:  manualStyleAlternate,
 		}
 	}
 	for _, team := range readIdentityTeams(ctx, s.identities, ParseDevelopmentIdentities(output)) {
 		if team == s.cfg.Team {
-			return Result{Status: StatusOK, Message: "automatic signing is selected and the team " + s.cfg.Team + " has a development signing identity"}
+			return Result{Status: StatusOK, Message: "automatic signing is selected and the team " + diag.MaskTail(s.cfg.Team) + " has a development signing identity"}
 		}
 	}
 	return Result{
 		Status:  StatusOK,
-		Message: "automatic signing is selected, but no development signing identity of the team " + s.cfg.Team + " was found in the keychain. Xcode creates one during the build only when that team's Apple ID is signed in to Xcode",
+		Message: "automatic signing is selected, but no development signing identity of the team " + diag.MaskTail(s.cfg.Team) + " was found in the keychain. Xcode creates one during the build only when that team's Apple ID is signed in to Xcode",
 		Remedy:  manualStyleAlternate,
 	}
 }

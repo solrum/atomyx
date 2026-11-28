@@ -1105,7 +1105,9 @@ another Atomyx process holds the device, setup prints the holder and
 that nothing was changed, runs no step, and exits `1`. The `--json`
 output then carries `ok: false`, an empty `steps` array, `held: true`,
 and a `holder` object with `pid`, `command`, `role`, `state`, and
-`runId` when known. When no device can be resolved, no lease is taken,
+`runId` when known. With `--platform ios` and no ready iOS device or
+simulator, setup fails with `DEVICE_NOT_FOUND` before any step runs.
+For another named platform with no resolvable device, no lease is taken,
 a note goes to stderr, and the steps report what is missing. The lease
 is released when the command ends, including on an interrupt.
 
@@ -1159,9 +1161,11 @@ organizational unit of each identity's certificate subject. The id in
 parentheses at the end of an identity name is the certificate holder's
 member id, not the team id, so the step does not use it. With one team
 found, the step passes when `ATOMYX_DEV_TEAM` equals it, and otherwise the
-remedy is the exact line to run, `export ATOMYX_DEV_TEAM=<id>`. With
-several teams the step passes when `ATOMYX_DEV_TEAM` equals one of them,
-and otherwise the remedy lists them. When no certificate can be read, the
+remedy is the line to run, `export ATOMYX_DEV_TEAM=<id>`, with the command
+that prints the full Team ID. With several teams the step passes when
+`ATOMYX_DEV_TEAM` equals one of them, and otherwise the remedy lists them.
+Every message shows a team id as `****` and its last four characters,
+because the output is often pasted into bug reports. When no certificate can be read, the
 step passes with a note if `ATOMYX_DEV_TEAM` is set, and asks for it when
 it is unset. With no development identity, the remedy walks through adding
 an Apple ID in Xcode. The step never writes a file, a shell profile, or

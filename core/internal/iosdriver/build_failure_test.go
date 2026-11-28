@@ -61,7 +61,7 @@ func TestClassifyBuildFailure(t *testing.T) {
 			signing:  buildSigning{Device: true, DevTeam: "TEAM123", CodeSignStyle: "Automatic"},
 			wantCode: XctestErrSigning,
 			wantContains: []string{
-				"Code signing failed for team TEAM123 with the Automatic signing style: " +
+				"Code signing failed for team ****M123 with the Automatic signing style: " +
 					`Provisioning profile "iOS Team Provisioning Profile: *" doesn't include signing certificate "Apple Development: Jane Doe (AB12CD34EF)".`,
 				"ATOMYX_CODE_SIGN_STYLE",
 				"ATOMYX_PROVISIONING_PROFILE_SPECIFIER",
@@ -122,7 +122,7 @@ func TestClassifyBuildFailure(t *testing.T) {
 			signing:  device,
 			wantCode: XctestErrSigning,
 			wantContains: []string{
-				"Code signing failed for team TEAM123",
+				"Code signing failed for team ****M123",
 				`note: Provisioning profile "Team" doesn't include signing certificate`,
 			},
 		},
@@ -139,7 +139,7 @@ func TestClassifyBuildFailure(t *testing.T) {
 			signing:  device,
 			wantCode: XctestErrSigning,
 			wantContains: []string{
-				"Code signing failed for team TEAM123",
+				"Code signing failed for team ****M123",
 				"xcodebuild errors:\n/Users/dev/deep/",
 				"...",
 			},
@@ -154,7 +154,7 @@ func TestClassifyBuildFailure(t *testing.T) {
 			},
 			signing:      device,
 			wantCode:     XctestErrSigning,
-			wantContains: []string{"Code signing failed for team TEAM123", "E.swift:1:1: error: five"},
+			wantContains: []string{"Code signing failed for team ****M123", "E.swift:1:1: error: five"},
 			wantAbsent:   []string{"F.swift"},
 		},
 		{
