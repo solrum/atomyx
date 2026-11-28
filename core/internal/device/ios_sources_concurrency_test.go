@@ -106,7 +106,7 @@ func TestIosSourcesTwoTargetsShareOneUnpack(t *testing.T) {
 	runner := newGatedRunner()
 	sources := newTestSources(t, share, cache, runner)
 	other := "SIM-0002"
-	runner.sourcesRunner.extraUDID = other
+	runner.extraUDID = other
 
 	results := make(chan IosSource, 2)
 	go func() { results <- sources.Resolve(context.Background(), testSimUDID, IosAgentKindSimulator, "", "") }()
