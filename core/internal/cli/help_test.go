@@ -89,3 +89,14 @@ func TestPrintCommandHelpSetupDocumentsFlagsAndExitCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintCommandHelpBootDocumentsArgumentsAndFlags(t *testing.T) {
+	var buf bytes.Buffer
+	PrintCommandHelp(CommandBoot, &buf)
+	text := buf.String()
+	for _, want := range []string{"<name-or-id>", "--platform", "--timeout", "atomyx devices boot"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("boot help missing %q", want)
+		}
+	}
+}

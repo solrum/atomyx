@@ -164,6 +164,33 @@ EXAMPLES
   atomyx driver list-devices
   atomyx driver list-devices --json
 `)
+	case CommandBoot:
+		_, _ = io.WriteString(w, `atomyx driver boot
+  Start an iOS simulator or an Android emulator and wait until it is
+  ready to be driven. A device that is already running is a success.
+  The emulator keeps running after this command exits.
+
+USAGE
+  atomyx driver boot <name-or-id> [flags]
+  atomyx devices boot <name-or-id> [flags]
+
+ARGUMENTS
+  <name-or-id>             A simulator name or udid, or an emulator
+                           AVD name. Names are matched ignoring case.
+
+FLAGS
+  --platform <ios|android>
+                           Search one platform only. Needed when a
+                           name exists on both platforms.
+  --timeout <duration>     How long to wait for the device to finish
+                           booting, such as 90s or 5m, or a number of
+                           seconds (default 3m).
+  --help, -h               Show this message.
+
+EXAMPLES
+  atomyx devices boot "iPhone 16"
+  atomyx devices boot Pixel_8 --platform android --timeout 5m
+`)
 	case CommandInspect:
 		_, _ = io.WriteString(w, `atomyx driver inspect
   Open the browser inspector for a device: its live UI tree and
@@ -336,6 +363,8 @@ COMMANDS
   suite [<name>] [flags]   Run a set of YML test scripts and
                            scenarios selected by name, tag, or glob.
   list-devices [--json]    Enumerate connected devices.
+  boot <name-or-id> [flags]
+                           Start a simulator or emulator and wait for it.
   doctor [flags]           Connect to a device and report its health.
   inspect [flags]          Open the browser inspector for a device.
   setup [flags]            Prepare a device to run Atomyx.
@@ -349,6 +378,7 @@ SHORTCUTS
   atomyx run ...            same as atomyx driver run ...
   atomyx suite ...          same as atomyx driver suite ...
   atomyx devices            same as atomyx driver list-devices
+  atomyx devices boot ...   same as atomyx driver boot ...
   atomyx doctor ...         same as atomyx driver doctor ...
   atomyx inspect ...        same as atomyx driver inspect ...
   atomyx setup ...          same as atomyx driver setup ...

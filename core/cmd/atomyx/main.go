@@ -57,7 +57,11 @@ func main() {
 	sessionDeps.Preparer = provisioner
 
 	deps := cli.Deps{
-		Probe:        probe,
+		Probe: probe,
+		Booters: []device.Booter{
+			device.NewSimulatorBooter(procRunner),
+			device.NewEmulatorBooter(device.EmulatorBooterDeps{Runner: procRunner, Clock: clock, SDKRoots: androidSDKRoots()}),
+		},
 		Runners:      device.TunnelRunnerIdentifier{Background: background, Clock: clock},
 		Factory:      factory,
 		Clock:        clock,
@@ -119,4 +123,17 @@ func main() {
 func stdinIsTerminal() bool {
 	info, err := os.Stdin.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// androidSDKRoots lists the Android SDK directories the environment
+// names, which the emulator booter searches when emulator is not on
+// PATH.
+func androidSDKRoots() []string {
+	var roots []string
+	for _, key := range []string{"ANDROID_HOME", "ANDROID_SDK_ROOT"} {
+		if v := os.Getenv(key); v != "" {
+			roots = append(roots, v)
+		}
+	}
+	return roots
 }
