@@ -150,7 +150,17 @@ paths go through `adb forward`. `AgentLauncher` in
    resolves from an explicit option, then the `ATOMYX_ANDROID_APK`
    environment variable, then an upward search from the running
    binary and the working directory for
-   `platforms/android-agent/app/build/outputs/apk/debug/app-debug.apk`.
+   `platforms/android-agent/app/build/outputs/apk/debug/app-debug.apk`,
+   then the APK a release install bundles at
+   `share/atomyx/android/atomyx-agent.apk`. The bundled APK is the
+   last resort, so a contributor's own build always wins. The share
+   directory is located by `core/internal/assets`, from the real path of
+   the binary or from `ATOMYX_SHARE_DIR`.
+   A release APK and a debug build use different signing keys, so an
+   install over the other fails with
+   `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The driver reports it as
+   `APP_INSTALL_FAILED` with a remedy to run
+   `adb uninstall dev.atomyx.agent`, and never uninstalls on its own.
 4. Rebind the accessibility service: `settings delete secure
    enabled_accessibility_services`, sleep, `settings put secure
    enabled_accessibility_services <service>`, sleep. Android caches

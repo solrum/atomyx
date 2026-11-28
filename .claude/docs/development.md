@@ -94,6 +94,44 @@ Three files carry the number and change together:
 fails unless each file declares the number exactly once and all three
 are equal.
 
+## Release archives and bundled assets
+
+A release archive is self-contained. Next to the binaries it holds a
+`share/atomyx` tree that the host locates through
+`core/internal/assets`, from the real path of the executable or from
+`ATOMYX_SHARE_DIR`:
+
+```
+share/atomyx/android/atomyx-agent.apk
+share/atomyx/ios/simulator-runner/manifest.json    (darwin only)
+share/atomyx/ios/simulator-runner/<runner zip>     (darwin only)
+share/atomyx/ios/ios-agent/                        (darwin only)
+```
+
+How a host uses them is in `android.md` and `ios.md`. Derived files go
+to `<user cache dir>/atomyx/<version>/<kind>-<fingerprint>`, where the
+fingerprint hashes content. Never write into the install prefix.
+
+Release staging:
+
+- The release workflow `.github/workflows/release.yml` runs the jobs
+  in this order: `main-guard`, then `android-apk` and `ios-runner`,
+  then `build`, then `verify`, then `publish`.
+- `build` runs `scripts/release-stage-share.sh`, which takes the APK,
+  the runner zip and the runner manifest from the earlier jobs and
+  stages one tree per operating system. It fails when the manifest
+  names an archive other than the runner zip.
+- The iOS agent sources are the files git tracks under
+  `platforms/ios-agent`, limited to the entries a build needs, so a
+  git-ignored file such as `device.env` never reaches an archive.
+- `.goreleaser.yaml` copies the staged `share/atomyx` into each
+  archive. The Homebrew cask depends on `xcodegen`, which the iOS
+  source build needs.
+
+Releases are tagged on `main` only. `main-guard` fails the run when the
+tagged commit is not reachable from `origin/main`, and every later job
+depends on it directly or through the jobs between.
+
 ## Git hooks
 
 Install the hooks once per clone with `make hooks`, which sets

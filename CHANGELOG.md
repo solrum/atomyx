@@ -16,6 +16,14 @@ Android agent APK, an iOS Simulator runner, and a Homebrew cask, all on
 GitHub Releases.
 
 ### Added
+- Self-contained release archives. Each archive carries a
+  `share/atomyx` directory with the Android agent APK, and on macOS the
+  iOS agent sources and a prebuilt iOS Simulator runner. A release
+  install installs the agent and builds or unpacks the runner without
+  a source checkout. The prebuilt runner is used when its manifest
+  matches the selected Xcode build, the agent protocol version, the host
+  architecture and the simulator runtime, and otherwise the bundled
+  sources are built from a per-version cache.
 - Release artifacts for tags `v*`: `atomyx`, `atomyx-mcp`, and
   `atomyx-runtime` archives for macOS and Linux on arm64 and amd64, a
   `SHA256SUMS` file, the signed Android agent APK, and the iOS

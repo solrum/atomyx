@@ -147,6 +147,46 @@ function stops it. A launcher without a port allocator is reuse-first:
 when the expected runner is already answering `ping` on the fixed port,
 it skips `xcodebuild` entirely.
 
+**Release install** (no checkout): the files ship under the share
+directory located by `core/internal/assets`, which is
+`share/atomyx` next to the real path of the binary, one level above a
+`bin` directory, or the directory named by `ATOMYX_SHARE_DIR`.
+
+- `share/atomyx/ios/simulator-runner/` holds `manifest.json` and the
+  runner zip the manifest names.
+- `share/atomyx/ios/ios-agent/` holds the tracked agent sources,
+  limited to `project.yml`, `Makefile`, `README.md`, `App`, `Tests` and
+  `scripts`.
+
+`IosSources` in `core/internal/device/ios_sources.go` chooses the
+source per target, in this order:
+
+1. A source checkout, through `ATOMYX_IOS_DRIVER_DIR` or the upward
+   search for `platforms/ios-agent`.
+2. The prebuilt runner, only for a simulator. `RunnerManifest.Mismatch`
+   in `core/internal/iosdriver/prebuilt_runner.go` accepts it when the
+   manifest schema version is understood, `agentProtocolVersion` equals
+   the host's, `xcodeBuild` equals the selected Xcode build exactly,
+   `architectures` includes the host architecture, and the simulator
+   runtime is at or above `deploymentTarget`. A manifest that lacks any
+   of those fields is rejected, never treated as a wildcard.
+3. The bundled sources, copied into the cache and built there.
+
+A physical device skips step 2. `Peek` returns the choice without
+unpacking, copying or creating anything, and `setup --check` uses it.
+The runner is unpacked into the cache beside a staging directory and
+renamed into place, so an interrupted unpack leaves no partial runner.
+
+Cache entries live under `<user cache dir>/atomyx/<version>/`, named
+`<kind>-<fingerprint>` with kind `ios-agent` or `ios-runner`. The
+fingerprint is a hash of content, never of modification times, because
+an install rewrites every mtime. For sources it covers each file's
+relative path, permission bits, size and bytes. For the runner it
+covers the manifest and the archive. A changed bundle therefore gets a
+new directory, and the same bytes reinstalled reuse the old one.
+`assets.PrunePartials` removes staging directories older than an hour.
+Nothing is ever written into the install prefix.
+
 **Physical device**:
 
 ```
