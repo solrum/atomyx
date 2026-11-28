@@ -44,14 +44,15 @@ class FocusedKeyPresser(
     }
 
     private fun pressEnter(focused: AccessibilityNodeInfo): Outcome {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return Outcome.NotPerformed(NO_IME_ACTION_REASON)
         val action = AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER
-        if (!focused.actionList.contains(action)) return Outcome.NotPerformed(NO_IME_ACTION_REASON)
+        val hasAction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && focused.actionList.contains(action)
+        enterRefusal(Build.VERSION.SDK_INT, hasAction)?.let { return Outcome.NotPerformed(it) }
         return if (focused.performAction(action.id)) Outcome.Performed
         else Outcome.NotPerformed(NO_IME_ACTION_REASON)
     }
 
     private fun pressDelete(focused: AccessibilityNodeInfo, count: Int): Outcome {
+        deleteRefusal(focused.isPassword, focused.text)?.let { return Outcome.NotPerformed(it) }
         val text = if (focused.isShowingHintText) "" else focused.text?.toString() ?: ""
         val edit = deleteCharacters(text, focused.textSelectionStart, focused.textSelectionEnd, count)
             ?: return Outcome.Performed
@@ -80,6 +81,25 @@ class FocusedKeyPresser(
         val KEYS: Set<String> = setOf(KEY_ENTER, KEY_DELETE)
 
         private const val NO_IME_ACTION_REASON = "The focused field has no editor action to perform."
+        private const val UNREADABLE_FIELD_REASON =
+            "The focused field does not expose its text, so one character cannot be removed."
+
+        /**
+         * Why an enter press cannot be performed, or null when it can. The
+         * editor action exists only from API 30 and only on a field that
+         * advertises it.
+         */
+        fun enterRefusal(sdkInt: Int, fieldHasImeAction: Boolean): String? =
+            if (sdkInt >= Build.VERSION_CODES.R && fieldHasImeAction) null else NO_IME_ACTION_REASON
+
+        /**
+         * Why a delete cannot be performed, or null when it can. A password
+         * field reports masked or absent text, so rewriting it would store
+         * the mask or claim a removal that never happened. A field that
+         * reports no text at all gives nothing to remove a character from.
+         */
+        fun deleteRefusal(isPassword: Boolean, text: CharSequence?): String? =
+            if (isPassword || text == null) UNREADABLE_FIELD_REASON else null
 
         /**
          * Removes the selected range, or up to [count] characters before

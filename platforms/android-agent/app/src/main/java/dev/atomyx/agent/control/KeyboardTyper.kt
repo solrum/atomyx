@@ -179,6 +179,16 @@ class KeyboardTyper(
         return null
     }
 
+    /** True when an editable node holds input focus, read fresh and released. */
+    private fun hasEditableFocus(): Boolean {
+        val focused = service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return try {
+            focused.isEditable
+        } finally {
+            try { focused.recycle() } catch (_: Exception) {}
+        }
+    }
+
     private fun snapshotOf(node: AccessibilityNodeInfo): FieldSnapshot {
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
@@ -246,6 +256,7 @@ class KeyboardTyper(
                 reason = "no system IME visible AND no on-screen keypad detected (no clickable " +
                     "elements with short labels). Focus the target field by tapping it first, " +
                     "or verify the app actually exposes a keyboard.",
+                code = if (hasEditableFocus()) null else CODE_INPUT_NOT_FOCUSED,
             )
         }
 

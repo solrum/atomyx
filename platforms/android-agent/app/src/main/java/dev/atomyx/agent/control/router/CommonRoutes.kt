@@ -6,6 +6,8 @@ import dev.atomyx.agent.BuildConfig
 import dev.atomyx.agent.control.AgentProtocol
 import dev.atomyx.agent.control.AtomyxServices
 import dev.atomyx.agent.control.FocusedKeyPresser
+import dev.atomyx.agent.control.CODE_INPUT_NOT_FOCUSED
+import dev.atomyx.agent.control.TypeResult
 import dev.atomyx.agent.control.GestureRunner
 import dev.atomyx.agent.control.SystemActionDispatcher
 import dev.atomyx.agent.control.clear.clearReplyPayload
@@ -359,12 +361,7 @@ class TypeKeyboardRoute : Route {
         val perKeyDelayMs = body.get("perKeyDelayMs")?.takeIf { !it.isJsonNull }?.asLong ?: 80L
         val clearFirst = body.get("clearFirst")?.takeIf { !it.isJsonNull }?.asBoolean ?: true
         val result = services.keyboardTyper.typeViaKeyboard(text, perKeyDelayMs, clearFirst)
-        return RouteResponse.ok(toJson(mapOf(
-            "success" to result.success,
-            "typed" to result.typed,
-            "total" to result.total,
-            "reason" to result.reason,
-        )))
+        return RouteResponse.ok(toJson(typeKeyboardReply(result)))
     }
 }
 
@@ -427,6 +424,21 @@ class ForceStopRoute : Route {
 }
 
 /**
+ * Reply for a type request. `code` is present only when the agent
+ * verified that no editable node holds input focus.
+ */
+internal fun typeKeyboardReply(result: TypeResult): Map<String, Any> {
+    val reply = mutableMapOf<String, Any>(
+        "success" to result.success,
+        "typed" to result.typed,
+        "total" to result.total,
+        "reason" to result.reason,
+    )
+    result.code?.let { reply["code"] = it }
+    return reply
+}
+
+/**
  * Reply for a focused-field key press. A press that found no focused
  * editable field carries `code` INPUT_NOT_FOCUSED so the host can
  * report it as a missing focus, and any other refusal carries only a
@@ -436,7 +448,7 @@ internal fun focusedKeyReply(outcome: FocusedKeyPresser.Outcome): Map<String, An
     is FocusedKeyPresser.Outcome.Performed -> mapOf("ok" to true)
     is FocusedKeyPresser.Outcome.NoFocus -> mapOf(
         "ok" to false,
-        "code" to "INPUT_NOT_FOCUSED",
+        "code" to CODE_INPUT_NOT_FOCUSED,
         "reason" to "no input field has keyboard focus",
     )
     is FocusedKeyPresser.Outcome.NotPerformed -> mapOf("ok" to false, "reason" to outcome.reason)

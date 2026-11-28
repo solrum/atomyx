@@ -9,6 +9,8 @@ data class TypeResult(
     val typed: Int,
     val total: Int,
     val reason: String,
+    /** Machine-readable cause, set only when the failure has one the host acts on. */
+    val code: String? = null,
 )
 
 /**
@@ -43,3 +45,6 @@ internal fun findBackspaceKey(summary: List<CompactElement>): CompactElement? {
     }
     return null
 }
+
+/** Code a reply carries when no editable node holds input focus. */
+const val CODE_INPUT_NOT_FOCUSED = "INPUT_NOT_FOCUSED"
