@@ -19,7 +19,7 @@ func ExecuteSkills(ctx context.Context, deps Deps, args []string) int {
 		return dispatchSkillsCommand(deps, args[1:], SkillsCommandInit, RunInit)
 	case string(SkillsCommandUpdateSkills):
 		return dispatchSkillsCommand(deps, args[1:], SkillsCommandUpdateSkills, RunUpdateSkills)
-	case "help", "":
+	case "help", "--help", "-h", "":
 		PrintSkillsModuleHelp(deps.stdout())
 		return 0
 	default:

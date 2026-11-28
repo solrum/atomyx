@@ -32,7 +32,7 @@ func ExecuteRuns(ctx context.Context, deps Deps, args []string) int {
 		return dispatchRunsCommand(ctx, deps, args[1:], RunsCommandPrune, runsPrune)
 	case string(RunsCommandSummary):
 		return dispatchRunsCommand(ctx, deps, args[1:], RunsCommandSummary, runsSummary)
-	case "help", "":
+	case "help", "--help", "-h", "":
 		PrintRunsModuleHelp(deps.stdout())
 		return 0
 	default:

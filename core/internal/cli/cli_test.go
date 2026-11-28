@@ -140,3 +140,28 @@ func TestRunDriverSuiteDispatchesToRunSuite(t *testing.T) {
 		t.Errorf("stderr: got %q, want it to reach RunSuite's named-suite lookup", stderr.String())
 	}
 }
+
+func TestRunTopLevelHelpListsEveryDriverShortcut(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"--help"}, testDeps(&stdout, &stderr))
+	if code != 0 {
+		t.Fatalf("exit code: got %d, want 0", code)
+	}
+	for _, want := range []string{"atomyx inspect ...", "atomyx driver inspect "} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("top-level help lacks %q", want)
+		}
+	}
+}
+
+func TestRunModuleHelpFlagPrintsTheGroupHelpAndExitsZero(t *testing.T) {
+	for _, module := range []string{"skills", "runs"} {
+		for _, flag := range []string{"--help", "-h"} {
+			var stdout, stderr bytes.Buffer
+			code := Run([]string{module, flag}, testDeps(&stdout, &stderr))
+			if code != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), "USAGE") {
+				t.Errorf("%s %s: code = %d, stdout = %q, stderr = %q, want the group help and exit 0", module, flag, code, stdout.String(), stderr.String())
+			}
+		}
+	}
+}
