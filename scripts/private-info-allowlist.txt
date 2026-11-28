@@ -23,3 +23,6 @@ new@value.com  # fixture address in an orchestra test
 security@atomyx.dev  # the project's public security contact
 i@izs.me  # upstream npm deprecation notice text inside package-lock.json
 git@github.com  # SSH remote user of the public Homebrew tap, not an email address
+00008101-000000000000001E  # synthetic iPhone UDID padded with zeros used in provisioning profile tests
+00008101-0000000000000002  # synthetic iPhone UDID padded with zeros used in provisioning profile tests
+00001111-0002222233334444  # synthetic iPhone UDID with a counting pattern used in doctor bundle masking tests
