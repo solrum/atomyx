@@ -8,9 +8,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
-const cacheAppName = "atomyx"
+const (
+	cacheAppName = "atomyx"
+
+	// StalePartialAge is how old a staging directory must be before it
+	// counts as abandoned. A copy or an unpack finishes in minutes, so
+	// a staging directory an hour old belongs to a process that died.
+	StalePartialAge = time.Hour
+
+	partialMarker = ".partial-"
+)
 
 // CacheDir returns the writable directory that holds the files derived
 // from a release's assets, keyed by version so two releases never share
@@ -22,6 +32,39 @@ func CacheDir(cacheRoot, version string) string {
 		key = "unversioned"
 	}
 	return filepath.Join(cacheRoot, cacheAppName, key)
+}
+
+// EntryDir returns the directory inside a release's cache for one kind
+// of derived content, named by the kind and a fingerprint of the source
+// it was derived from. Content that changed under the same release,
+// such as a development build or an overridden share directory, gets
+// its own directory instead of reusing a stale one.
+func EntryDir(cacheRoot, version, kind, fingerprint string) string {
+	return filepath.Join(CacheDir(cacheRoot, version), kind+"-"+fingerprint)
+}
+
+// PrunePartials removes the staging directories CopyOnce and unpacking
+// leave behind when a process dies, which are the entries of parent
+// that carry the staging marker and were last modified more than
+// olderThan ago. A fresher entry may be written by another process
+// right now, so it is never touched. Removal is best effort, because a
+// leftover directory only wastes space.
+func PrunePartials(parent string, olderThan time.Duration) {
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-olderThan)
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.Contains(entry.Name(), partialMarker) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(parent, entry.Name()))
+	}
 }
 
 // CopyOnce copies the directory tree src to dst unless dst already
@@ -41,7 +84,8 @@ func CopyOnce(src, dst string) (bool, error) {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return false, fmt.Errorf("assets: create %s: %w", parent, err)
 	}
-	staging, err := os.MkdirTemp(parent, filepath.Base(dst)+".partial-")
+	PrunePartials(parent, StalePartialAge)
+	staging, err := os.MkdirTemp(parent, filepath.Base(dst)+partialMarker)
 	if err != nil {
 		return false, fmt.Errorf("assets: create a staging directory: %w", err)
 	}

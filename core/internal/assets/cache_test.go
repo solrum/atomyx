@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCacheDirIsKeyedByVersion(t *testing.T) {
@@ -88,5 +89,83 @@ func TestCopyOnceSkipsSymlinks(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(dst, "link.txt")); err == nil {
 		t.Error("symlink was copied")
+	}
+}
+
+func TestCopyOnceKeepsSeparateDirectoriesForSeparateContent(t *testing.T) {
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, "a.txt"), "one")
+	root := t.TempDir()
+	first, _ := FingerprintTree(src)
+	dirOne := EntryDir(root, "dev", "ios-agent", first)
+	if _, err := CopyOnce(src, dirOne); err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, filepath.Join(src, "a.txt"), "two")
+	second, _ := FingerprintTree(src)
+	dirTwo := EntryDir(root, "dev", "ios-agent", second)
+	if dirTwo == dirOne {
+		t.Fatal("changed content maps to the same directory")
+	}
+	copied, err := CopyOnce(src, dirTwo)
+	if err != nil || !copied {
+		t.Fatalf("CopyOnce into the new directory = %v, %v", copied, err)
+	}
+	if body, _ := os.ReadFile(filepath.Join(dirOne, "a.txt")); string(body) != "one" {
+		t.Errorf("the first directory was rewritten: %q", body)
+	}
+	if body, _ := os.ReadFile(filepath.Join(dirTwo, "a.txt")); string(body) != "two" {
+		t.Errorf("the new directory holds %q", body)
+	}
+	if again, _ := FingerprintTree(src); EntryDir(root, "dev", "ios-agent", again) != dirTwo {
+		t.Error("unchanged content moved the directory")
+	}
+}
+
+func TestPrunePartialsRemovesOnlyStaleStagingDirectories(t *testing.T) {
+	parent := t.TempDir()
+	stale := filepath.Join(parent, "ios-agent-abc.partial-111")
+	fresh := filepath.Join(parent, "ios-agent-abc.partial-222")
+	real := filepath.Join(parent, "ios-agent-abc")
+	for _, dir := range []string{stale, fresh, real} {
+		writeFile(t, filepath.Join(dir, "f"), "x")
+	}
+	old := time.Now().Add(-2 * StalePartialAge)
+	for _, dir := range []string{stale, real} {
+		if err := os.Chtimes(dir, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	PrunePartials(parent, StalePartialAge)
+
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("a stale staging directory was kept")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("a fresh staging directory was removed: %v", err)
+	}
+	if _, err := os.Stat(real); err != nil {
+		t.Errorf("a finished directory was removed: %v", err)
+	}
+}
+
+func TestCopyOncePrunesAbandonedStagingBeforeCopying(t *testing.T) {
+	parent := t.TempDir()
+	stale := filepath.Join(parent, "ios-agent-abc.partial-111")
+	writeFile(t, filepath.Join(stale, "f"), "x")
+	old := time.Now().Add(-2 * StalePartialAge)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, "a.txt"), "x")
+
+	if _, err := CopyOnce(src, filepath.Join(parent, "ios-agent-abc")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("CopyOnce left the abandoned staging directory")
 	}
 }
