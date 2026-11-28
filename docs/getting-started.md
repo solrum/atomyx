@@ -47,9 +47,16 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 tar -xzf atomyx_<version>_<os>_<arch>.tar.gz
 ```
 
-A release also carries the signed Android agent APK
-`atomyx-agent-v<version>.apk`. Download it when you drive an Android
-device, see [`device-setup.md`](./device-setup.md#android).
+Keep the `share/atomyx` directory of the archive next to the binaries.
+It holds the signed Android agent APK, and on macOS the iOS runner. A
+release install drives devices without a source checkout, see
+[`device-setup.md`](./device-setup.md). The release page also lists the
+APK as `atomyx-agent-v<version>.apk`.
+
+On iOS, a release install uses the prebuilt simulator runner when it
+fits your Xcode and simulator, and otherwise builds the bundled
+sources, which needs Xcode and `xcodegen`. The Homebrew cask installs
+`xcodegen`, and a manual archive user runs `brew install xcodegen`.
 
 Alternative, build from source:
 
@@ -109,7 +116,7 @@ everything else. Add `--check` to only report.
 **Android**:
 
 ```bash
-# release APK: export ATOMYX_ANDROID_APK=/path/to/atomyx-agent-v<version>.apk
+# release install: nothing to do, setup installs the bundled agent APK
 # from source: (cd platforms/android-agent && ./gradlew :app:assembleDebug)
 atomyx devices                                  # confirm the device shows up
 atomyx setup --platform android --device <serial>
@@ -121,7 +128,8 @@ host. Enabling the Atomyx accessibility service turns off any other
 enabled accessibility service.
 
 To start an emulator first, run `atomyx devices boot <AVD name>`. See
-[`device-setup.md`](./device-setup.md#android) for the release APK.
+[`device-setup.md`](./device-setup.md#agent-apk) for how the APK is
+chosen.
 
 **iOS physical device**:
 
@@ -137,9 +145,8 @@ the driver's Xcode project with `xcodegen`, using the bundle id in
 effect, `dev.atomyx.driver.host` when `ATOMYX_BUNDLE_ID` is unset. Set
 both variables before the first `setup`. Running `setup` again after
 changing `ATOMYX_BUNDLE_ID` regenerates the project. Unsetting the
-variable keeps the existing project as it is. On a fresh clone,
-`setup --check` reports the project as not generated until `setup`
-generates it. When no team is
+variable keeps the existing project as it is. Until `setup` generates
+the project, `setup --check` reports it as not generated. When no team is
 set, `ios-signing-team` prints the `export ATOMYX_DEV_TEAM=<id>` line
 to run.
 
@@ -230,8 +237,9 @@ happens before the command takes the device, and it is bounded at 300
 seconds. A compile that outlasts that fails with `RUNNER_BUILD_TIMEOUT`.
 
 `ATOMYX_IOS_DRIVER_DIR=/absolute/path/to/atomyx/platforms/ios-agent` is
-needed only when the binary does not run from inside the checkout. The
-same variables apply to `atomyx-mcp`.
+is for contributors, to point a binary that does not run from inside a
+checkout at one. A release install needs no checkout and does not set
+it. The same variables apply to `atomyx-mcp`.
 
 To keep a driver serving across many commands instead, see the
 optional `make ready-*` path in [`device-setup.md`](./device-setup.md).

@@ -44,7 +44,11 @@ environment. Export them before the first `setup`.
 | `ATOMYX_CODE_SIGN_STYLE` | `Automatic`, the default, or `Manual`. |
 | `ATOMYX_PROVISIONING_PROFILE_SPECIFIER` | Provisioning profile name. Required when the style is `Manual`. |
 
-A simulator needs none of them. The authoritative description of how
+Two more variables locate files. `ATOMYX_ANDROID_APK` names an agent
+APK, see [Agent APK](#agent-apk). `ATOMYX_SHARE_DIR` names the bundled
+files, see [Cache and share directory](#cache-and-share-directory).
+
+A simulator needs none of the signing variables. The authoritative description of how
 each setup step reads them is in [`cli.md`](./cli.md#ios-steps).
 
 ---
@@ -65,30 +69,34 @@ See [`atomyx driver setup`](cli.md#driver-setup) for the steps.
 
 ### Agent APK
 
-A release carries the signed agent APK `atomyx-agent-v<version>.apk`.
-Point `ATOMYX_ANDROID_APK` at it before `atomyx setup`:
+`atomyx setup` picks the agent APK in this order:
 
-```bash
-export ATOMYX_ANDROID_APK=/path/to/atomyx-agent-v<version>.apk
-```
+1. The path in `ATOMYX_ANDROID_APK`.
+2. The debug build in a source tree, found by looking upward from the
+   binary and from the current directory.
+3. The APK bundled with a release install, at
+   `share/atomyx/android/atomyx-agent.apk` next to the binaries.
 
-From a source checkout, build it instead:
+So a release install needs no variable and no build. The release page
+also lists the same signed APK as `atomyx-agent-v<version>.apk`, which
+you can point `ATOMYX_ANDROID_APK` at. From a source checkout, build
+the agent instead:
 
 ```bash
 (cd platforms/android-agent && ./gradlew :app:assembleDebug)
 ```
 
-Without the variable, `atomyx setup` uses the built output in the
-source tree.
-
 The release APK is signed with the project release key, and a locally
 built debug agent is signed with a debug key. Android refuses to
-install one over the other, so uninstall the agent already on the
-device before switching:
+install one over the other, so `atomyx setup` fails with
+`APP_INSTALL_FAILED` and a remedy that tells you to uninstall the
+agent already on the device. Atomyx never removes it for you:
 
 ```bash
 adb -s <serial> uninstall dev.atomyx.agent
 ```
+
+Then run `atomyx setup` again.
 
 To start an emulator, run `atomyx devices boot <AVD name>`, which
 waits until it is ready.
@@ -110,12 +118,61 @@ installed. Build it as described in
 ## iOS Simulator
 
 ### Prerequisites
-- Xcode installed, and `xcodegen` (`brew install xcodegen`)
+- Xcode installed, and `xcodegen` (`brew install xcodegen`) whenever
+  the runner is built from sources, see
+  [Where the runner comes from](#where-the-runner-comes-from)
 - Simulator booted, for example `atomyx devices boot "iPhone 16"`
 
 `atomyx setup --platform ios --device <UDID>` checks the Xcode tools and
-generates the driver's Xcode project. A simulator needs no `iproxy` and
-no signing, so the signing variables can stay unset.
+prepares the runner. A simulator needs no `iproxy` and no signing, so
+the signing variables can stay unset.
+
+#### Where the runner comes from
+
+Atomyx chooses the iOS runner for each target in this order:
+
+1. A source checkout, found through `ATOMYX_IOS_DRIVER_DIR` or by
+   looking upward from the binary and from the current directory.
+2. The prebuilt simulator runner of a release install, when its
+   manifest matches your machine: the exact Xcode build, the agent
+   protocol version, the host architecture, and a simulator runtime at
+   or above the runner's deployment target. It is unpacked once and
+   used as it is, with no build.
+3. The bundled sources at `share/atomyx/ios/ios-agent`, copied once
+   into the cache and built there. This needs Xcode and `xcodegen`.
+   The Homebrew cask installs `xcodegen`, and a manual archive user
+   runs `brew install xcodegen`.
+
+A physical iPhone never uses the prebuilt runner, because only your
+own team can sign one. It builds from a checkout or from the bundled
+sources, with the signing variables set as in
+[iOS Physical Device](#ios-physical-device).
+
+The choice is logged as one line. `using the prebuilt iOS simulator
+runner` says the manifest matched. `building the iOS runner from the
+bundled sources` says it did not, and its `reason` field names the
+mismatch, for example the selected Xcode build differs from the one
+that built the runner. `atomyx setup --check` reports the source
+without unpacking, copying or building anything.
+
+#### Cache and share directory
+
+Unpacked and copied files live under the per-user cache directory, in
+`atomyx/<version>/<kind>-<fingerprint>`, which is `~/Library/Caches/atomyx`
+on macOS. The install prefix is never written to. The fingerprint is a
+hash of the bundled content, so a changed bundle gets a new directory.
+To clear the cache, delete that folder, and the next command recreates
+what it needs:
+
+```bash
+rm -rf ~/Library/Caches/atomyx
+```
+
+Atomyx finds the bundled files in `share/atomyx` next to the real path
+of the binary, or one level above a `bin` directory, so a Homebrew
+symlink works. Set `ATOMYX_SHARE_DIR` to a `share/atomyx` directory to
+use another one. When it is set, nothing else is tried, so a wrong
+path means no bundled files.
 
 ### Run
 ```bash

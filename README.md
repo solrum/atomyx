@@ -29,7 +29,8 @@ Homebrew, on macOS:
 brew install --cask solrum/atomyx/atomyx
 ```
 
-The cask installs `atomyx`, `atomyx-mcp`, and `atomyx-runtime`.
+The cask installs `atomyx`, `atomyx-mcp`, and `atomyx-runtime`, and it
+depends on `xcodegen`, which the iOS runner build uses.
 
 Manual download, on macOS or Linux, arm64 or amd64. Get
 `atomyx_<version>_<os>_<arch>.tar.gz` and `SHA256SUMS` from the
@@ -41,8 +42,19 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 tar -xzf atomyx_<version>_<os>_<arch>.tar.gz
 ```
 
-Put the three binaries on your `PATH`. The macOS binaries are signed
-with a Developer ID and notarized. There is no Windows build.
+Put the three binaries on your `PATH`, and keep the `share/atomyx`
+directory next to them. The macOS binaries are signed with a Developer
+ID and notarized. There is no Windows build.
+
+A release install drives devices without a source checkout:
+
+- Android: `atomyx setup` installs the bundled agent APK.
+- iOS Simulator: Atomyx uses the bundled prebuilt runner when it fits
+  your Xcode and simulator, and otherwise builds the bundled sources.
+  Both need Xcode. Building needs `xcodegen`, which the cask installs
+  and a manual archive user installs with `brew install xcodegen`.
+- Physical iPhone: Atomyx builds the bundled sources, and you supply
+  your own signing team.
 
 To work on Atomyx itself, build from source as described next.
 
@@ -50,8 +62,9 @@ To work on Atomyx itself, build from source as described next.
 
 With a release install, use `atomyx` and `atomyx-mcp` in place of
 `core/bin/atomyx` and `core/bin/atomyx-mcp` below, and skip the build
-step. The Android agent APK that ships with a release is covered in
-[`docs/device-setup.md`](./docs/device-setup.md#android).
+step, and skip the Gradle build of the Android agent. The bundled
+Android agent and iOS runner are covered in
+[`docs/device-setup.md`](./docs/device-setup.md).
 
 Prerequisites for building from source:
 
@@ -103,8 +116,9 @@ certificate mismatch, set `ATOMYX_CODE_SIGN_STYLE=Manual` and
 
 **iOS Simulator**, booted: use the simulator UDID that
 `core/bin/atomyx devices` prints in the same two commands. A simulator
-needs no signing variables. On a fresh clone, `setup --check` reports
-the driver project as not generated until `setup` generates it.
+needs no signing variables. When the runner is built from sources,
+`setup --check` reports the driver project as not generated until
+`setup` generates it.
 
 `examples/ios-settings.yml` drives the stock Settings app, so it needs
 nothing else installed.
