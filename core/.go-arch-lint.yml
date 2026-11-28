@@ -107,6 +107,8 @@ components:
     in: internal/mcpconfig
   findings:
     in: internal/findings
+  assets:
+    in: internal/assets
   cmd:
     in: cmd/**
   scripttools:
@@ -396,6 +398,9 @@ deps:
   findings:
     mayDependOn:
       - findings
+  assets:
+    mayDependOn:
+      - assets
   inspector:
     mayDependOn:
       - wire
