@@ -2,10 +2,14 @@ package mcp
 
 import (
 	"context"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
+	"dev.atomyx/internal/device"
 	"dev.atomyx/internal/skills"
+	"dev.atomyx/internal/storage"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -72,5 +76,51 @@ func TestExploreAppServesEmbeddedBodyWithoutFrontmatter(t *testing.T) {
 	}
 	if strings.HasPrefix(text, "---") || strings.Contains(text, "tools: mcp__atomyx__*") {
 		t.Error("frontmatter leaked into the prompt")
+	}
+}
+
+// toolNameCandidate matches a backticked identifier written like a tool
+// name: lower-case words joined by at least one underscore. Parameter
+// names are camelCase, skill and agent names use hyphens, ids and paths
+// hold dots or slashes, and error codes are upper-case, so none of them
+// match. A one-word tool name such as tap cannot be told from ordinary
+// code in prose, so the rule leaves it to the schema golden.
+var toolNameCandidate = regexp.MustCompile("`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
+
+func TestExploreAppMentionsOnlyRegisteredTools(t *testing.T) {
+	text, err := getExplorePrompt(t, map[string]string{"appId": "dev.atomyx.demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mentioned := map[string]bool{}
+	for _, m := range toolNameCandidate.FindAllStringSubmatch(text, -1) {
+		mentioned[m[1]] = true
+	}
+	if len(mentioned) < 3 || !mentioned["get_ui_tree"] {
+		t.Fatalf("the extraction rule found too few tool names, it has likely stopped matching: %v", mentioned)
+	}
+
+	cs, ctx := testServer(t, ServerDeps{
+		Probe:   device.NewStaticProbe(),
+		Factory: device.NewMockDriverFactory(),
+		Storage: storage.NewInMemoryStorage(),
+	})
+	listed, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	registered := map[string]bool{}
+	for _, tool := range listed.Tools {
+		registered[tool.Name] = true
+	}
+	var unknown []string
+	for name := range mentioned {
+		if !registered[name] {
+			unknown = append(unknown, name)
+		}
+	}
+	sort.Strings(unknown)
+	if len(unknown) > 0 {
+		t.Errorf("the explore_app prompt names tools that are not registered: %v", unknown)
 	}
 }
