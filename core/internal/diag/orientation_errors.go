@@ -28,7 +28,7 @@ func NewOrientationNotSet(reason string, cause error) error {
 	return New(
 		CodeOrientationNotSet,
 		message,
-		"Check that the app in front supports the orientation, then try again.",
+		"Check that the app in front supports the orientation. A device that stands upright with auto-rotate on can turn the screen back with its motion sensor, so lay it flat or turn auto-rotate off, then try again.",
 		cause,
 	)
 }

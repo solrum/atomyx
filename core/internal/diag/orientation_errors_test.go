@@ -20,6 +20,7 @@ func TestOrientationErrors_CodesMessagesAndRemedies(t *testing.T) {
 		{"unsupported", diag.NewOrientationUnsupported(""), diag.CodeOrientationUnsupported, "cannot be rotated", "Rotate the device by hand"},
 		{"unsupported with reason", diag.NewOrientationUnsupported("locked by policy"), diag.CodeOrientationUnsupported, "locked by policy", "Rotate the device by hand"},
 		{"not set", diag.NewOrientationNotSet("", nil), diag.CodeOrientationNotSet, "was not changed", "supports the orientation"},
+		{"not set names the motion sensor", diag.NewOrientationNotSet("", nil), diag.CodeOrientationNotSet, "was not changed", "lay it flat or turn auto-rotate off"},
 		{"not set with reason", diag.NewOrientationNotSet("the screen stayed upright", cause), diag.CodeOrientationNotSet, "stayed upright", "supports the orientation"},
 	}
 	for _, tt := range tests {
