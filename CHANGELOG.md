@@ -9,6 +9,7 @@ Atomyx is in development. Notable changes are recorded under Unreleased.
 
 ### Fixed
 
+- The `atomyx` command line writes only warnings and errors to the console by default, so a failure such as `AGENT_SETUP_FAILED` for a driver project that setup has not generated is no longer preceded by a raw JSON progress line. Set `ATOMYX_LOG_LEVEL=info` to see every entry.
 - `atomyx setup --platform ios` on a physical device no longer reports complete when automatic signing cannot work. With no Apple account signed in to Xcode, the new `ios-signing-profile` step fails unless an Xcode-managed provisioning profile of the team is current, covers the runner, lists the device and allows a certificate in the keychain, and its remedy names signing in to Xcode or `ATOMYX_CODE_SIGN_STYLE=Manual` with `ATOMYX_PROVISIONING_PROFILE_SPECIFIER`, instead of the first `atomyx run` failing with `AGENT_SETUP_FAILED`.
 - `atomyx doctor --bundle` masks device serials and UDIDs, keeping their last four characters, in `devices.json` and in the run files, so the zip is safe to share.
 - `atomyx setup --platform ios` with no ready iOS device or simulator now fails with `DEVICE_NOT_FOUND` before any step runs. Setup and iOS build failures show a signing team id as `****` and its last four characters, and the remedy names the command that prints the full Team ID.

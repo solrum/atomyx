@@ -44,6 +44,24 @@ func TestFromEnv_FallsBackToInfoOnUnrecognizedValue(t *testing.T) {
 	}
 }
 
+func TestFromEnvOr_UsesTheFallbackWhenUnsetOrUnrecognized(t *testing.T) {
+	for _, value := range []string{"", "not-a-real-level"} {
+		t.Run("value "+value, func(t *testing.T) {
+			t.Setenv("ATOMYX_LOG_LEVEL", value)
+			if got := logging.FromEnvOr(logging.LevelWarn).Level(); got != logging.LevelWarn {
+				t.Fatalf("got level %v, want %v", got, logging.LevelWarn)
+			}
+		})
+	}
+}
+
+func TestFromEnvOr_ALevelInTheEnvironmentWins(t *testing.T) {
+	t.Setenv("ATOMYX_LOG_LEVEL", "info")
+	if got := logging.FromEnvOr(logging.LevelWarn).Level(); got != logging.LevelInfo {
+		t.Fatalf("got level %v, want %v", got, logging.LevelInfo)
+	}
+}
+
 func TestFromEnv_ReadsRecognizedLevel(t *testing.T) {
 	t.Setenv("ATOMYX_LOG_LEVEL", "debug")
 	logger := logging.FromEnv()

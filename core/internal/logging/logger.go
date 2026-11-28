@@ -61,16 +61,16 @@ func levelFromString(raw string) (Level, bool) {
 	}
 }
 
-// levelFromEnv reads levelEnvVar, defaulting to LevelInfo when the
+// levelFromEnv reads levelEnvVar, defaulting to fallback when the
 // variable is unset or names no recognized level.
-func levelFromEnv() Level {
+func levelFromEnv(fallback Level) Level {
 	raw, ok := os.LookupEnv(levelEnvVar)
 	if !ok {
-		return LevelInfo
+		return fallback
 	}
 	level, ok := levelFromString(raw)
 	if !ok {
-		return LevelInfo
+		return fallback
 	}
 	return level
 }
@@ -105,7 +105,16 @@ func NewStructuredLogger(out io.Writer, level Level) *StructuredLogger {
 // (falling back to LevelInfo when the variable is unset or names no
 // recognized level).
 func FromEnv() *StructuredLogger {
-	return NewStructuredLogger(os.Stderr, levelFromEnv())
+	return FromEnvOr(LevelInfo)
+}
+
+// FromEnvOr is FromEnv with a chosen default severity. A command line
+// that shares the terminal with a person passes LevelWarn, so a routine
+// progress entry never lands as raw JSON between the lines of a report
+// or an error, and the operator still gets every entry by setting the
+// level variable.
+func FromEnvOr(fallback Level) *StructuredLogger {
+	return NewStructuredLogger(os.Stderr, levelFromEnv(fallback))
 }
 
 // Level reports the minimum severity this logger writes.

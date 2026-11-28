@@ -27,7 +27,7 @@ func main() {
 	procRunner := process.NewExec()
 	background := process.NewExecBackground()
 	clock := orchestra.SystemClock{}
-	logger := logging.FromEnv()
+	logger := logging.FromEnvOr(logging.LevelWarn)
 	// This scan backs list-devices and also resolves an iOS --device
 	// udid to a simulator or a physical device. list-devices renders
 	// devices for a human to read, so it scans
