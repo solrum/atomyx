@@ -7,5 +7,5 @@ package dev.atomyx.agent.control
  * incompatibly.
  */
 object AgentProtocol {
-    const val AGENT_PROTOCOL_VERSION = 5
+    const val AGENT_PROTOCOL_VERSION = 6
 }
