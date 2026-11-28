@@ -28,6 +28,9 @@ type sourcesRunner struct {
 	xcode   string
 	runtime string
 	noPack  bool
+	// failXcode makes the next xcodebuild call fail, as a probe that
+	// timed out does.
+	failXcode bool
 	// dittoArgs holds the arguments of the last unpack.
 	dittoArgs []string
 	// xattrArgs holds the arguments of the last quarantine clear.
@@ -40,6 +43,10 @@ func (r *sourcesRunner) Run(_ context.Context, name string, args ...string) (pro
 	r.calls = append(r.calls, name)
 	switch name {
 	case "xcodebuild":
+		if r.failXcode {
+			r.failXcode = false
+			return process.Result{}, context.DeadlineExceeded
+		}
 		return process.Result{Stdout: "Xcode 27.0\nBuild version " + r.xcode + "\n"}, nil
 	case "xcrun":
 		return process.Result{Stdout: `{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-` + r.runtime + `":[{"udid":"` + testSimUDID + `"}]}}`}, nil
@@ -100,6 +107,12 @@ func bundledShare(t *testing.T, manifest string) (assets.Share, string) {
 	return assets.Locate("", exe), t.TempDir()
 }
 
+// inEntry reports whether dir is a fingerprinted cache entry of the
+// given kind under the test release's cache.
+func inEntry(dir, cache, kind string) bool {
+	return strings.HasPrefix(dir, filepath.Join(cache, "atomyx", "1.2.3", kind+"-"))
+}
+
 func newTestSources(t *testing.T, share assets.Share, cache string, runner process.Runner) *IosSources {
 	t.Helper()
 	// A source checkout above the test's working directory must not
@@ -130,9 +143,9 @@ func TestIosSourcesPrebuiltWhenTheManifestMatches(t *testing.T) {
 	sources := newTestSources(t, share, cache, runner)
 
 	got := sources.Resolve(context.Background(), testSimUDID, IosAgentKindSimulator, "", "")
-	want := filepath.Join(cache, "atomyx", "1.2.3", "ios-runner")
-	if got.PrebuiltBuildDir != want || got.ProjectDir != "" {
-		t.Fatalf("Resolve = %+v, want the prebuilt runner at %s", got, want)
+	want := got.PrebuiltBuildDir
+	if !inEntry(want, cache, "ios-runner") || got.ProjectDir != "" {
+		t.Fatalf("Resolve = %+v, want the prebuilt runner in an ios-runner entry of %s", got, cache)
 	}
 	if _, err := os.Stat(filepath.Join(want, "Build", "Products")); err != nil {
 		t.Fatalf("the runner was not unpacked: %v", err)
@@ -172,9 +185,9 @@ func TestIosSourcesFallsBackToBundledSourcesOnEachMismatch(t *testing.T) {
 			sources.deps.Architecture = tc.arch
 
 			got := sources.Resolve(context.Background(), testSimUDID, IosAgentKindSimulator, "", "")
-			want := filepath.Join(cache, "atomyx", "1.2.3", "ios-agent")
-			if got.ProjectDir != want || got.PrebuiltBuildDir != "" {
-				t.Fatalf("Resolve = %+v, want the bundled sources at %s", got, want)
+			want := got.ProjectDir
+			if !inEntry(want, cache, "ios-agent") || got.PrebuiltBuildDir != "" {
+				t.Fatalf("Resolve = %+v, want the bundled sources in an ios-agent entry of %s", got, cache)
 			}
 			if _, err := os.Stat(filepath.Join(want, "project.yml")); err != nil {
 				t.Fatalf("the sources were not copied: %v", err)
@@ -245,8 +258,8 @@ func TestIosSourcesBrokenUnpackFallsBackToSources(t *testing.T) {
 	if got.ProjectDir == "" || got.PrebuiltBuildDir != "" {
 		t.Fatalf("Resolve = %+v, want a fallback to the sources", got)
 	}
-	if _, err := os.Stat(filepath.Join(cache, "atomyx", "1.2.3", "ios-runner")); err == nil {
-		t.Fatal("a partial runner was left in the cache")
+	if entries, _ := filepath.Glob(filepath.Join(cache, "atomyx", "1.2.3", "ios-runner-*")); len(entries) != 0 {
+		t.Fatalf("a partial runner was left in the cache: %v", entries)
 	}
 }
 

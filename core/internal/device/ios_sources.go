@@ -72,8 +72,13 @@ type IosSourcesDeps struct {
 // physical device always builds, because only the operator's own team
 // can sign for it.
 //
-// The choice is made once per target for the life of the value. A nil
-// *IosSources serves a source checkout only.
+// Each cache directory is named by a fingerprint of the bundled content
+// it holds, so a changed bundle never reuses a stale directory.
+//
+// A definite choice is made once per target for the life of the value.
+// A fallback caused by a probe that failed or timed out is not
+// remembered, so the next call looks again. A nil *IosSources serves a
+// source checkout only.
 type IosSources struct {
 	deps IosSourcesDeps
 
@@ -84,6 +89,15 @@ type IosSources struct {
 type iosSourceKey struct {
 	udid string
 	kind IosAgentKind
+}
+
+func (k iosSourceKey) String() string { return k.udid + "\x00" + string(k.kind) }
+
+// iosChoice is a chosen source and whether the choice holds for the
+// life of the process, which is false when a failed probe forced it.
+type iosChoice struct {
+	source   IosSource
+	definite bool
 }
 
 // NewIosSources returns an IosSources.
@@ -101,10 +115,11 @@ func NewIosSources(deps IosSourcesDeps) *IosSources {
 }
 
 // Resolve returns the source of the runner for the target udid of the
-// given kind. configured and env are the explicit project directory
-// and the value of ATOMYX_IOS_DRIVER_DIR, which a source checkout
-// search honors before anything is bundled. An empty udid or an unknown
-// kind never selects the prebuilt runner.
+// given kind, unpacking or copying bundled files into the cache when
+// they are chosen. configured and env are the explicit project
+// directory and the value of ATOMYX_IOS_DRIVER_DIR, which a source
+// checkout search honors before anything is bundled. An empty udid or
+// an unknown kind never selects the prebuilt runner.
 func (s *IosSources) Resolve(ctx context.Context, udid string, kind IosAgentKind, configured, env string) IosSource {
 	if dir := resolveIosProjectDir(configured, env); dir != "" {
 		return IosSource{ProjectDir: dir}
@@ -118,27 +133,54 @@ func (s *IosSources) Resolve(ctx context.Context, udid string, kind IosAgentKind
 	if cached, ok := s.memo[key]; ok {
 		return cached
 	}
-	source := s.choose(ctx, udid, kind)
-	if ctx.Err() == nil {
-		s.memo[key] = source
+	choice := s.choose(ctx, udid, kind, true)
+	if choice.definite && ctx.Err() == nil {
+		s.memo[key] = choice.source
 	}
-	return source
+	return choice.source
 }
 
-func (s *IosSources) choose(ctx context.Context, udid string, kind IosAgentKind) IosSource {
+// Peek returns the source Resolve would choose without unpacking,
+// copying or creating anything, so a check that must not change the
+// machine can report where the runner would come from. The directories
+// it names may not exist yet. It still runs the read-only toolchain
+// probes, and it remembers nothing.
+func (s *IosSources) Peek(ctx context.Context, udid string, kind IosAgentKind, configured, env string) IosSource {
+	if dir := resolveIosProjectDir(configured, env); dir != "" {
+		return IosSource{ProjectDir: dir}
+	}
+	if s == nil {
+		return IosSource{}
+	}
+	if cached, ok := s.remembered(iosSourceKey{udid: udid, kind: kind}); ok {
+		return cached
+	}
+	return s.choose(ctx, udid, kind, false).source
+}
+
+func (s *IosSources) remembered(key iosSourceKey) (IosSource, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cached, ok := s.memo[key]
+	return cached, ok
+}
+
+// choose picks the source for one target. When apply is false it only
+// names where the files would be and writes nothing.
+func (s *IosSources) choose(ctx context.Context, udid string, kind IosAgentKind, apply bool) iosChoice {
 	agentDir, haveAgent := s.deps.Share.IosAgentDir()
 	runnerDir, haveRunner := s.deps.Share.SimulatorRunnerDir()
 	if !haveAgent && !haveRunner {
-		return IosSource{}
+		return iosChoice{definite: true}
 	}
 	cacheRoot, err := s.cacheRoot()
 	if err != nil {
 		s.deps.Logger.Warn("the bundled iOS runner cannot be used because the cache directory is unavailable", logging.LogContext{"error": err.Error()})
-		return IosSource{}
+		return iosChoice{}
 	}
-	cache := assets.CacheDir(cacheRoot, s.deps.Version)
 
 	var reason string
+	transient := false
 	switch {
 	case kind == IosAgentKindDevice:
 		reason = "a physical device needs a runner signed for your team"
@@ -147,25 +189,49 @@ func (s *IosSources) choose(ctx context.Context, udid string, kind IosAgentKind)
 	case !haveRunner:
 		reason = "this install ships no prebuilt simulator runner"
 	default:
-		prebuilt, why := s.tryPrebuilt(ctx, udid, runnerDir, filepath.Join(cache, iosRunnerCacheName))
-		if prebuilt != "" {
-			s.deps.Logger.Info("using the prebuilt iOS simulator runner", logging.LogContext{"udid": udid, "reason": why})
-			return IosSource{PrebuiltBuildDir: prebuilt}
+		var plan prebuiltPlan
+		plan, reason, transient = s.planPrebuilt(ctx, udid, runnerDir, cacheRoot)
+		if plan.dest != "" {
+			if !apply {
+				return iosChoice{source: IosSource{PrebuiltBuildDir: plan.dest}}
+			}
+			err := s.materialize(ctx, plan.dest, func() error { return s.unpack(ctx, plan.archive, plan.dest) })
+			if err == nil {
+				s.deps.Logger.Info("using the prebuilt iOS simulator runner", logging.LogContext{"udid": udid, "reason": plan.fits})
+				return iosChoice{source: IosSource{PrebuiltBuildDir: plan.dest}, definite: true}
+			}
+			reason, transient = "the prebuilt runner could not be unpacked: "+err.Error(), true
 		}
-		reason = why
 	}
 
 	if !haveAgent {
 		s.deps.Logger.Warn("the bundled iOS agent sources are missing, so the runner cannot be built", logging.LogContext{"reason": reason})
-		return IosSource{}
+		return iosChoice{definite: !transient}
 	}
-	dst := filepath.Join(cache, iosAgentCacheName)
-	if _, err := assets.CopyOnce(agentDir, dst); err != nil {
+	fingerprint, err := assets.FingerprintTree(agentDir)
+	if err != nil {
+		s.deps.Logger.Warn("could not read the bundled iOS agent sources", logging.LogContext{"error": err.Error()})
+		return iosChoice{}
+	}
+	dst := assets.EntryDir(cacheRoot, s.deps.Version, iosAgentCacheName, fingerprint)
+	if !apply {
+		return iosChoice{source: IosSource{ProjectDir: dst}}
+	}
+	err = s.materialize(ctx, dst, func() error {
+		_, err := assets.CopyOnce(agentDir, dst)
+		return err
+	})
+	if err != nil {
 		s.deps.Logger.Warn("could not copy the bundled iOS agent sources into the cache", logging.LogContext{"error": err.Error()})
-		return IosSource{}
+		return iosChoice{}
 	}
 	s.deps.Logger.Info("building the iOS runner from the bundled sources", logging.LogContext{"udid": udid, "reason": reason, "dir": dst})
-	return IosSource{ProjectDir: dst}
+	return iosChoice{source: IosSource{ProjectDir: dst}, definite: !transient}
+}
+
+// materialize runs build for the cache directory dest.
+func (s *IosSources) materialize(_ context.Context, _ string, build func() error) error {
+	return build()
 }
 
 func (s *IosSources) cacheRoot() (string, error) {
@@ -175,19 +241,30 @@ func (s *IosSources) cacheRoot() (string, error) {
 	return os.UserCacheDir()
 }
 
-// tryPrebuilt returns the build directory of the unpacked prebuilt
-// runner when its manifest fits the machine. Otherwise it returns an
-// empty directory and the reason it was not used. On success the second
-// value says why the runner fits.
-func (s *IosSources) tryPrebuilt(ctx context.Context, udid, runnerDir, dest string) (dir, reason string) {
+// prebuiltPlan names the archive of a prebuilt runner that fits the
+// machine, the cache directory it unpacks into, and why it fits.
+type prebuiltPlan struct {
+	archive string
+	dest    string
+	fits    string
+}
+
+// planPrebuilt decides whether the prebuilt runner fits the machine
+// without unpacking it. When it does, the plan names the directory the
+// runner unpacks into, which carries a fingerprint of the manifest and
+// the archive. Otherwise the plan is empty and the reason says why. The
+// transient result is true when a failed probe or an unreadable file,
+// rather than a fact about the bundle or the machine, decided the
+// outcome.
+func (s *IosSources) planPrebuilt(ctx context.Context, udid, runnerDir, cacheRoot string) (plan prebuiltPlan, reason string, transient bool) {
 	manifestPath := filepath.Join(runnerDir, assets.RunnerManifestName())
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
-		return "", "the prebuilt runner manifest cannot be read: " + err.Error()
+		return prebuiltPlan{}, "the prebuilt runner manifest cannot be read: " + err.Error(), true
 	}
 	manifest, err := iosdriver.ParseRunnerManifest(data)
 	if err != nil {
-		return "", err.Error()
+		return prebuiltPlan{}, err.Error(), false
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, iosSourceProbeTimeout)
 	defer cancel()
@@ -197,17 +274,27 @@ func (s *IosSources) tryPrebuilt(ctx context.Context, udid, runnerDir, dest stri
 	}
 	if build, err := iosdriver.SelectedXcodeBuild(probeCtx, s.deps.Runner); err == nil {
 		host.XcodeBuild = build
+	} else {
+		transient = true
 	}
 	if runtimeVersion, err := iosdriver.SimulatorRuntimeVersion(probeCtx, s.deps.Runner, udid); err == nil {
 		host.RuntimeVersion = runtimeVersion
+	} else {
+		transient = true
 	}
 	if mismatch := manifest.Mismatch(host); mismatch != "" {
-		return "", mismatch
+		return prebuiltPlan{}, mismatch, transient
 	}
-	if err := s.unpack(ctx, filepath.Join(runnerDir, manifest.Archive), dest); err != nil {
-		return "", "the prebuilt runner could not be unpacked: " + err.Error()
+	archive := filepath.Join(runnerDir, manifest.Archive)
+	fingerprint, err := assets.FingerprintFiles(manifestPath, archive)
+	if err != nil {
+		return prebuiltPlan{}, "the prebuilt runner archive cannot be read: " + err.Error(), true
 	}
-	return dest, fmt.Sprintf("it matches Xcode build %s and iOS %s on %s", host.XcodeBuild, host.RuntimeVersion, host.Architecture)
+	return prebuiltPlan{
+		archive: archive,
+		dest:    assets.EntryDir(cacheRoot, s.deps.Version, iosRunnerCacheName, fingerprint),
+		fits:    fmt.Sprintf("it matches Xcode build %s and iOS %s on %s", host.XcodeBuild, host.RuntimeVersion, host.Architecture),
+	}, "", false
 }
 
 // unpack extracts the runner archive into dest unless dest exists. The
@@ -221,7 +308,8 @@ func (s *IosSources) unpack(ctx context.Context, archive, dest string) error {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
 	}
-	staging, err := os.MkdirTemp(parent, iosRunnerCacheName+".partial-")
+	assets.PrunePartials(parent, assets.StalePartialAge)
+	staging, err := os.MkdirTemp(parent, filepath.Base(dest)+".partial-")
 	if err != nil {
 		return err
 	}
