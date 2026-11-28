@@ -31,6 +31,8 @@ type sourcesRunner struct {
 	// failXcode makes the next xcodebuild call fail, as a probe that
 	// timed out does.
 	failXcode bool
+	// extraUDID is a second simulator the listing reports.
+	extraUDID string
 	// dittoArgs holds the arguments of the last unpack.
 	dittoArgs []string
 	// xattrArgs holds the arguments of the last quarantine clear.
@@ -49,7 +51,11 @@ func (r *sourcesRunner) Run(_ context.Context, name string, args ...string) (pro
 		}
 		return process.Result{Stdout: "Xcode 27.0\nBuild version " + r.xcode + "\n"}, nil
 	case "xcrun":
-		return process.Result{Stdout: `{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-` + r.runtime + `":[{"udid":"` + testSimUDID + `"}]}}`}, nil
+		devices := `{"udid":"` + testSimUDID + `"}`
+		if r.extraUDID != "" {
+			devices += `,{"udid":"` + r.extraUDID + `"}`
+		}
+		return process.Result{Stdout: `{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-` + r.runtime + `":[` + devices + `]}}`}, nil
 	case "ditto":
 		r.dittoArgs = append([]string(nil), args...)
 		if r.noPack {

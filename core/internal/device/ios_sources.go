@@ -77,13 +77,18 @@ type IosSourcesDeps struct {
 //
 // A definite choice is made once per target for the life of the value.
 // A fallback caused by a probe that failed or timed out is not
-// remembered, so the next call looks again. A nil *IosSources serves a
+// remembered, so the next call looks again. Targets are resolved
+// independently, and a caller waiting on another call for the same
+// target gives up when its context ends. A nil *IosSources serves a
 // source checkout only.
 type IosSources struct {
 	deps IosSourcesDeps
 
 	mu   sync.Mutex
 	memo map[iosSourceKey]IosSource
+
+	targets flightGroup[iosChoice]
+	builds  flightGroup[error]
 }
 
 type iosSourceKey struct {
@@ -119,7 +124,8 @@ func NewIosSources(deps IosSourcesDeps) *IosSources {
 // they are chosen. configured and env are the explicit project
 // directory and the value of ATOMYX_IOS_DRIVER_DIR, which a source
 // checkout search honors before anything is bundled. An empty udid or
-// an unknown kind never selects the prebuilt runner.
+// an unknown kind never selects the prebuilt runner. It returns the
+// zero IosSource when ctx ends first.
 func (s *IosSources) Resolve(ctx context.Context, udid string, kind IosAgentKind, configured, env string) IosSource {
 	if dir := resolveIosProjectDir(configured, env); dir != "" {
 		return IosSource{ProjectDir: dir}
@@ -128,14 +134,23 @@ func (s *IosSources) Resolve(ctx context.Context, udid string, kind IosAgentKind
 		return IosSource{}
 	}
 	key := iosSourceKey{udid: udid, kind: kind}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if cached, ok := s.memo[key]; ok {
+	if cached, ok := s.remembered(key); ok {
 		return cached
 	}
-	choice := s.choose(ctx, udid, kind, true)
-	if choice.definite && ctx.Err() == nil {
-		s.memo[key] = choice.source
+	choice, err := s.targets.do(ctx, key.String(), func() iosChoice {
+		if cached, ok := s.remembered(key); ok {
+			return iosChoice{source: cached, definite: true}
+		}
+		choice := s.choose(ctx, udid, kind, true)
+		if choice.definite && ctx.Err() == nil {
+			s.mu.Lock()
+			s.memo[key] = choice.source
+			s.mu.Unlock()
+		}
+		return choice
+	})
+	if err != nil {
+		return IosSource{}
 	}
 	return choice.source
 }
@@ -229,9 +244,15 @@ func (s *IosSources) choose(ctx context.Context, udid string, kind IosAgentKind,
 	return iosChoice{source: IosSource{ProjectDir: dst}, definite: !transient}
 }
 
-// materialize runs build for the cache directory dest.
-func (s *IosSources) materialize(_ context.Context, _ string, build func() error) error {
-	return build()
+// materialize runs build for the cache directory dest, once at a time
+// per directory, so two targets that need the same runner share one
+// unpack and a target that needs another directory never waits for it.
+func (s *IosSources) materialize(ctx context.Context, dest string, build func() error) error {
+	err, waitErr := s.builds.do(ctx, dest, build)
+	if waitErr != nil {
+		return waitErr
+	}
+	return err
 }
 
 func (s *IosSources) cacheRoot() (string, error) {
