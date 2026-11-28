@@ -232,9 +232,11 @@ func resolveDescriptor(ctx context.Context, probe Probe, runners RunnerIdentifie
 // the booted simulators and the connected iPhones. No ready device returns a
 // DEVICE_NOT_FOUND error and several return an INVALID_ARGUMENT error
 // that lists them, so the caller never guesses between devices. When
-// the Android tooling could not run and no other ready device exists,
-// that setup failure is returned instead, because it is the reason no
-// device was found. A chosen iOS device resolves like an iOS device
+// Android is the named platform and its tooling could not run, that
+// setup failure is returned, because it is the reason no device was
+// found. With no platform named, missing Android tooling does not
+// decide the outcome: iOS is scanned too, and when nothing is ready
+// the DEVICE_NOT_FOUND remedy says the tooling is missing. A chosen iOS device resolves like an iOS device
 // named by id.
 func pickOnlyDevice(ctx context.Context, probe Probe, runners RunnerIdentifier, platform Platform, ios *iosScanMemo) (Descriptor, error) {
 	var report ScanReport
@@ -248,17 +250,15 @@ func pickOnlyDevice(ctx context.Context, probe Probe, runners RunnerIdentifier, 
 	}
 	switch len(ready) {
 	case 0:
-		if platform != PlatformIOS {
+		remedy := noReadyDeviceRemedy
+		if platform == PlatformAndroid {
 			if err := report.FailureFor(PlatformAndroid); err != nil {
 				return Descriptor{}, err
 			}
+		} else if platform == "" && report.FailureFor(PlatformAndroid) != nil {
+			remedy = noReadyDeviceNoAdbRemedy
 		}
-		return Descriptor{}, diag.New(
-			diag.CodeDeviceNotFound,
-			noReadyDeviceMessage(platform),
-			"Connect a device over USB and unlock it, or boot one with `atomyx devices boot`, then run `atomyx devices` to confirm it is listed.",
-			nil,
-		)
+		return Descriptor{}, diag.New(diag.CodeDeviceNotFound, noReadyDeviceMessage(platform), remedy, nil)
 	case 1:
 		only := ready[0]
 		if only.Platform == PlatformIOS {
@@ -277,6 +277,15 @@ func pickOnlyDevice(ctx context.Context, probe Probe, runners RunnerIdentifier, 
 		nil,
 	)
 }
+
+const (
+	noReadyDeviceRemedy = "Connect a device over USB and unlock it, or boot one with `atomyx devices boot`, then run `atomyx devices` to confirm it is listed."
+
+	// noReadyDeviceNoAdbRemedy is the remedy when no platform was named
+	// and adb is missing, so the Android scan could not run and only iOS
+	// was checked.
+	noReadyDeviceNoAdbRemedy = "adb is not installed, which only Android needs, so only iOS was checked. Connect an iPhone or boot a device with `atomyx devices boot`, then run `atomyx devices` to confirm it is listed."
+)
 
 func noReadyDeviceMessage(platform Platform) string {
 	if platform == "" {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -149,10 +150,10 @@ func TestResolveDescriptorSuggestingPlatform_MissingAdbWithoutIOSDevicesIsNotWra
 	_, err := ResolveDescriptorSuggestingPlatform(context.Background(), NewCompositeProbe(nil, missingAdbProbe()), nil, "", "")
 	var unavailable *DefaultPlatformUnavailableError
 	if errors.As(err, &unavailable) {
-		t.Fatalf("err = %v, want the bare Android failure when no iOS device is found", err)
+		t.Fatalf("err = %v, want the bare failure when no iOS device is found", err)
 	}
-	if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
-		t.Fatalf("code = %q, want AGENT_SETUP_FAILED", code)
+	if code, _, _ := diag.Describe(err); code != diag.CodeDeviceNotFound {
+		t.Fatalf("code = %q, want DEVICE_NOT_FOUND", code)
 	}
 }
 
@@ -198,5 +199,20 @@ func TestScanFailure_WarningWithoutARemedyIsTheMessage(t *testing.T) {
 	f := ScanFailure{Platform: PlatformAndroid, Err: errors.New("adb failed")}
 	if got := f.Warning(); got != "adb failed" {
 		t.Fatalf("Warning() = %q, want the message alone", got)
+	}
+}
+
+func TestResolveDescriptor_MissingAdbWithNothingReadyIsDeviceNotFound(t *testing.T) {
+	_, err := ResolveDescriptor(context.Background(), missingAdbProbe(), nil, "", "")
+	code, _, remedy := diag.Describe(err)
+	if code != diag.CodeDeviceNotFound {
+		t.Fatalf("code = %q (%v), want DEVICE_NOT_FOUND", code, err)
+	}
+	if !strings.Contains(remedy, "adb is not installed") || !strings.Contains(remedy, "atomyx devices boot") {
+		t.Fatalf("remedy = %q, want it to say adb is missing and name `atomyx devices boot`", remedy)
+	}
+	_, err = ResolveDescriptor(context.Background(), missingAdbProbe(), nil, PlatformAndroid, "")
+	if code, _, _ := diag.Describe(err); code != diag.CodeAgentSetupFailed {
+		t.Fatalf("explicit android: code = %q (%v), want AGENT_SETUP_FAILED", code, err)
 	}
 }

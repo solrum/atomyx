@@ -220,11 +220,11 @@ func TestResolveDescriptorExplicitAndroidWithAdbMissingDoesNotSuggestIOS(t *test
 	}
 }
 
-func TestResolveDescriptorDefaultPlatformWithAdbMissingAndNoIOSDeviceDoesNotSuggestIOS(t *testing.T) {
+func TestResolveDescriptorDefaultPlatformWithAdbMissingAndNoIOSDeviceIsDeviceNotFound(t *testing.T) {
 	_, err := resolveDescriptor(context.Background(), device.NewCompositeProbe(nil, missingAdbStub{}), nil, "", "")
 	code, _, remedy := diag.Describe(err)
-	if code != diag.CodeAgentSetupFailed || strings.Contains(remedy, "--platform ios") {
-		t.Fatalf("got %s %q, want AGENT_SETUP_FAILED without the iOS suggestion", code, remedy)
+	if code != diag.CodeDeviceNotFound || strings.Contains(remedy, "--platform ios") || !strings.Contains(remedy, "adb is not installed") {
+		t.Fatalf("got %s %q, want DEVICE_NOT_FOUND saying adb is not installed, without the iOS suggestion", code, remedy)
 	}
 }
 
