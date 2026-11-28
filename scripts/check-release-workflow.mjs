@@ -12,6 +12,10 @@
  * and a job named `publish` whose `needs` lists `verify`. The check is
  * textual, so comment lines are ignored and a command only counts when
  * it appears in the verify job itself.
+ *
+ * It also requires a `main-guard` job that runs `git merge-base
+ * --is-ancestor` against `origin/main`, and every other job must reach
+ * it through `needs`, so a tag outside main runs nothing else.
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -23,6 +27,7 @@ const DEFAULT_DIR = join(ROOT, ".github", "workflows");
 
 const VERIFY_JOB = "verify";
 const PUBLISH_JOB = "publish";
+const GUARD_JOB = "main-guard";
 
 const REQUIRED_CHECKS = [
   { label: "macOS code signature check", pattern: /codesign\s+--verify\s+--strict/ },
@@ -76,6 +81,15 @@ function needsOf(body) {
   return [];
 }
 
+/** True when the job reaches `target` through its needs chain. */
+function reaches(jobs, job, target, seen = new Set()) {
+  if (seen.has(job)) return false;
+  seen.add(job);
+  const body = jobs.get(job);
+  if (body === undefined) return false;
+  return needsOf(body).some((n) => n === target || reaches(jobs, n, target, seen));
+}
+
 function checkWorkflow(name, raw) {
   const problems = [];
   const jobs = splitJobs(stripComments(raw));
@@ -88,6 +102,22 @@ function checkWorkflow(name, raw) {
     for (const check of REQUIRED_CHECKS) {
       if (!check.pattern.test(verify)) {
         problems.push(`${name}: the \`${VERIFY_JOB}\` job lacks the ${check.label}`);
+      }
+    }
+  }
+
+  const guard = jobs.get(GUARD_JOB);
+  if (guard === undefined) {
+    problems.push(`${name}: missing the \`${GUARD_JOB}\` job`);
+  } else {
+    if (!/merge-base\s+--is-ancestor/.test(guard) || !/origin\/main/.test(guard)) {
+      problems.push(
+        `${name}: the \`${GUARD_JOB}\` job does not run merge-base --is-ancestor against origin/main`,
+      );
+    }
+    for (const job of jobs.keys()) {
+      if (job !== GUARD_JOB && !reaches(jobs, job, GUARD_JOB)) {
+        problems.push(`${name}: the \`${job}\` job does not depend on \`${GUARD_JOB}\``);
       }
     }
   }

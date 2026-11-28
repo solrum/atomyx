@@ -3,6 +3,7 @@ name: release
 # A release is a tag push and nothing else. The signing material is read
 # from repository secrets by the jobs below, and the publish job runs
 # only after the verify job has checked every artifact it uploads.
+# The first job fails the run when the tagged commit is not on main.
 on:
   push:
     tags: ["v*"]
@@ -17,8 +18,33 @@ env:
   GORELEASER_VERSION: v2.20.3
 
 jobs:
+  main-guard:
+    name: tag is on main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the tagged commit to be reachable from origin/main
+        run: |
+          set -euo pipefail
+          git rev-parse --verify --quiet origin/main >/dev/null || {
+            echo "::error::origin/main is not available, so the tag cannot be checked"
+            exit 1
+          }
+          commit="$(git rev-parse "${GITHUB_SHA}^{commit}")"
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::tag ${GITHUB_REF_NAME} points at ${commit}, which is not on origin/main. Release tags are created on main only."
+            exit 1
+          fi
+
   android-apk:
     name: android agent apk
+    needs: [main-guard]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -63,6 +89,7 @@ jobs:
 
   ios-runner:
     name: ios simulator runner
+    needs: [main-guard]
     runs-on: macos-latest
     timeout-minutes: 45
     permissions:

@@ -5,7 +5,8 @@
 # gate passes when no release workflow exists, passes for a complete
 # one, and fails when the notarization check is missing, when publish
 # does not depend on verify, when the verify job is absent, and when a
-# required command appears only in a comment.
+# required command appears only in a comment. It also covers the
+# main-guard job: missing, not wired into build, or without the check.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -16,17 +17,33 @@ trap 'rm -rf "$work"' EXIT
 
 failures=0
 
-# write_workflow NAME NOTARIZE NEEDS writes a release workflow into a
-# fresh directory. NOTARIZE is "yes" or "no". NEEDS is the publish
-# needs line, or "none" to omit it.
+# write_workflow NAME NOTARIZE NEEDS [GUARD] writes a release workflow
+# into a fresh directory. NOTARIZE is "yes" or "no". NEEDS is the
+# publish needs line, or "none" to omit it. GUARD is "yes" (default)
+# for a main-guard job that build depends on, "unwired" for a guard
+# build does not depend on, "nocheck" for a guard without the ancestry
+# check, or "none" for no guard job.
 write_workflow() {
-  local dir="$work/$1" notarize="$2" needs="$3"
+  local dir="$work/$1" notarize="$2" needs="$3" guard="${4:-yes}"
   rm -rf "$dir"
   mkdir -p "$dir"
   {
     echo "name: release"
     echo "jobs:"
+    if [ "$guard" != "none" ]; then
+      echo "  main-guard:"
+      echo "    runs-on: ubuntu-latest"
+      echo "    steps:"
+      if [ "$guard" = "nocheck" ]; then
+        echo "      - run: echo skipped"
+      else
+        echo "      - run: git merge-base --is-ancestor \"\$GITHUB_SHA\" origin/main"
+      fi
+    fi
     echo "  build:"
+    if [ "$guard" = "yes" ] || [ "$guard" = "nocheck" ]; then
+      echo "    needs: [main-guard]"
+    fi
     echo "    runs-on: macos-latest"
     echo "    steps:"
     echo "      - run: echo build"
@@ -91,6 +108,15 @@ awk '{print} /^    steps:$/ && !done {print "      # xcrun notarytool info | gre
   "$work/comment-only/release.yml" > "$work/comment-only/tmp.yml"
 mv "$work/comment-only/tmp.yml" "$work/comment-only/release.yml"
 expect "fails when the check appears only in a comment" 1 "$work/comment-only"
+
+write_workflow no-guard yes "[verify]" none
+expect "fails without the main-guard job" 1 "$work/no-guard"
+
+write_workflow unwired-guard yes "[verify]" unwired
+expect "fails when a job does not depend on main-guard" 1 "$work/unwired-guard"
+
+write_workflow no-ancestry yes "[verify]" nocheck
+expect "fails when main-guard lacks the ancestry check" 1 "$work/no-ancestry"
 
 if [ "$failures" -ne 0 ]; then
   echo "release workflow gate test: $failures failure(s)" >&2
