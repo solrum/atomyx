@@ -64,7 +64,7 @@ func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runne
 	ios := &iosScanMemo{ctx: ctx, probe: probe}
 	desc, err := resolveDescriptor(ctx, probe, runners, platform, id, ios, true)
 	var unavailable *SimulatorUnavailableError
-	if err == nil || platform != "" || errors.As(err, &unavailable) || ios.namedIOS {
+	if err == nil || platform != "" || errors.As(err, &unavailable) || ios.namedIOS || isAmbiguousChoice(err) {
 		return desc, err
 	}
 	for _, d := range ios.report().Devices {
@@ -73,6 +73,14 @@ func ResolveDescriptorSuggestingPlatform(ctx context.Context, probe Probe, runne
 		}
 	}
 	return Descriptor{}, err
+}
+
+// isAmbiguousChoice reports whether err is the failure of a caller that
+// named no device while several were ready, whose message already lists
+// every platform's candidates.
+func isAmbiguousChoice(err error) bool {
+	code, _, _ := diag.Describe(err)
+	return code == diag.CodeInvalidArgument
 }
 
 // ResolveDescriptor builds the Descriptor a caller targets from a

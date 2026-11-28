@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -86,5 +87,14 @@ func TestResolveDescriptor_AnExplicitIdIgnoresOtherDevices(t *testing.T) {
 	d, err := ResolveDescriptor(context.Background(), probe, nil, "", "emulator-5554")
 	if err != nil || d.ID != "emulator-5554" || d.Kind != KindEmulator {
 		t.Fatalf("got %+v, %v, want the named emulator", d, err)
+	}
+}
+
+func TestResolveDescriptorSuggestingPlatform_SeveralReadyDevicesAddNoPlatformSuggestion(t *testing.T) {
+	probe := stubProbe{result: []Descriptor{pickPhone, pickSimulator}}
+	_, err := ResolveDescriptorSuggestingPlatform(context.Background(), probe, nil, "", "")
+	var unavailable *DefaultPlatformUnavailableError
+	if code, _, _ := diag.Describe(err); code != diag.CodeInvalidArgument || errors.As(err, &unavailable) {
+		t.Fatalf("got %v, want the plain INVALID_ARGUMENT listing both devices", err)
 	}
 }
