@@ -42,6 +42,27 @@ func (c *fakeClock) Sleep(ctx context.Context, ms int64) error {
 
 var _ clock.Clock = (*fakeClock)(nil)
 
+// gatedClock is a fakeClock whose Sleep first waits for the gate to
+// close, so simulated time cannot run out while real work the test
+// depends on is still in flight. When the gate stays open past
+// gatedClockWait, Sleep advances time anyway so a launcher that never
+// makes progress fails on its deadline instead of hanging.
+type gatedClock struct {
+	fakeClock
+	gate <-chan struct{}
+}
+
+const gatedClockWait = 10 * time.Second
+
+func (c *gatedClock) Sleep(ctx context.Context, ms int64) error {
+	select {
+	case <-c.gate:
+	case <-ctx.Done():
+	case <-time.After(gatedClockWait):
+	}
+	return c.fakeClock.Sleep(ctx, ms)
+}
+
 // fakeXcodebuildRunner is the process.Runner and
 // process.BackgroundRunner test double for XctestLauncher. It records
 // every invocation, from either entry point, in dispatch order for
@@ -73,6 +94,12 @@ type fakeXcodebuildRunner struct {
 	// before doing anything else. The pipe is unbuffered, so the write
 	// blocks until the launcher drains it, modeling a verbose xcodebuild.
 	spawnChatterBytes int
+
+	// listening, when non-nil, is closed once the spawned process has
+	// opened its listener, so a test clock can hold simulated time
+	// until the launcher's drain of the chatter has let the process
+	// reach that point.
+	listening chan struct{}
 
 	// spawnReturned, when non-nil, is closed just before the spawned
 	// process body returns on the spawnReady path, so a test can
@@ -257,6 +284,9 @@ func (r *fakeXcodebuildRunner) runSpawn(ctx context.Context, proc *tunnelProcess
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return err
+	}
+	if r.listening != nil {
+		close(r.listening)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -569,8 +599,9 @@ func TestXctestLauncher_EnsureRunning_VerboseStdoutDoesNotStallReadiness(t *test
 	projectDir, _ := newTestProjectDir(t)
 	createFreshRunnerApp(t, projectDir, iosdriver.KindSimulator, time.Now())
 	port := freeTCPPort(t)
-	runner := &fakeXcodebuildRunner{port: port, spawnReady: true, spawnChatterBytes: 4 << 20}
-	l := iosdriver.NewXctestLauncher(runner, runner, &fakeClock{}, iosdriver.LaunchConfig{
+	listening := make(chan struct{})
+	runner := &fakeXcodebuildRunner{port: port, spawnReady: true, spawnChatterBytes: 4 << 20, listening: listening}
+	l := iosdriver.NewXctestLauncher(runner, runner, &gatedClock{gate: listening}, iosdriver.LaunchConfig{
 		ProjectDir: projectDir,
 		Port:       port,
 		Kind:       iosdriver.KindSimulator,
