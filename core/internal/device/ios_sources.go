@@ -23,6 +23,8 @@ const (
 	// iosExtractTimeout bounds unpacking the prebuilt runner archive.
 	iosExtractTimeout = 5 * time.Minute
 
+	quarantineAttribute = "com.apple.quarantine"
+
 	iosAgentCacheName  = "ios-agent"
 	iosRunnerCacheName = "ios-runner"
 )
@@ -227,8 +229,16 @@ func (s *IosSources) unpack(ctx context.Context, archive, dest string) error {
 
 	unpackCtx, cancel := context.WithTimeout(ctx, iosExtractTimeout)
 	defer cancel()
-	if _, err := s.deps.Runner.Run(unpackCtx, "ditto", "-x", "-k", archive, filepath.Join(staging, "Build")); err != nil {
+	build := filepath.Join(staging, "Build")
+	// A downloaded archive carries the quarantine mark, and extraction
+	// copies it onto every file. Gatekeeper would then assess each
+	// unpacked binary on first launch, so the mark is neither
+	// propagated nor left behind, whichever way it reached the files.
+	if _, err := s.deps.Runner.Run(unpackCtx, "ditto", "-x", "-k", "--noqtn", archive, build); err != nil {
 		return err
+	}
+	if _, err := s.deps.Runner.Run(unpackCtx, "xattr", "-dr", quarantineAttribute, build); err != nil {
+		return fmt.Errorf("could not clear the quarantine mark: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(staging, "Build", "Products")); err != nil {
 		return fmt.Errorf("the archive holds no Products directory: %w", err)

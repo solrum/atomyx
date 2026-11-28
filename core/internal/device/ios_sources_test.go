@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,10 @@ type sourcesRunner struct {
 	xcode   string
 	runtime string
 	noPack  bool
+	// dittoArgs holds the arguments of the last unpack.
+	dittoArgs []string
+	// xattrArgs holds the arguments of the last quarantine clear.
+	xattrArgs []string
 }
 
 func (r *sourcesRunner) Run(_ context.Context, name string, args ...string) (process.Result, error) {
@@ -39,11 +44,14 @@ func (r *sourcesRunner) Run(_ context.Context, name string, args ...string) (pro
 	case "xcrun":
 		return process.Result{Stdout: `{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-` + r.runtime + `":[{"udid":"` + testSimUDID + `"}]}}`}, nil
 	case "ditto":
+		r.dittoArgs = append([]string(nil), args...)
 		if r.noPack {
 			return process.Result{}, nil
 		}
 		dest := args[len(args)-1]
 		return process.Result{}, os.MkdirAll(filepath.Join(dest, "Products", "Debug-iphonesimulator"), 0o755)
+	case "xattr":
+		r.xattrArgs = append([]string(nil), args...)
 	}
 	return process.Result{}, nil
 }
@@ -239,5 +247,23 @@ func TestIosSourcesBrokenUnpackFallsBackToSources(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cache, "atomyx", "1.2.3", "ios-runner")); err == nil {
 		t.Fatal("a partial runner was left in the cache")
+	}
+}
+
+func TestIosSourcesUnpackDoesNotCarryTheQuarantineMark(t *testing.T) {
+	share, cache := bundledShare(t, testManifest(version.AgentProtocolVersion))
+	runner := &sourcesRunner{xcode: testXcodeBuild, runtime: "18-2"}
+	sources := newTestSources(t, share, cache, runner)
+
+	got := sources.Resolve(context.Background(), testSimUDID, IosAgentKindSimulator, "", "")
+	if got.PrebuiltBuildDir == "" {
+		t.Fatalf("Resolve = %+v, want the prebuilt runner", got)
+	}
+	if !slices.Contains(runner.dittoArgs, "--noqtn") {
+		t.Errorf("ditto arguments %v lack --noqtn", runner.dittoArgs)
+	}
+	want := []string{"-dr", "com.apple.quarantine"}
+	if len(runner.xattrArgs) != 3 || !slices.Equal(runner.xattrArgs[:2], want) || !strings.HasPrefix(runner.xattrArgs[2], cache) {
+		t.Errorf("xattr arguments = %v, want %v and the unpacked tree", runner.xattrArgs, want)
 	}
 }
