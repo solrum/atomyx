@@ -573,13 +573,15 @@ func TestOrchestra_ResetLaunchedApps_AllowsRelaunchOfSameApp(t *testing.T) {
 	}
 }
 
-// TestOrchestra_LaunchApp_DoesNotSelfHealAfterCrash proves the dedup
-// key is "already launched in this flow", not "currently running": a
-// follow-up LaunchApp for an app that has gone away mid-flow (crashed)
-// stays a no-op, so the flow's own steps fail against the missing app
-// instead of a launchApp step silently relaunching it.
-func TestOrchestra_LaunchApp_DoesNotSelfHealAfterCrash(t *testing.T) {
+// TestOrchestra_LaunchApp_DoesNotSelfHealWithoutForegroundQuery proves
+// that for a driver that cannot query the foreground the dedup key is
+// "already launched in this flow": a follow-up LaunchApp for an app that
+// has gone away mid-flow stays a no-op, because nothing can verify it.
+func TestOrchestra_LaunchApp_DoesNotSelfHealWithoutForegroundQuery(t *testing.T) {
 	d := mock.New()
+	caps := d.Capabilities()
+	caps.CanQueryForeground = false
+	d.SetCapabilities(caps)
 	d.Apps = []driver.InstalledApp{{BundleID: "com.example.app"}}
 	o, _ := newTestOrchestra(d)
 

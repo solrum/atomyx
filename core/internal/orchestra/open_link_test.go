@@ -78,6 +78,8 @@ func TestOpenLink_InAnAppMarksItLaunchedSoADefaultLaunchIsSkipped(t *testing.T) 
 	if err := o.OpenLink(context.Background(), "myapp://home", launchModeAppID); err != nil {
 		t.Fatalf("OpenLink: %v", err)
 	}
+	app := launchModeAppID
+	d.RunningApp = &app
 	if err := o.LaunchAppWithMode(context.Background(), launchModeAppID, LaunchModeDefault); err != nil {
 		t.Fatalf("LaunchAppWithMode: %v", err)
 	}

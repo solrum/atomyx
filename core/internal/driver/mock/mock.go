@@ -115,6 +115,10 @@ type Driver struct {
 	SetLocationErr    error
 	PingErr           error
 
+	// CurrentForegroundErr, when set, makes CurrentForeground return that
+	// error instead of the running app.
+	CurrentForegroundErr error
+
 	// Agent is the AgentInfo the mock reports, settable so a test can
 	// drive a caller's version-reporting path without a real agent.
 	Agent driver.AgentInfo
@@ -525,6 +529,9 @@ func (d *Driver) KillApp(ctx context.Context, bundleID string) error {
 func (d *Driver) CurrentForeground(ctx context.Context) (driver.ForegroundInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return driver.ForegroundInfo{}, err
+	}
+	if d.CurrentForegroundErr != nil {
+		return driver.ForegroundInfo{}, d.CurrentForegroundErr
 	}
 	return driver.ForegroundInfo{BundleID: d.RunningApp}, nil
 }

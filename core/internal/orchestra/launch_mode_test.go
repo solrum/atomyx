@@ -2,6 +2,7 @@ package orchestra
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"dev.atomyx/internal/diag"
@@ -153,5 +154,85 @@ func TestAppTermination_AllowsTheNextLaunchToRun(t *testing.T) {
 				t.Fatalf("got %d driver launches, want 2", got)
 			}
 		})
+	}
+}
+
+func newForegroundOrchestra(canQuery bool) (*Orchestra, *mock.Driver) {
+	o, d := newLaunchModeOrchestra()
+	caps := d.Capabilities()
+	caps.CanQueryForeground = canQuery
+	d.SetCapabilities(caps)
+	return o, d
+}
+
+func launchDefaultTwice(t *testing.T, o *Orchestra, between func()) {
+	t.Helper()
+	ctx := context.Background()
+	if err := o.LaunchAppWithMode(ctx, launchModeAppID, LaunchModeDefault); err != nil {
+		t.Fatalf("first launch: %v", err)
+	}
+	between()
+	if err := o.LaunchAppWithMode(ctx, launchModeAppID, LaunchModeDefault); err != nil {
+		t.Fatalf("second launch: %v", err)
+	}
+}
+
+func TestLaunchApp_RepeatSkippedWhileAppInForeground(t *testing.T) {
+	o, d := newForegroundOrchestra(true)
+	launchDefaultTwice(t, o, func() {})
+	if got := len(launchCalls(d)); got != 1 {
+		t.Fatalf("driver launches = %d, want 1", got)
+	}
+}
+
+func TestLaunchApp_RepeatLaunchesWhenAppLeftTheForeground(t *testing.T) {
+	o, d := newForegroundOrchestra(true)
+	launchDefaultTwice(t, o, func() {
+		other := "com.android.settings"
+		d.RunningApp = &other
+	})
+	if got := len(launchCalls(d)); got != 2 {
+		t.Fatalf("driver launches = %d, want 2", got)
+	}
+}
+
+func TestLaunchApp_RepeatLaunchesWhenForegroundQueryFails(t *testing.T) {
+	o, d := newForegroundOrchestra(true)
+	launchDefaultTwice(t, o, func() {
+		d.CurrentForegroundErr = errors.New("query failed")
+	})
+	if got := len(launchCalls(d)); got != 2 {
+		t.Fatalf("driver launches = %d, want 2", got)
+	}
+}
+
+func TestLaunchApp_RepeatSkippedWithoutForegroundQuery(t *testing.T) {
+	o, d := newForegroundOrchestra(false)
+	launchDefaultTwice(t, o, func() {
+		other := "com.android.settings"
+		d.RunningApp = &other
+		d.CurrentForegroundErr = errors.New("must not be queried")
+	})
+	if got := len(launchCalls(d)); got != 1 {
+		t.Fatalf("driver launches = %d, want 1", got)
+	}
+}
+
+func TestWouldSkipRepeatLaunch_FollowsTheForeground(t *testing.T) {
+	o, d := newForegroundOrchestra(true)
+	ctx := context.Background()
+	if o.WouldSkipRepeatLaunch(ctx, launchModeAppID) {
+		t.Fatal("skip predicted before the app was launched")
+	}
+	if err := o.LaunchAppWithMode(ctx, launchModeAppID, LaunchModeDefault); err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	if !o.WouldSkipRepeatLaunch(ctx, launchModeAppID) {
+		t.Fatal("no skip predicted while the app is in front")
+	}
+	other := "com.android.settings"
+	d.RunningApp = &other
+	if o.WouldSkipRepeatLaunch(ctx, launchModeAppID) {
+		t.Fatal("skip predicted after the app left the foreground")
 	}
 }

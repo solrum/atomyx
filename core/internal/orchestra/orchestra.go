@@ -587,15 +587,21 @@ func (o *Orchestra) EraseText(ctx context.Context, count int) error {
 // LaunchApp dedups by appID for the lifetime of a flow (a standalone
 // script run, a scenario, or a runFlow tree): once appID has been
 // launched, a later default (args.NoReset nil) or attach
-// (args.NoReset true) call for the same appID is a successful no-op,
-// because the flow already has that app running and a crash mid-flow
-// must surface as the next step failing, not as a silent relaunch.
+// (args.NoReset true) call for the same appID is a successful no-op
+// while appID is still in the foreground, because the flow already has
+// that app running and a crash mid-flow must surface as the next step
+// failing, not as a silent relaunch. The skip is verified when the
+// driver reports Capabilities().CanQueryForeground: an app that was
+// stopped or replaced outside the flow is launched for real, and so is
+// a call whose foreground query fails. A driver that cannot query the
+// foreground keeps the unconditional skip.
 // Only an explicit fresh launch (args.NoReset false, which force-stops
 // then relaunches) bypasses the dedup, since the caller is asking for
 // a real relaunch regardless of flow history. A call whose
 // args.Arguments is non-empty also bypasses the dedup, because the
 // values have to reach the app. See ResetLaunchedApps
 // for how this tracking resets between a suite's independent entries.
+
 func (o *Orchestra) LaunchApp(ctx context.Context, appID string, args driver.LaunchArgs) error {
 	return o.launchApp(ctx, appID, args, false)
 }
@@ -608,7 +614,7 @@ func (o *Orchestra) launchApp(ctx context.Context, appID string, args driver.Lau
 	}
 
 	dedup := (args.NoReset == nil || *args.NoReset) && len(args.Arguments) == 0 && !forceLaunch
-	if dedup && o.claimLaunch(appID) {
+	if dedup && o.claimLaunch(appID) && o.confirmedInForeground(ctx, appID) {
 		return nil
 	}
 
@@ -647,6 +653,23 @@ func (o *Orchestra) launchApp(ctx context.Context, appID string, args driver.Lau
 		o.recordLaunch(appID)
 	}
 	return nil
+}
+
+// confirmedInForeground reports whether appID is verifiably in front, so a
+// repeat launch may be skipped. A driver that cannot query the foreground
+// keeps the skip, because it has no truthful answer to check against. When
+// the query fails the answer is false, so the app is launched for real, the
+// safe direction, and the launch reports its own coded error if the device
+// is unreachable.
+func (o *Orchestra) confirmedInForeground(ctx context.Context, appID string) bool {
+	if !o.driver.Capabilities().CanQueryForeground {
+		return true
+	}
+	front, err := o.driver.CurrentForeground(ctx)
+	if err != nil {
+		return false
+	}
+	return front.BundleID != nil && *front.BundleID == appID
 }
 
 // claimLaunch atomically checks whether appID is already recorded as
@@ -1046,4 +1069,12 @@ func treeSnapshotKey(tree wire.TreeNodeWire) (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// WouldSkipRepeatLaunch reports whether a default or attach LaunchApp
+// call for appID would be a no-op right now: the flow already launched
+// it and, where the driver can query the foreground, it is still in
+// front. A caller uses it to omit a launch step ahead of time.
+func (o *Orchestra) WouldSkipRepeatLaunch(ctx context.Context, appID string) bool {
+	return o.IsLaunched(appID) && o.confirmedInForeground(ctx, appID)
 }

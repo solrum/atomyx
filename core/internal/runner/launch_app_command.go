@@ -49,7 +49,7 @@ func resolveLaunchPolicy(s *script.LaunchAppStep, ctx *CommandContext) launchPol
 
 // shouldSkip mirrors the dedup condition Orchestra.LaunchApp applies
 // internally: a default or attach launch (noReset nil or true) for an
-// appId already launched earlier in this flow is a guaranteed no-op, so
+// appId already launched earlier in this flow and still in the foreground is a no-op, so
 // the runner omits the step rather than executing and reporting a
 // redundant success. An explicit fresh launch (noReset false) always
 // force-stops and relaunches, so it is never skipped, a launch that
@@ -64,7 +64,7 @@ func (LaunchAppCommand) shouldSkip(step script.ScriptStep, ctx *CommandContext) 
 	launch := step.(*script.LaunchAppStep)
 	policy := resolveLaunchPolicy(launch, ctx)
 	dedup := (policy.noReset == nil || *policy.noReset) && len(launch.Arguments) == 0 && len(launch.Permissions) == 0
-	return dedup && ctx.Orchestra.IsLaunched(appID)
+	return dedup && ctx.Orchestra.WouldSkipRepeatLaunch(ctx.Context, appID)
 }
 
 func (LaunchAppCommand) Execute(step script.ScriptStep, ctx *CommandContext) CommandResult {
