@@ -92,6 +92,14 @@ func iosAgentKind(t setupTarget) device.IosAgentKind {
 	}
 }
 
+// IosRunnerSources chooses where the iOS runner of a target comes from.
+// Peek reports the choice without changing the machine, and Resolve
+// prepares the files the choice names.
+type IosRunnerSources interface {
+	Peek(ctx context.Context, udid string, kind device.IosAgentKind, configured, env string) device.IosSource
+	Resolve(ctx context.Context, udid string, kind device.IosAgentKind, configured, env string) device.IosSource
+}
+
 // iosProjectEntry registers the project step. Where the runner comes
 // from is decided inside the step, not while the list is built, so a
 // check run that must not change the machine, and a run that is
@@ -111,12 +119,12 @@ type lazyIOSProjectStep struct{ target setupTarget }
 func (lazyIOSProjectStep) ID() string { return setup.IOSProjectStepID }
 
 func (l lazyIOSProjectStep) Check(ctx context.Context) setup.Result {
-	source := l.target.Deps.IosSources.Peek(ctx, l.target.DeviceID, iosAgentKind(l.target), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
+	source := l.sources().Peek(ctx, l.target.DeviceID, iosAgentKind(l.target), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
 	return l.step(source).Check(ctx)
 }
 
 func (l lazyIOSProjectStep) Fix(ctx context.Context) setup.Result {
-	source := l.target.Deps.IosSources.Resolve(ctx, l.target.DeviceID, iosAgentKind(l.target), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
+	source := l.sources().Resolve(ctx, l.target.DeviceID, iosAgentKind(l.target), "", os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
 	if ctx.Err() != nil {
 		return setup.Result{
 			Status:  setup.StatusFailed,
@@ -125,6 +133,15 @@ func (l lazyIOSProjectStep) Fix(ctx context.Context) setup.Result {
 		}
 	}
 	return l.step(source).Fix(ctx)
+}
+
+// sources returns the configured chooser. A nil one serves a source
+// checkout only, which a nil *device.IosSources does.
+func (l lazyIOSProjectStep) sources() IosRunnerSources {
+	if l.target.Deps.IosSources == nil {
+		return (*device.IosSources)(nil)
+	}
+	return l.target.Deps.IosSources
 }
 
 func (l lazyIOSProjectStep) step(source device.IosSource) setup.Fixer {

@@ -3,85 +3,38 @@ package cli
 import (
 	"bytes"
 	"context"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
-	"dev.atomyx/internal/assets"
 	"dev.atomyx/internal/device"
-	"dev.atomyx/internal/process"
-	"dev.atomyx/internal/version"
 )
 
-const (
-	bundledSimulator = "SIM-1"
-	bundledXcode     = "27A266a"
-)
+const sourcesTestSimulator = "SIM-1"
 
-// toolchainRunner answers the read-only toolchain probes and records
-// every command, so a test can tell whether anything was unpacked.
-type toolchainRunner struct {
-	mu    sync.Mutex
-	names []string
+// recordingSources answers the runner choice with a fixed source and
+// counts how it was asked, so a test can tell a read-only look from a
+// request to prepare files.
+type recordingSources struct {
+	source  device.IosSource
+	peeks   int
+	resolve int
+	udid    string
 }
 
-func (r *toolchainRunner) Run(_ context.Context, name string, _ ...string) (process.Result, error) {
-	r.mu.Lock()
-	r.names = append(r.names, name)
-	r.mu.Unlock()
-	switch name {
-	case "xcodebuild":
-		return process.Result{Stdout: "Xcode 27.0\nBuild version " + bundledXcode + "\n"}, nil
-	case "xcrun":
-		return process.Result{Stdout: `{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-18-2":[{"udid":"` + bundledSimulator + `"}]}}`}, nil
-	}
-	return process.Result{}, nil
+func (r *recordingSources) Peek(_ context.Context, udid string, _ device.IosAgentKind, _, _ string) device.IosSource {
+	r.peeks++
+	r.udid = udid
+	return r.source
 }
 
-func (r *toolchainRunner) ran(name string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, n := range r.names {
-		if n == name {
-			return true
-		}
-	}
-	return false
+func (r *recordingSources) Resolve(_ context.Context, udid string, _ device.IosAgentKind, _, _ string) device.IosSource {
+	r.resolve++
+	r.udid = udid
+	return r.source
 }
 
-// bundledInstall builds a release install that ships the runner and
-// the iOS agent sources, and returns its share with an empty cache root.
-func bundledInstall(t *testing.T, protocol int) (assets.Share, string) {
+func runSourcesSetup(t *testing.T, sources IosRunnerSources, flags map[string]FlagValue, host HostCommand) setupReport {
 	t.Helper()
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	share := filepath.Join(root, "share", "atomyx")
-	manifest := `{"schemaVersion":1,"archive":"runner.zip","xcodeBuild":"` + bundledXcode + `","deploymentTarget":"17.0","architectures":["arm64"],"agentProtocolVersion":` + strconv.Itoa(protocol) + `}`
-	for path, body := range map[string]string{
-		filepath.Join(share, "ios", "simulator-runner", "manifest.json"): manifest,
-		filepath.Join(share, "ios", "simulator-runner", "runner.zip"):    "zip",
-		filepath.Join(share, "ios", "ios-agent", "project.yml"):          "name: AtomyxDriver",
-		filepath.Join(root, "atomyx"):                                    "bin",
-	} {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return assets.Locate("", filepath.Join(root, "atomyx")), t.TempDir()
-}
-
-func runBundledIOSSetup(t *testing.T, protocol int, flags map[string]FlagValue, host HostCommand) (setupReport, *toolchainRunner, string) {
-	t.Helper()
-	share, cache := bundledInstall(t, protocol)
-	runner := &toolchainRunner{}
 	t.Chdir(t.TempDir())
 	t.Setenv("ATOMYX_IOS_DRIVER_DIR", "")
 	t.Setenv("ATOMYX_BUNDLE_ID", "")
@@ -91,63 +44,74 @@ func runBundledIOSSetup(t *testing.T, protocol int, flags map[string]FlagValue, 
 
 	var stdout, stderr bytes.Buffer
 	deps := setupDeps(t, &stdout, &stderr)
-	deps.Probe = fixedProbe{{ID: bundledSimulator, Platform: device.PlatformIOS, Name: "Simulator", Kind: device.KindSimulator, State: device.StateOnline}}
+	deps.Probe = fixedProbe{{ID: sourcesTestSimulator, Platform: device.PlatformIOS, Name: "Simulator", Kind: device.KindSimulator, State: device.StateOnline}}
 	deps.Tools = fakeTools{"xcrun": "/usr/bin/xcrun", "xcodegen": "/opt/bin/xcodegen"}
 	deps.HostCommand = host
-	deps.IosSources = device.NewIosSources(device.IosSourcesDeps{Share: share, Runner: runner, CacheRoot: cache, Version: "1.2.3", Architecture: "arm64"})
+	deps.IosSources = sources
 	flags["--platform"] = "ios"
 	flags["--json"] = true
+	flags["--device"] = sourcesTestSimulator
 	code := Setup(context.Background(), deps, flags)
-	return decodeSetupReport(t, stdout.Bytes(), stderr.String(), code), runner, cache
+	return decodeSetupReport(t, stdout.Bytes(), stderr.String(), code)
 }
 
-func TestIOSSetupCheckLeavesTheCacheUntouchedWhenThePrebuiltRunnerFits(t *testing.T) {
-	report, runner, cache := runBundledIOSSetup(t, version.AgentProtocolVersion, map[string]FlagValue{"--device": bundledSimulator, "--check": true}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", nil))
+func TestIOSSetupCheckOnlyPeeksAtTheRunnerSource(t *testing.T) {
+	cases := map[string]device.IosSource{
+		"prebuilt runner": {PrebuiltBuildDir: "/cache/ios-runner-0123456789abcdef"},
+		"bundled sources": {ProjectDir: "/cache/ios-agent-0123456789abcdef"},
+	}
+	for name, source := range cases {
+		t.Run(name, func(t *testing.T) {
+			sources := &recordingSources{source: source}
+			report := runSourcesSetup(t, sources, map[string]FlagValue{"--check": true}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", nil))
 
-	if project := report.Steps[1]; project.Status != "ok" || !strings.Contains(project.Message, "prebuilt") {
-		t.Errorf("project step = %+v, want the prebuilt runner accepted", project)
-	}
-	if entries, _ := os.ReadDir(cache); len(entries) != 0 {
-		t.Errorf("--check wrote into the cache: %v", entries)
-	}
-	if runner.ran("ditto") {
-		t.Error("--check unpacked the runner")
-	}
-}
-
-func TestIOSSetupCheckLeavesTheCacheUntouchedWhenItWouldBuildFromSources(t *testing.T) {
-	report, runner, cache := runBundledIOSSetup(t, version.AgentProtocolVersion+1, map[string]FlagValue{"--device": bundledSimulator, "--check": true}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", nil))
-
-	if project := report.Steps[1]; project.Status != "manual" || !strings.Contains(project.Remedy, "without --check") {
-		t.Errorf("project step = %+v, want a manual step that names the fix", project)
-	}
-	if entries, _ := os.ReadDir(cache); len(entries) != 0 {
-		t.Errorf("--check copied the sources into the cache: %v", entries)
-	}
-	if runner.ran("ditto") {
-		t.Error("--check unpacked the runner")
+			if sources.resolve != 0 || sources.peeks != 1 || sources.udid != sourcesTestSimulator {
+				t.Errorf("--check peeked %d times and resolved %d times for %q, want one peek and no resolve", sources.peeks, sources.resolve, sources.udid)
+			}
+			project := report.Steps[1]
+			if source.PrebuiltBuildDir != "" && (project.Status != "ok" || !strings.Contains(project.Message, "prebuilt")) {
+				t.Errorf("project step = %+v, want the prebuilt runner accepted", project)
+			}
+			if source.ProjectDir != "" && (project.Status != "manual" || !strings.Contains(project.Remedy, "without --check")) {
+				t.Errorf("project step = %+v, want a manual step that names the fix", project)
+			}
+		})
 	}
 }
 
-func TestIOSSetupFixCopiesTheSourcesIntoTheCacheAndGeneratesThereOnly(t *testing.T) {
-	var generated string
-	host := func(ctx context.Context, name string, args ...string) (string, error) {
-		if name != "make" {
-			return hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", nil)(ctx, name, args...)
-		}
-		generated = args[1]
-		writeIOSProject(t, generated, "dev.atomyx.driver.host")
-		return "", nil
+func TestIOSSetupDoesNotChooseASourceBeforeTheXcodeStepPasses(t *testing.T) {
+	sources := &recordingSources{source: device.IosSource{ProjectDir: "/cache/ios-agent-0123456789abcdef"}}
+	report := runSourcesSetup(t, sources, map[string]FlagValue{}, hostTools(t, "", "", nil))
+
+	if report.Steps[0].Status == "ok" {
+		t.Fatalf("the Xcode step passed: %+v", report.Steps[0])
 	}
-	report, _, cache := runBundledIOSSetup(t, version.AgentProtocolVersion+1, map[string]FlagValue{"--device": bundledSimulator}, host)
+	if sources.peeks != 0 || sources.resolve != 0 {
+		t.Errorf("a source was chosen %d and %d times although its prerequisite failed", sources.peeks, sources.resolve)
+	}
+}
+
+func TestIOSSetupFixResolvesTheSourceAndGeneratesInIt(t *testing.T) {
+	dir := t.TempDir()
+	sources := &recordingSources{source: device.IosSource{ProjectDir: dir}}
+	var invocations []string
+	report := runSourcesSetup(t, sources, map[string]FlagValue{}, generatingHost(t, dir, &invocations))
 
 	if project := report.Steps[1]; project.Status != "fixed" {
 		t.Fatalf("project step = %+v", project)
 	}
-	if !strings.HasPrefix(generated, filepath.Join(cache, "atomyx", "1.2.3", "ios-agent-")) {
-		t.Errorf("the project was generated in %s, want an ios-agent entry of the cache", generated)
+	if sources.peeks != 1 || sources.resolve != 1 {
+		t.Errorf("peeked %d times and resolved %d times, want one each", sources.peeks, sources.resolve)
 	}
-	if _, err := os.Stat(filepath.Join(generated, "project.yml")); err != nil {
-		t.Errorf("the bundled sources were not copied: %v", err)
+	if len(invocations) != 1 || !strings.HasPrefix(invocations[0], "-C "+dir+" generate") {
+		t.Errorf("make invocations = %v, want one generate in %s", invocations, dir)
+	}
+}
+
+func TestIOSSetupWithoutAChooserServesNoBundledRunner(t *testing.T) {
+	report := runSourcesSetup(t, nil, map[string]FlagValue{"--check": true}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", nil))
+
+	if project := report.Steps[1]; project.Status != "manual" || !strings.Contains(project.Message, "was not found") {
+		t.Errorf("project step = %+v, want the missing directory reported", project)
 	}
 }
