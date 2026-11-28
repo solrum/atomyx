@@ -429,8 +429,12 @@ those are specific to `atomyx driver run`.
 Example:
 
 ```
-atomyx driver suite --tag smoke --tag regression
+atomyx driver suite --tag smoke --tag regression --glob "flows/*.yml"
 ```
+
+Without a `testRoots` entry in the project config, the glob is
+resolved against the current directory, so the example runs from the
+folder that holds `flows/`.
 
 Exit codes: `0` when every flow passed, `1` when the suite ran and at
 least one flow failed, `2` when the selector matched no flows or the
@@ -753,6 +757,15 @@ plain numbers, absolute paths, and host-description variables such as
 masks `Bearer` tokens, the value of an `X-Atomyx-Token` header, hex
 strings of 32 characters or more, and base64url strings of 32 or more
 characters that mix letters and digits. A UUID is kept.
+
+Device serials and UDIDs are masked as well, because the zip is meant
+to be shared. Every device listed in `devices.json` and every device
+recorded in a run's `meta.json` is replaced, wherever it appears in the
+bundle, by `****` and its last four characters, so `devices.json` and
+the run logs still tell two devices apart. A physical iPhone UDID is
+masked by its shape too. Emulator serials such as `emulator-5554` stay
+readable because they name no physical device. The masking is always on
+and has no flag.
 
 The zip is written to a temporary file next to the target and renamed
 into place, so a failed write never leaves a partial zip. `--bundle`

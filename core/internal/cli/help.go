@@ -132,7 +132,7 @@ FLAGS
 
 EXAMPLES
   atomyx driver suite smoke
-  atomyx driver suite --tag smoke
+  atomyx driver suite --tag smoke --glob "flows/**/*.yml"
   atomyx driver suite smoke --device <UDID> --json
   atomyx driver suite smoke --devices <SERIAL>,<UDID> --json
   atomyx driver suite --glob "flows/**/*.yml" --shard auto
