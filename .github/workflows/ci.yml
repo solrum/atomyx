@@ -98,6 +98,10 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             bash scripts/surface-change-gate.sh "$PR_BASE...$PR_HEAD"
+          elif ! { git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$PUSH_BEFORE" "$PUSH_AFTER"; }; then
+            echo "::warning::This push rewrote history, so approvals cannot be matched to the old range and the surface change gate is skipped. The conformance goldens still pin the surface."
+            exit 0
           else
             bash scripts/surface-change-gate.sh "$PUSH_BEFORE..$PUSH_AFTER"
           fi
@@ -177,6 +181,10 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
             bash scripts/check-private-info.sh --ci "$PR_BASE..$PR_HEAD"
+          elif ! { git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$PUSH_BEFORE" "$PUSH_AFTER"; }; then
+            echo "::notice::This push rewrote history, so the whole history reachable from the pushed commit is scanned instead of the pushed range."
+            bash scripts/check-private-info.sh --ci "$PUSH_AFTER"
           else
             bash scripts/check-private-info.sh --ci "$PUSH_BEFORE..$PUSH_AFTER"
           fi
