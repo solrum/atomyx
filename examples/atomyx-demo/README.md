@@ -87,6 +87,8 @@ Run from the repository root. Each target prints the output path.
 | `make demo-ios-sim` | Unsigned simulator build at `examples/atomyx-demo/build/ios-sim/Build/Products/Debug-iphonesimulator/Runner.app` |
 | `make demo-ios-device` | Signed release build at `examples/atomyx-demo/build/ios-device/Build/Products/Release-iphoneos/Runner.app` |
 
+<!-- atomyx-allow-path: platforms/ios-agent/device.env -->
+
 `demo-ios-device` reads `DEV_TEAM` from the gitignored
 `platforms/ios-agent/device.env` (the same file the iOS agent Makefile
 uses) and never prints it.

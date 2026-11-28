@@ -185,6 +185,8 @@ fails with "more than one device/emulator". Run
 `export ANDROID_SERIAL=<serial>` first to pick one. `adb devices` lists
 the serials.
 
+<!-- atomyx-allow-path: platforms/ios-agent/device.env -->
+
 `make ready-ios` does not read the `ATOMYX_` variables. It reads
 `platforms/ios-agent/device.env` instead:
 

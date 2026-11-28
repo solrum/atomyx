@@ -7,11 +7,15 @@
  *
  * Inline suppression: a line `<!-- atomyx-allow-path: <path> -->` suppresses
  * one occurrence of that path in the next paragraph (consumed on first use).
+ *
+ * A path that git ignores does not count as existing, so a local run
+ * agrees with CI on a fresh checkout.
  */
 
 import { readdirSync, statSync, readFileSync, existsSync } from "node:fs";
 import { join, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -32,6 +36,45 @@ const PATH_PREFIXES = [
   "./", "../", "apps/", "platforms/",
   "scripts/", ".claude/", "src/",
 ];
+
+// Files git knows about or would add, plus every parent directory. A path
+// that exists only because git ignores it, such as a per-developer env
+// file, is absent from a fresh checkout, so it must not count as existing.
+// Returns null when git cannot list the tree, which falls back to the
+// filesystem alone.
+function buildTrackedSet() {
+  let out;
+  try {
+    out = execFileSync(
+      "git",
+      ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+      { cwd: ROOT, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] },
+    ).toString("utf8");
+  } catch {
+    return null;
+  }
+  const set = new Set();
+  for (const file of out.split("\0")) {
+    if (!file) continue;
+    let p = file;
+    while (p && p !== ".") {
+      set.add(p);
+      p = dirname(p);
+    }
+  }
+  return set;
+}
+
+const TRACKED = buildTrackedSet();
+
+function pathExists(abs) {
+  if (!existsSync(abs)) return false;
+  if (TRACKED === null) return true;
+  const rel = relative(ROOT, abs);
+  if (rel === "") return true;
+  if (rel.startsWith("..")) return true;
+  return TRACKED.has(rel);
+}
 
 function isUrl(s) {
   return /^https?:\/\/|^mailto:/i.test(s);
@@ -170,7 +213,7 @@ export function run() {
       const resolvedFromMd = resolve(mdDir, pathPart);
       const resolvedFromRoot = resolve(ROOT, pathPart);
 
-      if (existsSync(resolvedFromMd) || existsSync(resolvedFromRoot)) continue;
+      if (pathExists(resolvedFromMd) || pathExists(resolvedFromRoot)) continue;
 
       // Check suppression
       if (allowedPaths.has(candidate) && allowedPaths.get(candidate) > 0) {
