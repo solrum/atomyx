@@ -44,6 +44,9 @@ environment. Export them before the first `setup`.
 | `ATOMYX_CODE_SIGN_STYLE` | `Automatic`, the default, or `Manual`. |
 | `ATOMYX_PROVISIONING_PROFILE_SPECIFIER` | Provisioning profile name. Required when the style is `Manual`. |
 
+`ATOMYX_LOG_LEVEL` sets the console log level, see
+[Console log level](./cli.md#console-log-level).
+
 Two more variables locate files. `ATOMYX_ANDROID_APK` names an agent
 APK, see [Agent APK](#agent-apk). `ATOMYX_SHARE_DIR` names the bundled
 files, see [Cache and share directory](#cache-and-share-directory).
@@ -393,6 +396,11 @@ name: Login API validation
 ### "Developer cert not trusted"
 - Turn proxy OFF, then Settings, then VPN and Device Management, then Trust, then proxy ON
 - Only needed once per device per signing identity
+
+### Detailed logs for a bug report
+- Set `ATOMYX_LOG_LEVEL=info` or `debug`, then run the command again.
+- The `atomyx` command writes only warnings and errors by default.
+- See [Console log level](./cli.md#console-log-level).
 
 ### "capture timeout with 0 requests"
 - Check proxy configured on device (Wi-Fi, then HTTP Proxy, then Manual)

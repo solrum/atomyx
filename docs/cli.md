@@ -181,6 +181,21 @@ Terminal debugging only resumes. To step, run a step or read variables
 while the run is paused, attach `atomyx inspect` to the paused run. See
 [known limitations](./known-limitations.md).
 
+### Console log level
+
+`ATOMYX_LOG_LEVEL` sets the minimum severity written to stderr as one
+JSON object per line.
+
+- Accepted values are `debug`, `info`, `warn` (or `warning`) and
+  `error`, case-insensitive. An unset or unrecognized value uses the
+  default.
+- The `atomyx` command defaults to `warn`, so a routine progress entry
+  never lands between the lines of a report or an error.
+- `atomyx-mcp` defaults to `info`.
+- Set `ATOMYX_LOG_LEVEL=info` or `debug` to capture detailed logs for a
+  bug report, for example
+  `ATOMYX_LOG_LEVEL=debug atomyx run --file test.yml`.
+
 ### Run folder
 
 Every `run` and `suite` command writes a run folder, with or without
