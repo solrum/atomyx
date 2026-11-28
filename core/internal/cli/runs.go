@@ -16,7 +16,7 @@ import (
 	"dev.atomyx/internal/storage"
 )
 
-// ExecuteRuns dispatches one runs-module command: list, stats, prune, or help.
+// ExecuteRuns dispatches one runs-module command: list, stats, summary, prune, or help.
 func ExecuteRuns(ctx context.Context, deps Deps, args []string) int {
 	var command string
 	if len(args) > 0 {
@@ -30,6 +30,8 @@ func ExecuteRuns(ctx context.Context, deps Deps, args []string) int {
 		return dispatchRunsCommand(ctx, deps, args[1:], RunsCommandStats, runsStats)
 	case string(RunsCommandPrune):
 		return dispatchRunsCommand(ctx, deps, args[1:], RunsCommandPrune, runsPrune)
+	case string(RunsCommandSummary):
+		return dispatchRunsCommand(ctx, deps, args[1:], RunsCommandSummary, runsSummary)
 	case "help", "":
 		PrintRunsModuleHelp(deps.stdout())
 		return 0

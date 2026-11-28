@@ -257,6 +257,7 @@ deps:
       - suite
       - skills
       - mcpconfig
+      - findings
       - diag
       - session
       - runfolder

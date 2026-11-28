@@ -4,9 +4,10 @@ package cli
 type RunsCommand string
 
 const (
-	RunsCommandList  RunsCommand = "list"
-	RunsCommandStats RunsCommand = "stats"
-	RunsCommandPrune RunsCommand = "prune"
+	RunsCommandList    RunsCommand = "list"
+	RunsCommandStats   RunsCommand = "stats"
+	RunsCommandPrune   RunsCommand = "prune"
+	RunsCommandSummary RunsCommand = "summary"
 )
 
 // runsCommandFlags lists every flag each runs command accepts, in the
@@ -23,6 +24,13 @@ var runsCommandFlags = map[RunsCommand][]flagDef{
 		{"--test", flagValue},
 		{"--last", flagValue},
 		{"--since", flagValue},
+		{"--json", flagBoolean},
+		{"--help", flagBoolean},
+		{"-h", flagBoolean},
+	},
+	RunsCommandSummary: {
+		{"--since", flagValue},
+		{"--name-prefix", flagValue},
 		{"--json", flagBoolean},
 		{"--help", flagBoolean},
 		{"-h", flagBoolean},
