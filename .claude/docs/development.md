@@ -374,6 +374,20 @@ environment variable per platform:
 | `android` | `ATOMYX_ANDROID_SERIAL` | The Android agent running on the device |
 | `ios` | `ATOMYX_IOS_DEVICE_UDID`, `ATOMYX_IOS_INSTALL_APP`, `ATOMYX_IOS_INSTALL_APP_ID` | The signed demo app built with `make demo-ios-device`, and the runner served and tunneled to the device |
 
+The `ios` leg has physical device prerequisites:
+
+- Lay the iPhone flat, face up, and unlocked. The runner sets the
+  orientation through the system, and a phone that stands upright with
+  rotation lock off turns the screen back with its motion sensor, so
+  the orientation cases fail with `ORIENTATION_NOT_SET`.
+- Start no `iproxy` tunnel by hand and leave none from an earlier
+  session. The teardown case needs `Connect` to start the tunnel itself,
+  and the timeout recovery case fails when another process holds the
+  port. Stop a stray `iproxy` before the run.
+- The keyboard case accepts a keyboard frame that stops short of the
+  screen bottom by up to the home indicator inset, because a phone with
+  a home indicator reports such a frame in landscape.
+
 The `iossim` platform runs the `iossimdriver` package only when
 `ATOMYX_SIM_HID_BIN` is set to an executable `atomyx-sim-hid` helper
 binary. Without it the script runs only the `iosdriver` package, prints
