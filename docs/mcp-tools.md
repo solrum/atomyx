@@ -1546,3 +1546,23 @@ Lists and reads case-study markdown records from the playbook, newest month firs
 { "limit": 10 }
 ```
 
+## Prompts
+
+The server also offers one MCP prompt, `explore_app`. A prompt is not a tool. It returns text for the client to hand to the model, so it starts no process and touches no device.
+
+### explore_app
+Returns the exploration method for one app, followed by the target.
+
+**Use when:** you want an agent to explore an app freely with the Atomyx tools and report the screens it found and the bugs it hit, without writing a script.
+
+**Arguments**
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| appId | string | yes | Bundle id or package name of the app to explore. |
+| focus | string | no | An area, flow or risk to concentrate on. Omit to explore freely. |
+
+**Returns**
+- One user message holding the exploration method, then a Target section naming the app and the focus when one was given.
+- An error when `appId` is missing or blank.
+
+Clients show prompts differently. Some list them as a slash command, others in a prompt picker, so look for `explore_app` in the client's own prompt menu.
