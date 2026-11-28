@@ -1859,3 +1859,90 @@ func TestIosDriver_SetOrientation_AnAppThatKeepsItsLayoutIsOrientationNotSet(t *
 		t.Fatalf("SetOrientation() code = %q (err %v), want %q", code, err, diag.CodeOrientationNotSet)
 	}
 }
+
+func newPressKeyDriver(conn *fakeConn) *iosdriver.IosDriver {
+	return iosdriver.New(conn, process.NewFake(), iosdriver.Options{Background: process.NewFakeBackground(), UDID: "SIM-1", Kind: iosdriver.KindSimulator})
+}
+
+func TestIosDriver_PressKey_TypesLiteralCharacters(t *testing.T) {
+	cases := map[driver.KeyCode]string{"a": "a", "1": "1", "@": "@", driver.KeySpace: " ", "Z": "Z"}
+	for key, want := range cases {
+		conn := newFakeConn()
+		conn.Respond("typeText", func(map[string]any) (map[string]any, error) { return map[string]any{}, nil })
+		res, err := newPressKeyDriver(conn).PressKey(context.Background(), key)
+		if err != nil || !res.Ok {
+			t.Fatalf("PressKey(%q) = %+v, %v, want ok", key, res, err)
+		}
+		calls := conn.Calls()
+		last := calls[len(calls)-1]
+		if last.cmdType != "typeText" || last.args["text"] != want {
+			t.Fatalf("PressKey(%q) sent %s %+v, want typeText text=%q", key, last.cmdType, last.args, want)
+		}
+	}
+}
+
+func TestIosDriver_PressKey_LiteralWithoutFocusFailsCoded(t *testing.T) {
+	conn := newFakeConn()
+	conn.Respond("typeText", func(map[string]any) (map[string]any, error) {
+		return map[string]any{"success": false}, nil
+	})
+	_, err := newPressKeyDriver(conn).PressKey(context.Background(), "a")
+	if code, _, _ := diag.Describe(err); code != diag.CodeInputNotFocused {
+		t.Fatalf("PressKey(a) code = %q, want %q", code, diag.CodeInputNotFocused)
+	}
+}
+
+func TestIosDriver_PressKey_NamedKeysReachRunner(t *testing.T) {
+	cases := map[driver.KeyCode]string{
+		driver.KeyBack: "back", driver.KeyHome: "home", driver.KeyEnter: "enter", "return": "enter",
+	}
+	for key, want := range cases {
+		conn := newFakeConn()
+		conn.Respond("pressKey", func(map[string]any) (map[string]any, error) {
+			return map[string]any{"affordanceFound": true, "strategy": "x"}, nil
+		})
+		if _, err := newPressKeyDriver(conn).PressKey(context.Background(), key); err != nil {
+			t.Fatalf("PressKey(%q) error = %v", key, err)
+		}
+		calls := conn.Calls()
+		last := calls[len(calls)-1]
+		if last.cmdType != "pressKey" || last.args["key"] != want {
+			t.Fatalf("PressKey(%q) sent %s %+v, want pressKey key=%q", key, last.cmdType, last.args, want)
+		}
+	}
+}
+
+func TestIosDriver_PressKey_DeleteErasesOneCharacter(t *testing.T) {
+	for _, key := range []driver.KeyCode{driver.KeyDelete, "backspace"} {
+		conn := newFakeConn()
+		conn.Respond("clearFocusedInput", func(map[string]any) (map[string]any, error) { return map[string]any{}, nil })
+		res, err := newPressKeyDriver(conn).PressKey(context.Background(), key)
+		if err != nil || !res.Ok {
+			t.Fatalf("PressKey(%q) = %+v, %v, want ok", key, res, err)
+		}
+		calls := conn.Calls()
+		last := calls[len(calls)-1]
+		if last.cmdType != "clearFocusedInput" || last.args["maxDeletes"] != 1 {
+			t.Fatalf("PressKey(%q) sent %s %+v, want clearFocusedInput maxDeletes=1", key, last.cmdType, last.args)
+		}
+	}
+}
+
+func TestIosDriver_PressKey_UnsupportedKeyFailsCodedWithoutWireCall(t *testing.T) {
+	for _, key := range []driver.KeyCode{driver.KeyTab, driver.KeyEscape, driver.KeyUp, "menu", "app_switch", "KEYCODE_VOLUME_UP", "ab", ""} {
+		conn := newFakeConn()
+		_, err := newPressKeyDriver(conn).PressKey(context.Background(), key)
+		code, msg, remedy := diag.Describe(err)
+		if code != diag.CodeKeyUnsupported {
+			t.Fatalf("PressKey(%q) code = %q, want %q", key, code, diag.CodeKeyUnsupported)
+		}
+		if !strings.Contains(msg, strconv.Quote(string(key))) || !strings.Contains(remedy, "enter") {
+			t.Fatalf("PressKey(%q) message %q remedy %q must name the key and the supported keys", key, msg, remedy)
+		}
+		for _, c := range conn.Calls() {
+			if c.cmdType == "pressKey" || c.cmdType == "typeText" {
+				t.Fatalf("PressKey(%q) made wire call %s", key, c.cmdType)
+			}
+		}
+	}
+}

@@ -654,18 +654,32 @@ type pressKeyResponse struct {
 	Strategy        string `json:"strategy"`
 }
 
-// PressKey reports the runner's affordanceFound flag as KeyResult.Ok:
-// true means a verifiable control was used (nav bar back, top bar back, a home
-// device press, enter into a focused field); false means a
-// best-effort gesture was dispatched with no confirmable effect (for
-// example the iOS back-gesture fallback). Strategy is surfaced as
-// Reason for observability.
+// PressKey performs a key on the device.
+//
+// Platform notes:
+//   - back, home and enter (also spelled return) go to the runner, which
+//     reports its affordanceFound flag as KeyResult.Ok: true means a
+//     verifiable control was used, false means a best-effort gesture
+//     with no confirmable effect. Strategy is surfaced as Reason.
+//   - delete (also backspace) erases one character, and space and a
+//     single printable character are typed into the focused element.
+//   - every other key fails with KEY_UNSUPPORTED, because the runner
+//     would otherwise type the key's name as text.
 func (d *IosDriver) PressKey(ctx context.Context, key driver.KeyCode) (driver.KeyResult, error) {
 	if err := ctx.Err(); err != nil {
 		return driver.KeyResult{}, err
 	}
+	route, name := routePressKey(key)
+	switch route {
+	case routeLiteral:
+		return d.pressLiteral(ctx, name)
+	case routeErase:
+		return d.pressErase(ctx)
+	case routeUnsupported:
+		return driver.KeyResult{}, keyUnsupported(key)
+	}
 	var resp pressKeyResponse
-	if err := d.conn.CallInto(ctx, "pressKey", map[string]any{"key": string(key)}, &resp); err != nil {
+	if err := d.conn.CallInto(ctx, "pressKey", map[string]any{"key": name}, &resp); err != nil {
 		return driver.KeyResult{}, d.fail(err)
 	}
 	return driver.KeyResult{Ok: resp.AffordanceFound, Reason: resp.Strategy}, nil

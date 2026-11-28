@@ -46,6 +46,7 @@ func Codes() []string {
 		CodeLocationUnsupported,
 		CodeLocationNotSet,
 		CodeInputNotFocused,
+		CodeKeyUnsupported,
 		CodeElementNotFound,
 	}
 }

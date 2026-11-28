@@ -64,6 +64,7 @@ var codeClasses = map[string]Class{
 	diag.CodeLocationUnsupported:       ClassTest,
 	diag.CodeLocationNotSet:            ClassTest,
 	diag.CodeInputNotFocused:           ClassTest,
+	diag.CodeKeyUnsupported:            ClassTest,
 	diag.CodeElementNotFound:           ClassTest,
 }
 

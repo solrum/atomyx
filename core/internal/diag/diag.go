@@ -187,6 +187,10 @@ const (
 	// did not offer the field in a focusable state, which is a property
 	// of the app under test, not of the device.
 	CodeInputNotFocused = "INPUT_NOT_FOCUSED"
+	// CodeKeyUnsupported means a key press named a key the target
+	// device cannot perform. The condition is permanent for that key on
+	// that device, so retrying cannot help.
+	CodeKeyUnsupported = "KEY_UNSUPPORTED"
 	// CodeElementNotFound means a selector matched no element on screen,
 	// even after the screen was scrolled to look for it.
 	CodeElementNotFound = "ELEMENT_NOT_FOUND"

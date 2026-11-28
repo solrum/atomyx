@@ -58,3 +58,22 @@ func TestPressKeySurfacesDriverError(t *testing.T) {
 		t.Fatalf("press_key (driver error) message: got %v, want %q", decoded["message"], "key not supported")
 	}
 }
+
+func TestPressKeyPassesKeyUnsupportedCodeThrough(t *testing.T) {
+	drv := mockdriver.New()
+	drv.PressKeyErr = diag.NewKeyUnsupported("menu", "back, home, enter")
+	cs, ctx := testServer(t, ServerDeps{
+		Probe:   device.NewStaticProbe(),
+		Factory: singleMockDriverFactory{driver: drv},
+		Storage: storage.NewInMemoryStorage(),
+	})
+	selectMockDevice(t, cs, ctx)
+
+	result, decoded := callTool(t, cs, ctx, "press_key", map[string]any{"key": "menu"})
+	if !result.IsError {
+		t.Fatal("press_key (unsupported key): expected isError true")
+	}
+	if decoded["code"] != diag.CodeKeyUnsupported {
+		t.Fatalf("press_key (unsupported key) code: got %v, want %s", decoded["code"], diag.CodeKeyUnsupported)
+	}
+}
