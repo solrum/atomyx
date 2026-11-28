@@ -182,12 +182,35 @@ function walkMdFiles(dir, cb) {
   }
 }
 
+// Markdown files to scan. With git, the set is the same one the target
+// check trusts, so a git-ignored file such as a staging output folder is
+// not scanned. Without git it is the filesystem walk.
+function listMdFiles() {
+  if (TRACKED === null) {
+    const found = [];
+    walkMdFiles(ROOT, (mdPath) => found.push(mdPath));
+    return found;
+  }
+  const found = [];
+  for (const rel of TRACKED) {
+    if (!rel.endsWith(".md")) continue;
+    if (rel.split("/").some((segment) => isSkippedDir(segment))) continue;
+    const abs = join(ROOT, rel);
+    try {
+      if (statSync(abs).isFile()) found.push(abs);
+    } catch {
+      // Listed by git but deleted from the working tree.
+    }
+  }
+  return found;
+}
+
 export function run() {
   const violations = [];
 
-  walkMdFiles(ROOT, (mdPath) => {
+  for (const mdPath of listMdFiles()) {
     let content;
-    try { content = readFileSync(mdPath, "utf8"); } catch { return; }
+    try { content = readFileSync(mdPath, "utf8"); } catch { continue; }
 
     const rel = relative(ROOT, mdPath);
     const mdDir = dirname(mdPath);
@@ -227,7 +250,7 @@ export function run() {
         path: candidate,
       });
     }
-  });
+  }
 
   // Sort by file then line
   violations.sort((a, b) => {
