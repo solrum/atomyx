@@ -90,11 +90,19 @@ atomyx run --file examples/test-login-flow.yml --platform android --device <seri
 ```
 
 Run the scenario file the same way. `atomyx run` recognizes the
-scenario format and runs each of its scripts in order:
+scenario format and runs each of its scripts in order. One of its
+scripts, `api-capture-assert.yml`, declares `proxy: required`, so the
+run needs a network capture target and the device traffic must go
+through the capture proxy. Set the proxy up as described in the Proxy
+Setup section of [`docs/yml-script-reference.md`](../docs/yml-script-reference.md),
+then pass the capture file with `--proxy`:
 
 ```bash
-atomyx run --file examples/checkout-regression.scenario.yml --platform android --device <serial>
+atomyx run --file examples/checkout-regression.scenario.yml --platform android --device <serial> --proxy file:/tmp/capture.jsonl
 ```
+
+Without `--proxy`, that script is refused before its first step and the
+scenario summary prints the `PROXY_REQUIRED` reason under its line.
 
 ## CI templates and agent scripts
 

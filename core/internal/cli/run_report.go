@@ -195,8 +195,40 @@ func printScenarioResult(w io.Writer, result scenario.ScenarioResult) {
 			_, _ = fmt.Fprintf(w, ": %s", *s.Error)
 		}
 		_, _ = io.WriteString(w, "\n")
+		printScriptFailureReason(w, s)
 	}
 	_, _ = io.WriteString(w, "\n")
+}
+
+// printScriptFailureReason prints, under a scenario script line, why the
+// script did not pass: the abort that stopped it before or during its
+// run, or the detail of the step it failed at. A script that ran
+// cleanly or has no recorded reason prints nothing.
+func printScriptFailureReason(w io.Writer, s scenario.ScenarioScriptResult) {
+	if s.Result == nil || s.Result.Ok {
+		return
+	}
+	if abort := s.Result.Abort; abort != nil {
+		_, _ = fmt.Fprintf(w, "      Aborted [%s]: %s\n", abort.Code, abort.Message)
+		if abort.Remedy != "" {
+			_, _ = fmt.Fprintf(w, "      %s\n", abort.Remedy)
+		}
+		return
+	}
+	if s.Result.FailedAtStep == nil {
+		return
+	}
+	for _, step := range s.Result.Steps {
+		if step.StepIndex != *s.Result.FailedAtStep {
+			continue
+		}
+		if step.Detail == nil {
+			_, _ = fmt.Fprintf(w, "      Step %d %s failed with no detail\n", step.StepIndex+1, step.Command)
+			return
+		}
+		_, _ = fmt.Fprintf(w, "      Step %d %s: %s\n", step.StepIndex+1, step.Command, *step.Detail)
+		return
+	}
 }
 
 // printTextResult renders result to w as fixed, human-readable text.
