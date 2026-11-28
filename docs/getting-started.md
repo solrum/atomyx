@@ -284,10 +284,12 @@ gesture-authoring guide.
 ## 6. Run a suite of scripts
 
 `atomyx suite` discovers and runs many scripts in one pass, selected
-by tag or glob:
+by tag or glob. A tag alone needs `testRoots` in the project config, so
+this command adds a glob that searches the current directory. It runs
+the `test.yml` from step 5, which carries the `smoke` tag:
 
 ```bash
-atomyx suite --tag smoke --platform android --device <serial>
+atomyx suite --tag smoke --glob "*.yml" --platform android --device <serial>
 ```
 
 Each script in a suite runs in its own clean execution context: `env`

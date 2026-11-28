@@ -423,7 +423,7 @@ Flags:
 Selecting by tag alone requires `testRoots` in the project config, or
 a `--glob` to narrow the search, because a tag-only selector has no
 other way to bound which directory to scan. `atomyx driver suite`
-does not accept `--file`, `--platform`, `--proxy`, or `--break`, because
+does not accept `--file`, `--proxy`, or `--break`, because
 those are specific to `atomyx driver run`.
 
 Example:
