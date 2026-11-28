@@ -15,8 +15,24 @@ android {
         versionName = "0.1.0"
     }
 
+    // The release key lives only in the environment of the release workflow.
+    // Without these variables the release build stays unsigned and debug
+    // builds are unaffected.
+    val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val releaseSigning = if (releaseKeystorePath.isNullOrEmpty()) {
+        null
+    } else {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystorePath)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = releaseSigning
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
