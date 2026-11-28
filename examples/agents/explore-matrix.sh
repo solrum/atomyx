@@ -32,9 +32,16 @@
 #                             --strict-mcp-config
 #                             --allowedTools "mcp__$ATOMYX_SERVER"
 #
-# Exit code: 0 when every agent exited 0, 1 when an agent failed, 2 on
-# misuse. The summary is printed in every case that got as far as
-# starting agents.
+# Every agent writes its full output to .atomyx/explore-matrix-<prefix>/
+# <server>-<persona>.log under the current directory, and the script
+# prints that directory. The logs are kept. Only the temporary MCP
+# config files are removed on exit.
+#
+# Exit code: 0 when every agent exited 0, 1 when an agent failed or
+# mcp-config failed for a reason other than no devices, 2 on misuse or
+# when no device was found. A failed persona does not stop the remaining
+# personas of its device. The summary is printed in every case that got
+# as far as starting agents.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -71,15 +78,29 @@ for p in "${persona_names[@]}"; do
   [ -f "$personas_dir/$p.md" ] || die "persona file not found: $personas_dir/$p.md"
 done
 
-workdir="$(mktemp -d)"
+workdir="$(mktemp -d "${TMPDIR:-/tmp}/explore-matrix.XXXXXX")"
 trap 'rm -rf "$workdir"' EXIT
 
-"$atomyx_bin" mcp-config --devices "$devices" --print >"$workdir/servers.json"
+logdir=".atomyx/explore-matrix-$prefix"
+
+config_status=0
+"$atomyx_bin" mcp-config --devices "$devices" --print >"$workdir/servers.json" 2>"$workdir/mcp-config.err" || config_status=$?
+cat "$workdir/mcp-config.err" >&2
+if [ "$config_status" -ne 0 ]; then
+  if grep -q 'DEVICE_NOT_FOUND' "$workdir/mcp-config.err"; then
+    die "no devices found"
+  fi
+  echo "explore-matrix: mcp-config failed with exit code $config_status" >&2
+  exit 1
+fi
 servers=()
 while IFS= read -r name; do
   servers+=("$name")
 done < <(jq -r '.mcpServers | keys[]' "$workdir/servers.json")
 [ "${#servers[@]}" -gt 0 ] || die "no devices found"
+
+mkdir -p "$logdir"
+echo "explore-matrix: agent logs in $logdir" >&2
 
 build_prompt() {
   local run_name="$1" persona_file="$2"
@@ -99,7 +120,7 @@ PROMPT
 }
 
 run_device() {
-  local server="$1" persona run_name config
+  local server="$1" persona run_name config failed=0
   config="$workdir/$server.json"
   jq --arg s "$server" '{mcpServers: {($s): .mcpServers[$s]}}' "$workdir/servers.json" >"$config"
   for persona in "${persona_names[@]}"; do
@@ -107,13 +128,15 @@ run_device() {
     echo "start $run_name" >&2
     build_prompt "$run_name" "$personas_dir/$persona.md" |
       ATOMYX_MCP_CONFIG="$config" ATOMYX_SERVER="$server" ATOMYX_RUN_NAME="$run_name" \
-        bash -c "$agent_cmd" >"$workdir/$server-$persona.log" 2>&1 || {
-      echo "failed $run_name" >&2
-      tail -n 20 "$workdir/$server-$persona.log" >&2
-      return 1
+        bash -c "$agent_cmd" >"$logdir/$server-$persona.log" 2>&1 || {
+      echo "failed $run_name, log $logdir/$server-$persona.log" >&2
+      tail -n 20 "$logdir/$server-$persona.log" >&2
+      failed=$((failed + 1))
+      continue
     }
     echo "done $run_name" >&2
   done
+  return "$failed"
 }
 
 pids=()
@@ -124,14 +147,16 @@ done
 
 failures=0
 for pid in "${pids[@]}"; do
-  wait "$pid" || failures=$((failures + 1))
+  status=0
+  wait "$pid" || status=$?
+  failures=$((failures + status))
 done
 
 echo >&2
 echo "Findings for runs named $prefix-*" >&2
-"$atomyx_bin" runs summary --name-prefix "$prefix"
+"$atomyx_bin" runs summary --name-prefix "$prefix-"
 
 [ "$failures" -eq 0 ] || {
-  echo "explore-matrix: $failures device(s) had a failed agent" >&2
+  echo "explore-matrix: $failures agent run(s) failed, logs in $logdir" >&2
   exit 1
 }

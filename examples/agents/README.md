@@ -15,7 +15,14 @@ owns that part and you are free to change it.
    parallel.
 4. Names every run `<prefix>-<server>-<persona>`.
 5. Waits for all agents, then runs
-   `atomyx runs summary --name-prefix <prefix>`.
+   `atomyx runs summary --name-prefix <prefix>-`, with the trailing
+   separator so a prefix never matches a longer one such as `matrix-10`.
+6. Keeps each agent's full output in
+   `.atomyx/explore-matrix-<prefix>/<server>-<persona>.log` under the
+   current directory and prints that directory. A failed persona is
+   recorded and the remaining personas still run. The exit code is 0 when
+   every agent succeeded, 1 when one failed, and 2 on misuse or when no
+   device is found.
 
 ## Requirements
 
