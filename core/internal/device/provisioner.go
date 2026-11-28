@@ -107,6 +107,9 @@ type DriverProvisionerDeps struct {
 	IosCodeSignStyle       string
 	IosProvisioningProfile string
 	AndroidAPKPath         string
+	// IosSources chooses where the iOS runner comes from when no source
+	// checkout is found. Nil serves a source checkout only.
+	IosSources *IosSources
 	// AndroidBundledAPK is the agent APK shipped with a release
 	// install, used after every other source. Empty means none.
 	AndroidBundledAPK string
@@ -395,7 +398,7 @@ func (p *DriverProvisioner) ProvisionIOSAgent(ctx context.Context, udid string, 
 		}
 	}
 
-	cfg := p.iosLaunchConfig(udid, kind)
+	cfg := p.iosLaunchConfig(ctx, udid, kind)
 	cfg.OnRunnerExit = lostHook(LostRunner)
 	if !p.deps.FixedIosPort {
 		if !opts.Fresh {
@@ -497,7 +500,7 @@ func (p *DriverProvisioner) Prepare(ctx context.Context, desc Descriptor) error 
 	if desc.Kind == KindSimulator {
 		kind = IosAgentKindSimulator
 	}
-	err := iosdriver.NewXctestLauncher(p.runner, p.background, p.clock, p.iosLaunchConfig(desc.ID, kind)).EnsureBuilt(ctx)
+	err := iosdriver.NewXctestLauncher(p.runner, p.background, p.clock, p.iosLaunchConfig(ctx, desc.ID, kind)).EnsureBuilt(ctx)
 	return iosdriver.ProvisionFailure(desc.ID, err)
 }
 
@@ -506,12 +509,12 @@ var _ RunnerPreparer = (*DriverProvisioner)(nil)
 // iosLaunchConfig is the launch configuration shared by building and
 // launching the runner for udid, so both phases agree on the project,
 // the signing identity and the build products they look at.
-func (p *DriverProvisioner) iosLaunchConfig(udid string, kind IosAgentKind) iosdriver.LaunchConfig {
+func (p *DriverProvisioner) iosLaunchConfig(ctx context.Context, udid string, kind IosAgentKind) iosdriver.LaunchConfig {
 	driverKind := iosdriver.KindSimulator
 	if kind == IosAgentKindDevice {
 		driverKind = iosdriver.KindDevice
 	}
-	projectDir := resolveIosProjectDir(p.deps.IosProjectDir, os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
+	source := p.deps.IosSources.Resolve(ctx, udid, kind, p.deps.IosProjectDir, os.Getenv("ATOMYX_IOS_DRIVER_DIR"))
 	devTeam := p.deps.IosDevTeam
 	if devTeam == "" {
 		devTeam = os.Getenv("ATOMYX_DEV_TEAM")
@@ -527,7 +530,8 @@ func (p *DriverProvisioner) iosLaunchConfig(udid string, kind IosAgentKind) iosd
 	progress := p.logger.Child(logging.LogContext{"udid": udid, "kind": string(kind)})
 	cfg := iosdriver.LaunchConfig{
 		Xcode:                        p.xcode,
-		ProjectDir:                   projectDir,
+		ProjectDir:                   source.ProjectDir,
+		PrebuiltBuildDir:             source.PrebuiltBuildDir,
 		Port:                         p.controlPort,
 		Kind:                         driverKind,
 		UDID:                         udid,

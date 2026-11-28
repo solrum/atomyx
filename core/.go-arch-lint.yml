@@ -216,6 +216,7 @@ deps:
     anyProjectDeps: true
   device:
     mayDependOn:
+      - assets
       - wire
       - driver
       - androiddriver
