@@ -178,16 +178,19 @@ wire protocol back to the core.
 ```yaml
 format: atomyx/v1
 appId: com.android.settings
-name: Settings smoke test
+name: Settings smoke
+tags:
+  - smoke
 ---
-- launchApp
-- tap: "Connections"
-- waitFor: "Wi-Fi"
-- screenshot: connections_screen
+- launchApp:
+    stopApp: true
+- scrollUntilVisible: "Notifications"
+- assertVisible: "Notifications"
+- screenshot: settings_home
 - back
 ```
 
-One YAML script, same result on iOS and Android. Device selection,
+One YAML format for iOS and Android. Device selection,
 selector resolution, scroll-into-view, and gesture dispatch are handled
 for you.
 

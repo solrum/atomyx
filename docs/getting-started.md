@@ -196,11 +196,14 @@ Create `test.yml`:
 format: atomyx/v1
 appId: com.android.settings
 name: Settings smoke
+tags:
+  - smoke
 ---
-- launchApp
-- tap: "Connections"
-- waitFor: "Wi-Fi"
-- screenshot: connections_screen
+- launchApp:
+    stopApp: true
+- scrollUntilVisible: "Notifications"
+- assertVisible: "Notifications"
+- screenshot: settings_home
 - back
 ```
 
