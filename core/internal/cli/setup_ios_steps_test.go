@@ -42,6 +42,8 @@ func hostTools(t *testing.T, developerDir string, identities string, identitiesE
 			return cert, nil
 		}
 		switch command {
+		case "defaults read com.apple.dt.Xcode DVTDeveloperAccountManagerAppleIDLists":
+			return "{\n    \"IDE.Identifiers.Prod\" =     (\n        \"account-1\"\n    );\n}\n", nil
 		case "xcode-select -p":
 			return developerDir + "\n", nil
 		case "security find-identity -v -p codesigning":
@@ -106,7 +108,7 @@ func TestIOSSetupSimulatorNeedsNoIproxyOrSigning(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "SIM-1"}, fakeTools{"xcrun": "/usr/bin/xcrun"}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", "", errors.New("unused")))
 
-	want := "ios-xcode=ok ios-project=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok"
+	want := "ios-xcode=ok ios-project=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok ios-signing-profile=ok"
 	if code != 0 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 0 and %s", code, statuses(report), want)
 	}
@@ -116,7 +118,7 @@ func TestIOSSetupPhysicalDeviceWithoutIproxyAndTeamIsManual(t *testing.T) {
 	t.Setenv("ATOMYX_DEV_TEAM", "")
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, fakeTools{"xcrun": "/usr/bin/xcrun"}, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine, nil))
 
-	want := "ios-xcode=ok ios-project=ok ios-iproxy=manual ios-signing-team=manual ios-signing-style=ok"
+	want := "ios-xcode=ok ios-project=ok ios-iproxy=manual ios-signing-team=manual ios-signing-style=ok ios-signing-profile=skipped"
 	if code != 1 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 1 and %s", code, statuses(report), want)
 	}
@@ -134,7 +136,7 @@ func TestIOSSetupPhysicalDeviceIsOkWhenEverythingIsPresent(t *testing.T) {
 	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy"}
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, hostTools(t, "/Applications/Xcode.app/Contents/Developer", fakeIdentityLine+otherIdentity, nil))
 
-	if code != 0 || statuses(report) != "ios-xcode=ok ios-project=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok" {
+	if code != 0 || statuses(report) != "ios-xcode=ok ios-project=ok ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok ios-signing-profile=ok" {
 		t.Fatalf("code = %d, steps = %s", code, statuses(report))
 	}
 }
@@ -219,7 +221,7 @@ func TestIOSSetupGeneratesAMissingProjectWithTheRequestedBundleID(t *testing.T) 
 	tools := fakeTools{"xcrun": "/usr/bin/xcrun", "iproxy": "/opt/bin/iproxy", "xcodegen": "/opt/bin/xcodegen"}
 	code, report := runIOSSetup(t, map[string]FlagValue{"--device": "PHONE-1"}, tools, generatingHost(t, dir, &invocations))
 
-	want := "ios-xcode=ok ios-project=fixed ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok"
+	want := "ios-xcode=ok ios-project=fixed ios-iproxy=ok ios-signing-team=ok ios-signing-style=ok ios-signing-profile=ok"
 	if code != 0 || statuses(report) != want {
 		t.Fatalf("code = %d, steps = %s, want 0 and %s", code, statuses(report), want)
 	}
