@@ -111,7 +111,7 @@ runner never sees a selector: it only receives coordinates and, for
 | `SetLocation()` | `setLocation` on a physical device, none on a simulator (host `xcrun simctl location <udid> set <latitude>,<longitude>`) | `SetLocationCommand` on a device, the host on a simulator | Offered for both kinds (`CanSetLocation`). A simulator runs the host command, which works without the runner. A physical device sends `latitude` and `longitude` to the runner, which sets `XCUIDevice.shared.location` on the main thread, the default threading of a command. The API exists from iOS 16.4. On an older OS the runner replies `set: false` with `reason: unsupported-os`, which the host returns as `LOCATION_UNSUPPORTED`, and any other refusal returns `LOCATION_NOT_SET`. A failing simulator command returns `LOCATION_NOT_SET`. The position persists on the target until changed. The simulator wrapper delegates to this path. |
 | `InputText()` | `typeText` | `TypeTextCommand` | Native `XCUIApplication.typeText`. Requires a focused field. With none, the runner types nothing and replies `success: false`, `reason: no_focused_field`, which the host returns as an `AGENT_REJECTED` error. |
 | `EraseText()` | `clearFocusedInput` | `ClearFocusedInputCommand` | 4-strategy chain, see quirks below. |
-| `PressKey()` | `pressKey` | `PressKeyCommand` plus `PressKey/*` | Returns whether a verifiable affordance was used. |
+| `PressKey()` | `pressKey`, `typeText` or `clearFocusedInput` | `PressKeyCommand` plus `PressKey/*` | Sends only `back`, `home` and `enter` to `pressKey` and reports whether a verifiable affordance was used. A single printable character and `space` go to `typeText`, `delete` goes to `clearFocusedInput` with one delete, and any other key fails host-side with `KEY_UNSUPPORTED` so the runner never types a key name as text. |
 | `HideKeyboard()` | `hideKeyboard` | `HideKeyboardCommand` | |
 | `Screenshot()` | `screenshot` | `ScreenshotCommand` | PNG, base64-encoded. |
 | `ScreenSize()` | `getScreenSize` | `GetScreenSizeCommand` | Points, not pixels. Reads the foreground app's frame, resolved as described under tracked app liveness, and falls back to the Springboard proxy's frame when no app is found in front. |
@@ -913,9 +913,6 @@ unless `--include-default-apps` is passed. `fetchDeviceApps` in
   of scope.
 - **A tap can be rejected as obscured by a dialog's own backdrop.**
   See [`../../docs/known-limitations.md`](../../docs/known-limitations.md#obscurement-check-can-flag-a-dialogs-backdrop-as-blocking-the-dialogs-own-button).
-- **`press_key` types `tab`, `escape`, and `delete` as literal text**
-  instead of pressing them. See
-  [`../../docs/known-limitations.md`](../../docs/known-limitations.md#ios-press_key-types-an-unsupported-key-as-literal-text-instead-of-pressing-it).
 - **Typing can fail on the Simulator when a field never reports
   focus or a keyboard.** See
   [`../../docs/known-limitations.md`](../../docs/known-limitations.md#typing-can-fail-on-the-ios-simulator-when-a-field-never-reports-focus-or-a-keyboard).

@@ -805,9 +805,11 @@ equivalent on the current platform.
   the current platform has none, the call still completes and
   reports the rejection through the result rather than as an error.
 - Any string passes argument validation at the tool boundary: `key`
-  has no fixed enum here. A key name the on-device agent does not
-  recognize at all is rejected by the agent itself and reported as a
-  tool error with an invalid-argument code, not as `ok: false`.
+  has no fixed enum here. A key the current platform cannot perform is
+  rejected as a tool error, not as `ok: false`. The error code is
+  `KEY_UNSUPPORTED` on iOS, and an invalid-argument code on Android.
+- A single printable character, such as `a`, `1`, or `@`, is a literal
+  key on iOS. It is typed into the focused element and reports success.
 
 **Platform support**
 
@@ -815,16 +817,14 @@ equivalent on the current platform.
 |---|---|---|
 | back | Dispatches the system back action. Always reports success, regardless of whether the foreground app handled it. | Taps the navigation bar's back button when one is present, reporting success. Otherwise taps a button labelled or identified "Back" in the top band of the screen, reporting success. Otherwise performs a left-edge swipe gesture as a best-effort fallback, reporting no confirmable effect and naming an on-screen affordance to try instead. |
 | home | Dispatches the system home action. Always reports success. | Presses the device's home control. Always reports success. |
-| enter | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Types a newline into the focused field. Always reports success. |
-| tab | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Not recognized as a distinct key. Types the literal text "tab" into the focused field and reports success. |
-| escape | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Not recognized as a distinct key. Types the literal text "escape" into the focused field and reports success. |
-| delete | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Not recognized as a distinct key. Types the literal text "delete" into the focused field and reports success. |
+| enter, return | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Types a newline into the focused field. Always reports success. |
+| delete, backspace | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Erases one character in the focused field and reports success. |
+| space | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Types a space into the focused field and reports success. |
+| a single printable character | Not recognized. Rejected with a tool error listing the keys the device build accepts. | Types that character into the focused field and reports success. |
+| tab, escape, arrows, and any other key | Not recognized unless the device build lists it. | Rejected with `KEY_UNSUPPORTED`. The message names the key and the remedy lists the keys iOS accepts. |
 
-A key iOS does not recognize as a distinct key is never rejected: it
-falls back to typing its own name as literal text into the currently
-focused field, which is rarely the caller's intent. Confirm a key
-belongs to the dedicated column above before relying on it for
-anything other than typed input.
+On iOS, typing a key into a field that has no focus fails with
+`INPUT_NOT_FOCUSED`. Tap the field first, then press the key again.
 
 **Returns**
 - `ok: true`: `detail`, present when the platform reports something

@@ -16,7 +16,6 @@ current code or docs.
 ## Summary
 
 - [Obscurement check can flag a dialog's backdrop as blocking the dialog's own button](#obscurement-check-can-flag-a-dialogs-backdrop-as-blocking-the-dialogs-own-button)
-- [iOS press_key types an unsupported key as literal text instead of pressing it](#ios-press_key-types-an-unsupported-key-as-literal-text-instead-of-pressing-it)
 - [Typing can fail on the iOS Simulator when a field never reports focus or a keyboard](#typing-can-fail-on-the-ios-simulator-when-a-field-never-reports-focus-or-a-keyboard)
 - [A misplaced otherwise in a handle step is silently ignored](#a-misplaced-otherwise-in-a-handle-step-is-silently-ignored)
 - [A focus-timeout error omits the field name for role-only selectors](#a-focus-timeout-error-omits-the-field-name-for-role-only-selectors)
@@ -61,21 +60,6 @@ actually paints on top of it.
 `find_element` or `wait_for_element` returns, instead of tapping by
 selector. The coordinate path dispatches the tap directly to the
 device and skips scrolling and the obscurement check entirely.
-
-## iOS press_key types an unsupported key as literal text instead of pressing it
-
-**Symptom**: `press_key` with `tab`, `escape`, or `delete` on iOS
-reports `ok: true` and types the literal text `tab`, `escape`, or
-`delete` into the focused field, instead of pressing that key or
-rejecting the call.
-
-**Where**: `press_key` over MCP, and the equivalent YAML script step,
-iOS only. Android rejects these same keys with a tool error instead.
-
-**Workaround**: on iOS, use only `back`, `home`, and `enter`, the
-keys `mcp-tools.md`'s press_key platform support table lists as
-recognized there. For any other key, use a visible on-screen control
-instead of `press_key`.
 
 ## Typing can fail on the iOS Simulator when a field never reports focus or a keyboard
 
