@@ -757,3 +757,131 @@ func TestFindElementResolvesARoleWithNthInDocumentOrder(t *testing.T) {
 		t.Fatalf("find_element = %v, want the first text field", decoded)
 	}
 }
+
+func modesTree() wire.TreeNodeWire {
+	yes, no := true, false
+	return wire.TreeNodeWire{
+		Attributes: map[string]string{"role": "container"},
+		Children: []wire.TreeNodeWire{
+			{
+				Attributes: map[string]string{"role": "container"},
+				Children: []wire.TreeNodeWire{
+					{
+						Attributes: map[string]string{"role": "button", "id": "ok"},
+						Enabled:    &yes, Clickable: &yes, Visible: &yes,
+					},
+					{
+						Attributes: map[string]string{"role": "button", "id": "ghost"},
+						Enabled:    &yes, Clickable: &yes, Visible: &no,
+					},
+					{
+						Attributes: map[string]string{"role": "switch", "label": "Alerts"},
+						Enabled:    &no, Visible: &yes,
+					},
+					{
+						Attributes: map[string]string{"role": "text", "text": "Plain"},
+						Enabled:    &yes,
+					},
+				},
+			},
+		},
+	}
+}
+
+func getUiTreeModesCall(t *testing.T, args map[string]any) map[string]any {
+	t.Helper()
+	drv := mockdriver.New()
+	drv.StageHierarchy(modesTree())
+	cs, ctx := testServer(t, ServerDeps{
+		Probe:   device.NewStaticProbe(),
+		Factory: singleMockDriverFactory{driver: drv},
+		Storage: storage.NewInMemoryStorage(),
+	})
+	selectMockDevice(t, cs, ctx)
+	_, decoded := callTool(t, cs, ctx, "get_ui_tree", args)
+	return decoded
+}
+
+func uiTreeNodeKeys(t *testing.T, decoded map[string]any) []string {
+	t.Helper()
+	var keys []string
+	for _, n := range decoded["nodes"].([]any) {
+		node := n.(map[string]any)
+		key, _ := node["id"].(string)
+		if key == "" {
+			key, _ = node["label"].(string)
+		}
+		if key == "" {
+			key, _ = node["text"].(string)
+		}
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+func TestGetUiTreeInteractiveOnly(t *testing.T) {
+	decoded := getUiTreeModesCall(t, map[string]any{"interactiveOnly": true})
+	got := uiTreeNodeKeys(t, decoded)
+	want := []string{"ok", "Alerts"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("interactiveOnly nodes: got %v, want %v", got, want)
+	}
+	first := decoded["nodes"].([]any)[0].(map[string]any)
+	if first["depth"] != float64(2) || first["enabled"] != true {
+		t.Fatalf("interactiveOnly keeps depth and enabled: got %v", first)
+	}
+	if decoded["total"] != float64(2) {
+		t.Fatalf("interactiveOnly total: got %v, want 2", decoded["total"])
+	}
+}
+
+func TestGetUiTreeCompactOmitsTrueFlags(t *testing.T) {
+	decoded := getUiTreeModesCall(t, map[string]any{"compact": true})
+	nodes := decoded["nodes"].([]any)
+	if decoded["total"] != float64(4) || len(nodes) != 4 {
+		t.Fatalf("compact total: got %v with %d nodes, want 4", decoded["total"], len(nodes))
+	}
+	for _, n := range nodes {
+		node := n.(map[string]any)
+		if _, ok := node["enabled"]; ok && node["enabled"] != false {
+			t.Fatalf("compact kept enabled:true: %v", node)
+		}
+		if _, ok := node["visible"]; ok && node["visible"] != false {
+			t.Fatalf("compact kept visible:true: %v", node)
+		}
+	}
+	alerts := nodes[2].(map[string]any)
+	if alerts["enabled"] != false {
+		t.Fatalf("compact must keep enabled:false: %v", alerts)
+	}
+	ghost := nodes[1].(map[string]any)
+	if ghost["visible"] != false {
+		t.Fatalf("compact must keep visible:false: %v", ghost)
+	}
+}
+
+func TestGetUiTreeBothModesAndLimit(t *testing.T) {
+	decoded := getUiTreeModesCall(t, map[string]any{"interactiveOnly": true, "compact": true, "limit": 1})
+	if decoded["total"] != float64(2) || decoded["returned"] != float64(1) || decoded["truncated"] != true {
+		t.Fatalf("both modes with limit: got %v", decoded)
+	}
+	node := decoded["nodes"].([]any)[0].(map[string]any)
+	if _, ok := node["enabled"]; ok {
+		t.Fatalf("compact must omit enabled:true: %v", node)
+	}
+}
+
+func TestGetUiTreeModesRejectNonBoolean(t *testing.T) {
+	drv := mockdriver.New()
+	drv.StageHierarchy(modesTree())
+	cs, ctx := testServer(t, ServerDeps{
+		Probe:   device.NewStaticProbe(),
+		Factory: singleMockDriverFactory{driver: drv},
+		Storage: storage.NewInMemoryStorage(),
+	})
+	selectMockDevice(t, cs, ctx)
+	result, _ := callTool(t, cs, ctx, "get_ui_tree", map[string]any{"compact": "yes"})
+	if !result.IsError {
+		t.Fatalf("compact:\"yes\" must be rejected")
+	}
+}
