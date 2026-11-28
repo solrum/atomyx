@@ -56,6 +56,42 @@ expect "publish creates a stable release and updates the tap" 0 'DRY RUN: push .
 expect_absent "publish marks a stable release as not a pre-release" '--prerelease' dry v1.2.0 "$work/assets" "$work/cask.rb"
 expect "publish marks a hyphenated tag as a pre-release" 0 '--prerelease' dry v1.2.0-rc.1 "$work/assets" "$work/cask.rb"
 expect_absent "publish leaves the tap alone for a pre-release" 'homebrew-atomyx' dry v1.2.0-rc.1 "$work/assets" "$work/cask.rb"
+cat > "$work/CHANGELOG.md" <<'EOF'
+# Changelog
+
+## [Unreleased]
+
+Pending work.
+
+## [1.2.0] - 2026-01-01
+
+### Added
+- First line.
+
+- Second line after a blank.
+
+## 1.1.0
+
+Older notes.
+EOF
+notes() { ATOMYX_CHANGELOG="$work/CHANGELOG.md" "$@"; }
+
+expect "publish uses the matching changelog section as notes" 0 '--notes-file' notes dry v1.2.0 "$work/assets" "$work/cask.rb"
+expect_absent "publish skips generated notes when a section matches" '--generate-notes' notes dry v1.2.0 "$work/assets" "$work/cask.rb"
+section="$(notes dry v1.2.0 "$work/assets" "$work/cask.rb" | sed -n '/^DRY RUN: release notes/,/^DRY RUN: gh/p' | sed '1d;$d')"
+want=$'### Added\n- First line.\n\n- Second line after a blank.'
+if [ "$section" = "$want" ]; then
+  echo "PASS: publish extracts exactly the matching section"
+else
+  echo "FAIL: publish extracts exactly the matching section" >&2
+  printf "  got: %s\n" "$section" >&2
+  failures=$((failures + 1))
+fi
+expect "publish matches an unbracketed heading without a date" 0 'Older notes' notes dry v1.1.0 "$work/assets" "$work/cask.rb"
+expect_absent "publish never matches the Unreleased section" 'Pending work' notes dry v1.2.0 "$work/assets" "$work/cask.rb"
+expect "publish falls back to generated notes without a section" 0 '--generate-notes' notes dry v1.3.0 "$work/assets" "$work/cask.rb"
+expect_absent "publish passes no notes file without a section" '--notes-file' notes dry v1.3.0 "$work/assets" "$work/cask.rb"
+expect "publish falls back for a pre-release without its own section" 0 '--generate-notes' notes dry v1.2.0-rc.1 "$work/assets" "$work/cask.rb"
 expect "publish requires its arguments" 1 'usage' dry v1.2.0
 
 if [ "$failures" -ne 0 ]; then
