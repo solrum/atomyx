@@ -16,6 +16,11 @@
  * It also requires a `main-guard` job that runs `git merge-base
  * --is-ancestor` against `origin/main`, and every other job must reach
  * it through `needs`, so a tag outside main runs nothing else.
+ *
+ * Archives carry the Android agent APK and the prebuilt iOS Simulator
+ * runner, so the `build` job must need the jobs that make them, fetch
+ * their artifacts and stage the share tree before goreleaser runs, and
+ * the `verify` job must check the bundled files.
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -28,6 +33,8 @@ const DEFAULT_DIR = join(ROOT, ".github", "workflows");
 const VERIFY_JOB = "verify";
 const PUBLISH_JOB = "publish";
 const GUARD_JOB = "main-guard";
+const BUILD_JOB = "build";
+const BUNDLED_PRODUCER_JOBS = ["android-apk", "ios-runner"];
 
 const REQUIRED_CHECKS = [
   { label: "macOS code signature check", pattern: /codesign\s+--verify\s+--strict/ },
@@ -35,7 +42,13 @@ const REQUIRED_CHECKS = [
   { label: "notarization status check", pattern: /notarytool[\s\S]*Accepted|Accepted[\s\S]*notarytool/ },
   { label: "Android APK signature check", pattern: /apksigner\s+verify/ },
   { label: "checksum verification", pattern: /shasum\s+-a\s+256\s+-c/ },
+  { label: "bundled files check", pattern: /share\/atomyx\/android\/atomyx-agent\.apk[\s\S]*cmp\s|cmp\s[\s\S]*share\/atomyx\/android\/atomyx-agent\.apk/ },
 ];
+
+const BUILD_ORDER = {
+  label: "artifact download and share staging before goreleaser",
+  pattern: /download-artifact[\s\S]*release-extra[\s\S]*release-stage-share\.sh[\s\S]*goreleaser/,
+};
 
 function stripComments(text) {
   return text
@@ -119,6 +132,21 @@ function checkWorkflow(name, raw) {
       if (job !== GUARD_JOB && !reaches(jobs, job, GUARD_JOB)) {
         problems.push(`${name}: the \`${job}\` job does not depend on \`${GUARD_JOB}\``);
       }
+    }
+  }
+
+  const build = jobs.get(BUILD_JOB);
+  if (build === undefined) {
+    problems.push(`${name}: missing the \`${BUILD_JOB}\` job`);
+  } else {
+    const needs = needsOf(build);
+    for (const producer of BUNDLED_PRODUCER_JOBS) {
+      if (!needs.includes(producer)) {
+        problems.push(`${name}: the \`${BUILD_JOB}\` job does not list \`${producer}\` in needs`);
+      }
+    }
+    if (!BUILD_ORDER.pattern.test(build)) {
+      problems.push(`${name}: the \`${BUILD_JOB}\` job lacks the ${BUILD_ORDER.label}`);
     }
   }
 

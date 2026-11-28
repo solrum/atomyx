@@ -40,13 +40,28 @@ write_workflow() {
         echo "      - run: git merge-base --is-ancestor \"\$GITHUB_SHA\" origin/main"
       fi
     fi
+    for producer in android-apk ios-runner; do
+      echo "  $producer:"
+      if [ "$guard" = "yes" ] || [ "$guard" = "nocheck" ]; then
+        echo "    needs: [main-guard]"
+      fi
+      echo "    runs-on: ubuntu-latest"
+      echo "    steps:"
+      echo "      - run: echo $producer"
+    done
     echo "  build:"
     if [ "$guard" = "yes" ] || [ "$guard" = "nocheck" ]; then
-      echo "    needs: [main-guard]"
+      echo "    needs: [main-guard, android-apk, ios-runner]"
+    else
+      echo "    needs: [android-apk, ios-runner]"
     fi
     echo "    runs-on: macos-latest"
     echo "    steps:"
-    echo "      - run: echo build"
+    echo "      - uses: actions/download-artifact@v1"
+    echo "        with:"
+    echo "          path: release-extra"
+    echo "      - run: scripts/release-stage-share.sh release-extra release-share"
+    echo "      - uses: goreleaser/goreleaser-action@v1"
     echo "  verify:"
     echo "    needs: [build]"
     echo "    runs-on: macos-latest"
@@ -58,6 +73,7 @@ write_workflow() {
     fi
     echo "      - run: apksigner verify agent.apk"
     echo "      - run: shasum -a 256 -c SHA256SUMS"
+    echo "      - run: cmp release/agent.apk share/atomyx/android/atomyx-agent.apk"
     echo "  publish:"
     if [ "$needs" != "none" ]; then
       echo "    needs: $needs"
@@ -117,6 +133,22 @@ expect "fails when a job does not depend on main-guard" 1 "$work/unwired-guard"
 
 write_workflow no-ancestry yes "[verify]" nocheck
 expect "fails when main-guard lacks the ancestry check" 1 "$work/no-ancestry"
+
+write_workflow no-producer yes "[verify]"
+sed -i.bak 's/needs: \[main-guard, android-apk, ios-runner\]/needs: [main-guard, android-apk]/' "$work/no-producer/release.yml"
+expect "fails when build does not need the iOS runner job" 1 "$work/no-producer"
+
+write_workflow no-stage yes "[verify]"
+sed -i.bak '/release-stage-share/d' "$work/no-stage/release.yml"
+expect "fails when build does not stage the share tree" 1 "$work/no-stage"
+
+write_workflow stage-after yes "[verify]"
+sed -i.bak '/release-stage-share/d;s#^      - uses: goreleaser/goreleaser-action@v1#&\n      - run: scripts/release-stage-share.sh release-extra release-share#' "$work/stage-after/release.yml"
+expect "fails when the share tree is staged after goreleaser" 1 "$work/stage-after"
+
+write_workflow no-bundle-check yes "[verify]"
+sed -i.bak '/cmp release/d' "$work/no-bundle-check/release.yml"
+expect "fails when verify does not check the bundled files" 1 "$work/no-bundle-check"
 
 if [ "$failures" -ne 0 ]; then
   echo "release workflow gate test: $failures failure(s)" >&2

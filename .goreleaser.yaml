@@ -73,6 +73,12 @@ archives:
     files:
       - LICENSE
       - README.md
+      # scripts/release-stage-share.sh stages one tree per operating
+      # system. Its share/atomyx directory sits next to the binaries,
+      # where the host looks for the Android agent APK, the prebuilt
+      # iOS Simulator runner and the iOS agent sources.
+      - src: "release-share/{{ .Os }}/share/atomyx"
+        dst: share/atomyx
 
 # The Android agent APK, the prebuilt iOS Simulator runner and its
 # manifest are built by earlier jobs and placed in release-extra/, so
@@ -108,6 +114,12 @@ homebrew_casks:
   - name: atomyx
     ids: [atomyx]
     binaries: [atomyx, atomyx-mcp, atomyx-runtime]
+    # The archive is unpacked as it is, so share/atomyx stays next to the
+    # binaries and the host finds it through the symlinks Homebrew makes.
+    # xcodegen generates the iOS driver project when the host builds the
+    # runner from the bundled sources.
+    dependencies:
+      - formula: xcodegen
     homepage: https://atomyx.dev
     description: Drive real Android and iOS apps from a human QA engineer or an AI agent
     license: MIT

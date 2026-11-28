@@ -129,6 +129,8 @@ jobs:
           pattern: release-extra-*
           merge-multiple: true
           path: release-extra
+      - name: Stage the files bundled into every archive
+        run: scripts/release-stage-share.sh release-extra release-share
       - name: Import the signing certificate
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
@@ -234,6 +236,27 @@ jobs:
             done
           done
           rm -f "$key"
+      - name: Verify the files bundled into the archives
+        run: |
+          set -euo pipefail
+          apk="$(ls release/atomyx-agent-*.apk)"
+          for archive in release/*.tar.gz; do
+            dir="$(mktemp -d)"
+            tar -xzf "$archive" -C "$dir"
+            cmp "$apk" "$dir/share/atomyx/android/atomyx-agent.apk"
+            if [ -n "$(find "$dir/share" -name device.env -print -quit)" ]; then
+              echo "::error::$archive holds a device.env"
+              exit 1
+            fi
+            case "$archive" in
+              *_darwin_*)
+                cmp release/atomyx-ios-simulator-runner.zip "$dir/share/atomyx/ios/simulator-runner/atomyx-ios-simulator-runner.zip"
+                cmp release/atomyx-ios-simulator-runner.manifest.json "$dir/share/atomyx/ios/simulator-runner/manifest.json"
+                test -f "$dir/share/atomyx/ios/ios-agent/project.yml"
+                ;;
+            esac
+            echo "verified the bundled files of $archive"
+          done
       - name: Verify the APK signature
         env:
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
