@@ -1,0 +1,256 @@
+name: release
+
+# A release is a tag push and nothing else. The signing material is read
+# from repository secrets by the jobs below, and the publish job runs
+# only after the verify job has checked every artifact it uploads.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GORELEASER_VERSION: v2.20.3
+
+jobs:
+  android-apk:
+    name: android agent apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build the signed release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/atomyx-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          export ANDROID_KEYSTORE_PATH="$keystore"
+          (cd platforms/android-agent && ./gradlew --no-daemon :app:assembleRelease)
+          mkdir -p release-extra
+          cp platforms/android-agent/app/build/outputs/apk/release/app-release.apk \
+            "release-extra/atomyx-agent-${GITHUB_REF_NAME}.apk"
+      - name: Verify the APK signature
+        run: |
+          set -euo pipefail
+          tool="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          PATH="$(dirname "$tool"):$PATH"
+          apksigner verify --print-certs release-extra/*.apk
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/atomyx-release.jks"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-extra-android
+          path: release-extra/
+          if-no-files-found: error
+
+  ios-runner:
+    name: ios simulator runner
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Build and package the runner
+        run: platforms/ios-agent/scripts/build-simulator-runner.sh release-extra
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-extra-ios
+          path: release-extra/
+          if-no-files-found: error
+
+  build:
+    name: build, sign and notarize
+    needs: [android-apk, ios-runner]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: core/go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-extra-*
+          merge-multiple: true
+          path: release-extra
+      - name: Import the signing certificate
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: scripts/release-keychain.sh create
+      - name: Build, sign and archive
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        env:
+          ATOMYX_REQUIRE_SIGNING: "1"
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        with:
+          distribution: goreleaser
+          version: ${{ env.GORELEASER_VERSION }}
+          args: release --clean --skip=publish
+      - name: Notarize the darwin binaries
+        env:
+          NOTARY_API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: scripts/release-notarize.sh dist notarization/submission-id.txt
+      - name: Delete the temporary keychain
+        if: always()
+        run: scripts/release-keychain.sh delete
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notarization
+          path: notarization/
+          if-no-files-found: error
+
+  verify:
+    name: verify artifacts
+    needs: [build]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-extra-*
+          merge-multiple: true
+          path: release-extra
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notarization
+          path: notarization
+      - name: Assemble the files to publish
+        run: |
+          set -euo pipefail
+          mkdir release
+          cp dist/*.tar.gz dist/SHA256SUMS release/
+          cp release-extra/* release/
+      - name: Verify the checksums
+        run: |
+          set -euo pipefail
+          cd release
+          shasum -a 256 -c SHA256SUMS
+      - name: Verify the macOS signatures
+        run: |
+          set -euo pipefail
+          for archive in release/*_darwin_*.tar.gz; do
+            dir="$(mktemp -d)"
+            tar -xzf "$archive" -C "$dir"
+            for binary in atomyx atomyx-mcp atomyx-runtime; do
+              codesign --verify --strict --verbose=2 "$dir/$binary"
+              details="$(codesign -dv --verbose=4 "$dir/$binary" 2>&1)"
+              grep -q 'Authority=Developer ID Application' <<< "$details"
+              grep -Eq 'flags=0x[0-9a-f]+\(.*runtime' <<< "$details"
+              echo "verified $archive $binary"
+            done
+          done
+      - name: Verify the notarization
+        env:
+          NOTARY_API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
+          NOTARY_API_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_API_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/atomyx-notary-key.p8"
+          printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 --decode > "$key"
+          id="$(cat notarization/submission-id.txt)"
+          xcrun notarytool info "$id" --key "$key" --key-id "$NOTARY_API_KEY_ID" \
+            --issuer "$NOTARY_API_ISSUER_ID" --output-format json > "$RUNNER_TEMP/info.json"
+          jq -e '.status == "Accepted"' "$RUNNER_TEMP/info.json"
+          xcrun notarytool log "$id" --key "$key" --key-id "$NOTARY_API_KEY_ID" \
+            --issuer "$NOTARY_API_ISSUER_ID" > "$RUNNER_TEMP/log.json"
+          # The submission must cover the exact bytes inside the archives.
+          for archive in release/*_darwin_*.tar.gz; do
+            dir="$(mktemp -d)"
+            tar -xzf "$archive" -C "$dir"
+            for binary in atomyx atomyx-mcp atomyx-runtime; do
+              cdhash="$(codesign -dv --verbose=4 "$dir/$binary" 2>&1 | sed -n 's/^CDHash=//p')"
+              grep -q "$cdhash" "$RUNNER_TEMP/log.json"
+            done
+          done
+          rm -f "$key"
+      - name: Verify the APK signature
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          tool="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          PATH="$(dirname "$tool"):$PATH"
+          certs="$(apksigner verify --print-certs release/*.apk)"
+          echo "$certs"
+          if [ -n "$EXPECTED_CERT_SHA256" ]; then
+            grep -q "certificate SHA-256 digest: $EXPECTED_CERT_SHA256" <<< "$certs"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cask
+          path: dist/homebrew/Casks/atomyx.rb
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cask
+          path: cask
+      - name: Publish the release and the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: scripts/release-publish.sh "$GITHUB_REF_NAME" release cask/atomyx.rb
