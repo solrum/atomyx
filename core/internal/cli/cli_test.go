@@ -12,7 +12,7 @@ import (
 
 func testDeps(stdout, stderr *bytes.Buffer) Deps {
 	return Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  stdout,
 		Stderr:  stderr,

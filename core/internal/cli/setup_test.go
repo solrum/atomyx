@@ -248,7 +248,7 @@ func TestSetupWithoutAResolvableDeviceTakesNoLeaseAndStillRunsTheSteps(t *testin
 	var calls []string
 	var stdout, stderr bytes.Buffer
 	deps := setupDeps(t, &stdout, &stderr)
-	deps.Probe = device.NewStaticProbe(nil)
+	deps.Probe = defaultTestProbe()
 	steps := recordingSteps(&recordingStep{id: "a", check: setup.Result{Status: setup.StatusOK}, calls: &calls})
 
 	code := runSetup(context.Background(), deps, map[string]FlagValue{"--platform": "ios"}, steps)

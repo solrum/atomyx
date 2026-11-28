@@ -18,7 +18,7 @@ import (
 func retentionDeps(stderr *bytes.Buffer) Deps {
 	clock := orchestra.NewFakeClock(pruneNow.UnixMilli())
 	return Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactoryWithDeps(device.MockDriverFactoryDeps{Clock: clock}),
 		Clock:   clock,
 		Stdout:  &bytes.Buffer{},

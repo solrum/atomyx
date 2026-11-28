@@ -64,7 +64,7 @@ func TestRunSuiteJSONPrintsOneObjectOnStdoutAndTheSummaryOnStderr(t *testing.T) 
 	writeSuiteFlows(t)
 	root := t.TempDir()
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &stderr}
 
 	code := RunSuite(context.Background(), deps, map[string]FlagValue{"--glob": []string{"*.yml"}, "--report-dir": root, "--json": true}, nil)
 
@@ -97,7 +97,7 @@ func TestRunSuiteJSONPrintsOneObjectOnStdoutAndTheSummaryOnStderr(t *testing.T) 
 func TestRunSuiteWithoutJSONKeepsStdoutHumanReadable(t *testing.T) {
 	writeSuiteFlows(t)
 	var stdout bytes.Buffer
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &bytes.Buffer{}}
+	deps := Deps{Probe: defaultTestProbe(), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &bytes.Buffer{}}
 
 	RunSuite(context.Background(), deps, map[string]FlagValue{"--glob": []string{"*.yml"}, "--report-dir": t.TempDir()}, nil)
 
@@ -196,7 +196,7 @@ func TestRunScriptJUnitReportHoldsOneTestCase(t *testing.T) {
 	scriptPath := filepath.Join(dir, "flow.yml")
 	writeFile(t, dir, "flow.yml", "- assertExpr: { expr: '1 == 2' }\n")
 	root := t.TempDir()
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: screenshotMockFactory{}, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	deps := Deps{Probe: defaultTestProbe(), Factory: screenshotMockFactory{}, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 
 	code := RunScript(context.Background(), deps, map[string]FlagValue{"--file": scriptPath, "--report": "junit", "--report-dir": root})
 

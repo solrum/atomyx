@@ -41,7 +41,7 @@ func runMigrate(t *testing.T, root string, extra ...string) (int, string, string
 	for _, name := range extra {
 		flags[name] = true
 	}
-	code := Doctor(context.Background(), Deps{Stdout: &stdout, Stderr: &stderr}, flags)
+	code := Doctor(context.Background(), Deps{Probe: defaultTestProbe(), Stdout: &stdout, Stderr: &stderr}, flags)
 	return code, stdout.String(), stderr.String()
 }
 
@@ -109,7 +109,7 @@ func TestDoctorMigrateRunsExitsOneOnDamageAndConflict(t *testing.T) {
 
 func TestDoctorMigrateRunsRefusesDeviceFlagsAndNeedsNoDevice(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := Doctor(context.Background(), Deps{Stdout: &stdout, Stderr: &stderr},
+	code := Doctor(context.Background(), Deps{Probe: defaultTestProbe(), Stdout: &stdout, Stderr: &stderr},
 		map[string]FlagValue{"--migrate-runs": true, "--platform": "ios", "--report-dir": t.TempDir()})
 	if code != 2 || !strings.Contains(stderr.String(), "--migrate-runs") {
 		t.Fatalf("exit %d, stderr %q, want 2 explaining the combination", code, stderr.String())
@@ -133,7 +133,7 @@ func TestDoctorFlagTableAcceptsMigrateRuns(t *testing.T) {
 
 func TestDoctorRefusesReportDirWithoutMigrateRuns(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := Doctor(context.Background(), Deps{Stdout: &stdout, Stderr: &stderr},
+	code := Doctor(context.Background(), Deps{Probe: defaultTestProbe(), Stdout: &stdout, Stderr: &stderr},
 		map[string]FlagValue{"--report-dir": t.TempDir()})
 	if code != 2 || !strings.Contains(stderr.String(), "--report-dir") || !strings.Contains(stderr.String(), "--migrate-runs") {
 		t.Fatalf("exit %d, stderr %q, want 2 naming both flags", code, stderr.String())
@@ -161,7 +161,7 @@ func TestMigrationThatStopsEarlyStillPrintsThePartialReport(t *testing.T) {
 		}
 		store := &failingDeleteStore{Storage: base, failKey: storage.RunKey("b")}
 		var stdout, stderr bytes.Buffer
-		code := runMigration(context.Background(), Deps{Stdout: &stdout, Stderr: &stderr}, store, root, jsonOutput)
+		code := runMigration(context.Background(), Deps{Probe: defaultTestProbe(), Stdout: &stdout, Stderr: &stderr}, store, root, jsonOutput)
 		if code != 1 || !strings.Contains(stderr.String(), "stopped early") {
 			t.Fatalf("json=%v exit %d, stderr %q", jsonOutput, code, stderr.String())
 		}
@@ -207,7 +207,7 @@ func TestMigrationPrintsOneWaitingLineWhenTheLockIsHeld(t *testing.T) {
 	stderr := &signalWriter{seen: make(chan struct{})}
 	done := make(chan int, 1)
 	go func() {
-		done <- runMigration(context.Background(), Deps{Stdout: &bytes.Buffer{}, Stderr: stderr}, store, root, false)
+		done <- runMigration(context.Background(), Deps{Probe: defaultTestProbe(), Stdout: &bytes.Buffer{}, Stderr: stderr}, store, root, false)
 	}()
 	select {
 	case <-stderr.seen:

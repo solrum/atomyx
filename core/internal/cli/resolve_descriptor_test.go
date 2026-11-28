@@ -122,10 +122,17 @@ func TestResolveDescriptorIosWithAdbMissingStillResolves(t *testing.T) {
 	}
 }
 
-func TestResolveDescriptorAndroidWithoutDeviceKeepsTheDefaultEmulator(t *testing.T) {
-	android, err := resolveDescriptor(context.Background(), nil, nil, "android", "")
-	if err != nil || android.ID != "emulator-5554" || android.Kind != device.KindEmulator {
-		t.Fatalf("android default: got %+v, %v", android, err)
+func TestResolveDescriptorAndroidWithoutDevicePicksTheOnlyReadyDevice(t *testing.T) {
+	phone := device.NewStaticProbe([]device.Descriptor{
+		{ID: "PHONE0001", Platform: device.PlatformAndroid, Kind: device.KindDevice, State: device.StateOnline},
+	})
+	got, err := resolveDescriptor(context.Background(), phone, nil, "android", "")
+	if err != nil || got.ID != "PHONE0001" || got.Kind != device.KindDevice {
+		t.Fatalf("one phone: got %+v, %v", got, err)
+	}
+	_, err = resolveDescriptor(context.Background(), device.NewStaticProbe(nil), nil, "android", "")
+	if code, _, remedy := diag.Describe(err); code != diag.CodeDeviceNotFound || !strings.Contains(remedy, "atomyx devices boot") {
+		t.Fatalf("no device: got %s %q, want DEVICE_NOT_FOUND with the boot remedy", code, remedy)
 	}
 }
 
@@ -185,10 +192,14 @@ func TestDoctorUnknownIosUdidFailsBeforeBuilding(t *testing.T) {
 	}
 }
 
+// unlistedAndroidSerial is an id adb does not list, so a resolve with no
+// platform treats it as an Android serial and reports the Android failure.
+const unlistedAndroidSerial = "R58N90ABCDE"
+
 const wantDefaultAndroidRemedy = "Install Android platform-tools and make sure adb is on PATH, then try again. To use one of the connected iOS devices instead, pass --platform ios."
 
 func TestResolveDescriptorDefaultPlatformWithAdbMissingSuggestsIOS(t *testing.T) {
-	_, err := resolveDescriptor(context.Background(), missingAdbWithIOSProbe(), nil, "", "")
+	_, err := resolveDescriptor(context.Background(), missingAdbWithIOSProbe(), nil, "", unlistedAndroidSerial)
 	code, message, remedy := diag.Describe(err)
 	if code != diag.CodeAgentSetupFailed || message != "adb was not found on PATH" || remedy != wantDefaultAndroidRemedy {
 		t.Fatalf("got %s %q %q, want AGENT_SETUP_FAILED with remedy %q", code, message, remedy, wantDefaultAndroidRemedy)
@@ -215,7 +226,7 @@ func TestDoctorWithoutAPlatformAndAdbMissingSuggestsIOS(t *testing.T) {
 	factory := &recordingFactory{inner: singleMockDriverFactory{driver: mockdriver.New()}}
 	deps := Deps{Probe: missingAdbWithIOSProbe(), Factory: factory, Stdout: &stdout, Stderr: &stderr}
 
-	if code := Doctor(context.Background(), deps, map[string]FlagValue{}); code != 1 {
+	if code := Doctor(context.Background(), deps, map[string]FlagValue{"--device": unlistedAndroidSerial}); code != 1 {
 		t.Fatalf("exit code %d, want 1", code)
 	}
 	if !strings.Contains(stderr.String(), "--platform ios") {
@@ -263,7 +274,7 @@ func TestResolveDescriptorDefaultPlatformSuggestionWithoutABaseRemedyHasNoLeadin
 		{ID: testSimulatorUDID, Platform: device.PlatformIOS, Kind: device.KindSimulator, State: device.StateOnline},
 	}
 	probe := device.NewCompositeProbe(nil, remedylessAdbStub{}, device.NewStaticProbe(sim, sim))
-	_, err := resolveDescriptor(context.Background(), probe, nil, "", "")
+	_, err := resolveDescriptor(context.Background(), probe, nil, "", unlistedAndroidSerial)
 	if _, _, remedy := diag.Describe(err); remedy != passIOSPlatformRemedy {
 		t.Fatalf("remedy = %q, want %q", remedy, passIOSPlatformRemedy)
 	}
@@ -285,5 +296,35 @@ func TestExplicitEmptyPlatformIsRejected(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), `Unknown platform ""`) {
 		t.Fatalf("stderr %q does not reject the empty platform", stderr.String())
+	}
+}
+
+func TestDoctorWithNoDeviceNamedUsesOrRefusesByTheReadyDevices(t *testing.T) {
+	phone := device.Descriptor{ID: "PHONE0001", Platform: device.PlatformAndroid, Kind: device.KindDevice, State: device.StateOnline}
+	emulator := device.Descriptor{ID: "emulator-5554", Platform: device.PlatformAndroid, Kind: device.KindEmulator, State: device.StateOnline}
+	cases := []struct {
+		name      string
+		scanned   []device.Descriptor
+		wantCode  int
+		wantInErr string
+	}{
+		{"one phone", []device.Descriptor{phone}, 0, ""},
+		{"no device", nil, 1, diag.CodeDeviceNotFound},
+		{"two devices", []device.Descriptor{phone, emulator}, 1, diag.CodeInvalidArgument},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			deps := Deps{Probe: fixedProbe(tc.scanned), Factory: singleMockDriverFactory{driver: mockdriver.New()}, Stdout: &stdout, Stderr: &stderr}
+			if code := Doctor(context.Background(), deps, map[string]FlagValue{}); code != tc.wantCode {
+				t.Fatalf("exit code %d, want %d; stderr: %s", code, tc.wantCode, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tc.wantInErr) {
+				t.Fatalf("stderr %q lacks %q", stderr.String(), tc.wantInErr)
+			}
+			if tc.name == "two devices" && !strings.Contains(stderr.String(), "PHONE0001") {
+				t.Fatalf("stderr %q does not list the candidates", stderr.String())
+			}
+		})
 	}
 }

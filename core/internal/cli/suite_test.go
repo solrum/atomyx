@@ -112,7 +112,7 @@ func TestRunSuiteDeviceFreeMixedResult(t *testing.T) {
 	clock := orchestra.NewFakeClock(0)
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactoryWithDeps(device.MockDriverFactoryDeps{Clock: clock}),
 		Clock:   clock,
 		Stdout:  &stdout,
@@ -174,7 +174,7 @@ func TestRunSuiteNoMatchExitsUsageError(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,

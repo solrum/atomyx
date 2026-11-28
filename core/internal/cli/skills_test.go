@@ -9,7 +9,7 @@ import (
 )
 
 func skillsDeps(stdout, stderr *bytes.Buffer) Deps {
-	return Deps{Stdout: stdout, Stderr: stderr}
+	return Deps{Probe: defaultTestProbe(), Stdout: stdout, Stderr: stderr}
 }
 
 func TestExecuteSkillsHelpPrintsModuleHelp(t *testing.T) {

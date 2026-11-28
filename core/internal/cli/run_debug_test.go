@@ -81,7 +81,7 @@ func newDebugRun(t *testing.T, terminal bool) *debugRun {
 	count := &countingFactory{WrappingFactory: device.NewMockDriverFactoryWithDeps(device.MockDriverFactoryDeps{Clock: clock})}
 	r := &debugRun{stdout: &lockedBuffer{}, stderr: &lockedBuffer{}, stdin: pw, count: count}
 	r.deps = Deps{
-		Probe:         device.NewStaticProbe(nil),
+		Probe:         defaultTestProbe(),
 		Factory:       count,
 		Clock:         clock,
 		Stdout:        r.stdout,

@@ -31,7 +31,7 @@ func (s *stubBooter) Boot(_ context.Context, c device.BootCandidate, timeout tim
 func runBoot(t *testing.T, b *stubBooter, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	deps := Deps{Stdout: &out, Stderr: &errOut, Booters: []device.Booter{b}}
+	deps := Deps{Probe: defaultTestProbe(), Stdout: &out, Stderr: &errOut, Booters: []device.Booter{b}}
 	code := ExecuteDriver(context.Background(), deps, append([]string{"boot"}, args...))
 	return code, out.String(), errOut.String()
 }

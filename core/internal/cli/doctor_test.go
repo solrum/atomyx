@@ -39,6 +39,7 @@ func (f singleMockDriverFactory) Build(ctx context.Context, _ device.Descriptor)
 func TestDoctorHealthyDeviceExitsZero(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
+		Probe:   defaultTestProbe(),
 		Factory: singleMockDriverFactory{driver: mockdriver.New()},
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -63,6 +64,7 @@ func TestDoctorUnreachableDeviceExitsOne(t *testing.T) {
 	)
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
+		Probe:   defaultTestProbe(),
 		Factory: singleMockDriverFactory{driver: drv},
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -83,6 +85,7 @@ func TestDoctorUnreachableDeviceExitsOne(t *testing.T) {
 func TestDoctorJSONOutputShape(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
+		Probe:   defaultTestProbe(),
 		Factory: singleMockDriverFactory{driver: mockdriver.New()},
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -104,6 +107,7 @@ func TestDoctorJSONOutputShape(t *testing.T) {
 func TestDoctorInvalidPlatformExitsTwo(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -134,7 +138,7 @@ func TestDoctorPrintsAgentVersionsWhenReported(t *testing.T) {
 	drv := mockdriver.New()
 	drv.Agent = driver.AgentInfo{ProtocolVersion: 2, AgentVersion: "0.1.0"}
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
 
 	if code := Doctor(context.Background(), deps, map[string]FlagValue{}); code != 0 {
 		t.Fatalf("exit code: got %d, want 0; stderr: %s", code, stderr.String())
@@ -148,7 +152,7 @@ func TestDoctorPrintsAgentVersionsWhenReported(t *testing.T) {
 
 func TestDoctorOmitsAgentVersionsWhenUnreported(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Factory: singleMockDriverFactory{driver: mockdriver.New()}, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: singleMockDriverFactory{driver: mockdriver.New()}, Stdout: &stdout, Stderr: &stderr}
 
 	if code := Doctor(context.Background(), deps, map[string]FlagValue{}); code != 0 {
 		t.Fatalf("exit code: got %d, want 0; stderr: %s", code, stderr.String())
@@ -162,7 +166,7 @@ func TestDoctorJSONCarriesAgentVersions(t *testing.T) {
 	drv := mockdriver.New()
 	drv.Agent = driver.AgentInfo{ProtocolVersion: 2, AgentVersion: "0.1.0"}
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
 
 	if code := Doctor(context.Background(), deps, map[string]FlagValue{"--json": true}); code != 0 {
 		t.Fatalf("exit code: got %d, want 0; stderr: %s", code, stderr.String())
@@ -180,7 +184,7 @@ func TestDoctorPrintsForeignAutomationWarning(t *testing.T) {
 	drv := mockdriver.New()
 	drv.SetForeignAutomation(driver.ForeignAutomationSession{Name: "WebDriverAgentRunner-Runner", Kind: "WebDriverAgent"})
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
 
 	if code := Doctor(context.Background(), deps, map[string]FlagValue{}); code != 0 {
 		t.Fatalf("exit code: got %d, want 0 because a warning never fails the check; stderr: %s", code, stderr.String())
@@ -196,7 +200,7 @@ func TestDoctorJSONCarriesForeignAutomationWarning(t *testing.T) {
 	drv := mockdriver.New()
 	drv.SetForeignAutomation(driver.ForeignAutomationSession{Name: "WebDriverAgentRunner-Runner", Kind: "WebDriverAgent"})
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: singleMockDriverFactory{driver: drv}, Stdout: &stdout, Stderr: &stderr}
 
 	if code := Doctor(context.Background(), deps, map[string]FlagValue{"--json": true}); code != 0 {
 		t.Fatalf("exit code: got %d, want 0; stderr: %s", code, stderr.String())
@@ -209,4 +213,8 @@ func TestDoctorJSONCarriesForeignAutomationWarning(t *testing.T) {
 	if len(warnings) != 1 {
 		t.Fatalf("doctor --json = %v, want one warning", decoded)
 	}
+}
+
+func defaultTestProbe() device.Probe {
+	return fixedProbe{{ID: "emulator-5554", Platform: device.PlatformAndroid, Kind: device.KindEmulator, State: device.StateOnline}}
 }

@@ -53,7 +53,7 @@ func seedRecordedRun(t *testing.T, root, label string, start time.Time, duration
 func execRuns(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	code = ExecuteRuns(context.Background(), Deps{Stdout: &out, Stderr: &errOut}, args)
+	code = ExecuteRuns(context.Background(), Deps{Probe: defaultTestProbe(), Stdout: &out, Stderr: &errOut}, args)
 	return code, out.String(), errOut.String()
 }
 

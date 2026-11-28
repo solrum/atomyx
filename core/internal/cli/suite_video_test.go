@@ -18,7 +18,7 @@ import (
 )
 
 func suiteDeps(rec device.ScreenRecorder, stderr *bytes.Buffer) Deps {
-	return Deps{Probe: device.NewStaticProbe(nil), Factory: screenshotMockFactory{}, Stdout: &bytes.Buffer{}, Stderr: stderr, Recorder: rec}
+	return Deps{Probe: defaultTestProbe(), Factory: screenshotMockFactory{}, Stdout: &bytes.Buffer{}, Stderr: stderr, Recorder: rec}
 }
 
 func writeSuiteFlows(t *testing.T) {

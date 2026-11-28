@@ -57,7 +57,7 @@ func runRetrySuite(t *testing.T, factory device.WrappingFactory, rec device.Scre
 	if _, ok := flags["--report"]; !ok {
 		flags["--report"] = "html,json"
 	}
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: factory, Stdout: &bytes.Buffer{}, Stderr: &stderr, Recorder: rec}
+	deps := Deps{Probe: defaultTestProbe(), Factory: factory, Stdout: &bytes.Buffer{}, Stderr: &stderr, Recorder: rec}
 	code := RunSuite(context.Background(), deps, flags, positional)
 	return suiteRetryRun{code: code, stderr: stderr.String(), root: root, runDir: singleRunDir(t, root)}
 }
@@ -269,7 +269,7 @@ func TestRunSuiteRejectsARetriesFlagOutOfRange(t *testing.T) {
 	writeReadyFlow(t)
 	root := t.TempDir()
 	var stderr bytes.Buffer
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: &flakyFactory{}, Stdout: &bytes.Buffer{}, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: &flakyFactory{}, Stdout: &bytes.Buffer{}, Stderr: &stderr}
 
 	code := RunSuite(context.Background(), deps, map[string]FlagValue{"--glob": []string{"*.yml"}, "--retries": "4", "--report-dir": root}, nil)
 

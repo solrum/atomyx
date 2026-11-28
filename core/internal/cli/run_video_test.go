@@ -100,7 +100,7 @@ func runWithRecorder(t *testing.T, ctx context.Context, rec device.ScreenRecorde
 		flags[k] = v
 	}
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &stderr, Recorder: rec}
+	deps := Deps{Probe: defaultTestProbe(), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &stderr, Recorder: rec}
 	code := RunScript(ctx, deps, flags)
 	dir := singleRunDir(t, reportDir)
 	return videoRun{code: code, stdout: stdout.String(), runDir: dir, artifacts: runfolder.ArtifactsDir(dir)}

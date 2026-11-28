@@ -19,7 +19,7 @@ var pruneNow = runsEpoch.Add(100 * 24 * time.Hour)
 func execRunsAt(t *testing.T, now time.Time, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	deps := Deps{Stdout: &out, Stderr: &errOut, Clock: orchestra.NewFakeClock(now.UnixMilli())}
+	deps := Deps{Probe: defaultTestProbe(), Stdout: &out, Stderr: &errOut, Clock: orchestra.NewFakeClock(now.UnixMilli())}
 	code = ExecuteRuns(context.Background(), deps, args)
 	return code, out.String(), errOut.String()
 }

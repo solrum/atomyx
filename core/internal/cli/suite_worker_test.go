@@ -38,7 +38,7 @@ func runWorkerReading(t *testing.T, factory device.WrappingFactory, input io.Rea
 	t.Helper()
 	root := t.TempDir()
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: factory, Stdin: input, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: factory, Stdin: input, Stdout: &stdout, Stderr: &stderr}
 	flags := map[string]FlagValue{"--worker": true, "--device": "emulator-5556", "--report-dir": root}
 	for k, v := range extra {
 		flags[k] = v
@@ -137,7 +137,7 @@ func TestSuiteWorkerReportsAnUnreadableEntryAsFailed(t *testing.T) {
 
 func TestSuiteWorkerWithoutADeviceIsAUsageError(t *testing.T) {
 	var stderr bytes.Buffer
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: screenshotMockFactory{}, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: screenshotMockFactory{}, Stderr: &stderr}
 
 	code := RunSuite(context.Background(), deps, map[string]FlagValue{"--worker": true}, nil)
 

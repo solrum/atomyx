@@ -47,7 +47,7 @@ func runScriptText(t *testing.T, text string) (code int, artifactsDir string) {
 	reportDir := t.TempDir()
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: screenshotMockFactory{},
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -105,7 +105,7 @@ func runWithFactory(t *testing.T, flags map[string]FlagValue, suitePositional *s
 	flags["--report-dir"] = reportDir
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: screenshotMockFactory{},
 		Stdout:  &stdout,
 		Stderr:  &stderr,

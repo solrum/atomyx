@@ -105,11 +105,11 @@ func TestRunContext_InterruptKeepsPartialFailureExitCode(t *testing.T) {
 	cancel(shutdown.InterruptCause(syscall.SIGINT))
 
 	var stderr bytes.Buffer
-	got := RunContext(ctx, []string{"nonexistent-command"}, Deps{Stderr: &stderr, Stdout: &bytes.Buffer{}})
+	got := RunContext(ctx, []string{"nonexistent-command"}, Deps{Probe: defaultTestProbe(), Stderr: &stderr, Stdout: &bytes.Buffer{}})
 	if got != shutdown.ExitCodeSigint {
 		t.Errorf("exit code = %d, want %d", got, shutdown.ExitCodeSigint)
 	}
-	if got := RunContext(ctx, []string{"version"}, Deps{Stdout: &bytes.Buffer{}, Stderr: &stderr}); got != 0 {
+	if got := RunContext(ctx, []string{"version"}, Deps{Probe: defaultTestProbe(), Stdout: &bytes.Buffer{}, Stderr: &stderr}); got != 0 {
 		t.Errorf("version exit code = %d, want 0", got)
 	}
 }

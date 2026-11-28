@@ -281,7 +281,7 @@ func TestBuildExternalEnvConfigVarsBelowCliAndFile(t *testing.T) {
 func TestRunScriptMissingFileExitsUsageError(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -304,7 +304,7 @@ func TestRunScriptInvalidPlatformExitsUsageError(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -346,7 +346,7 @@ func TestRunScriptConfigEnvProxyFlagsAreAccepted(t *testing.T) {
 		t.Run(tc.flag, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			deps := Deps{
-				Probe:   device.NewStaticProbe(nil),
+				Probe:   defaultTestProbe(),
 				Factory: device.NewMockDriverFactory(),
 				Stdout:  &stdout,
 				Stderr:  &stderr,
@@ -378,7 +378,7 @@ func TestRunScriptSmokePassing(t *testing.T) {
 	clock := orchestra.NewFakeClock(0)
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactoryWithDeps(device.MockDriverFactoryDeps{Clock: clock}),
 		Clock:   clock,
 		Stdout:  &stdout,
@@ -410,7 +410,7 @@ func TestRunScriptSmokeJSON(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -640,7 +640,7 @@ func TestRunScriptProxyFlagBuildsCaptureAndAbsentProxyKeepsNoCapture(t *testing.
 	} {
 		var stdout, stderr bytes.Buffer
 		deps := Deps{
-			Probe:   device.NewStaticProbe(nil),
+			Probe:   defaultTestProbe(),
 			Factory: device.NewMockDriverFactory(),
 			Stdout:  &stdout,
 			Stderr:  &stderr,
@@ -676,7 +676,7 @@ func TestRunScriptProxyRequiredWithNoProxyReportsStructuredAbortText(t *testing.
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -709,7 +709,7 @@ func TestRunScriptProxyRequiredWithNoProxyReportsStructuredAbortJSON(t *testing.
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -983,7 +983,7 @@ func TestRunScriptDispatchesScenarioInsteadOfScript(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -1020,7 +1020,7 @@ func TestRunScriptScenarioJSONOutputShape(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -1062,7 +1062,7 @@ func TestRunScriptScenarioReportProducesScenarioKindBundle(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactory(),
 		Stdout:  &stdout,
 		Stderr:  &stderr,
@@ -1157,7 +1157,7 @@ func TestRunScriptSecretResolvedFromEnvRefNeverPersistedInReport(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	deps := Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Runners: servedSimulatorRunner{},
 		Factory: stagedMockFactory{tree: focusedInputTree()},
 		Stdout:  &stdout,

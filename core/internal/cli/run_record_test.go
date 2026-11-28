@@ -31,7 +31,7 @@ func writeScript(t *testing.T, name, body string) string {
 func mockDeps(stdout, stderr *bytes.Buffer) Deps {
 	clock := orchestra.NewFakeClock(0)
 	return Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: device.NewMockDriverFactoryWithDeps(device.MockDriverFactoryDeps{Clock: clock}),
 		Clock:   clock,
 		Stdout:  stdout,

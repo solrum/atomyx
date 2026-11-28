@@ -23,7 +23,7 @@ import (
 func leaseDeps(t *testing.T, manager *lease.Manager, stdout, stderr *bytes.Buffer) Deps {
 	t.Helper()
 	return Deps{
-		Probe:   device.NewStaticProbe(nil),
+		Probe:   defaultTestProbe(),
 		Factory: singleMockDriverFactory{driver: mockdriver.New()},
 		Stdout:  stdout,
 		Stderr:  stderr,

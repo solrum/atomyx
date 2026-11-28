@@ -13,7 +13,7 @@ import (
 
 func TestSuiteHostSeedsItsSecretSetWithExternalValuesOnly(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	deps := Deps{Probe: device.NewStaticProbe(nil), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &stderr}
+	deps := Deps{Probe: defaultTestProbe(), Factory: screenshotMockFactory{}, Stdout: &stdout, Stderr: &stderr}
 	cfg := suiteSettings{
 		output:       runOutput{Root: t.TempDir()},
 		label:        "suite",
