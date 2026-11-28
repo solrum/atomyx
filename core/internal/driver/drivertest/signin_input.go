@@ -27,9 +27,13 @@ const (
 	// signInSettlePoll is the gap between hierarchy reads while waiting.
 	signInSettlePoll = 250 * time.Millisecond
 
-	// keyboardEdgeTolerance is how far, in screen units, the keyboard's
-	// bottom edge may sit from the bottom of the screen.
-	keyboardEdgeTolerance = 2.0
+	// keyboardBottomInset is how far, in screen units, the keyboard's
+	// bottom edge may sit above the bottom of the screen. A phone with a
+	// home indicator reports a keyboard frame that stops short of the
+	// screen edge, by 3 units in landscape on an iPhone 12 Pro Max, and
+	// the landscape home indicator inset of 21 units bounds that gap. A
+	// keyboard in another coordinate space misses the screen by far more.
+	keyboardBottomInset = 21.0
 )
 
 // VerifySignInKeyboard checks what the driver owes a caller that must
@@ -37,7 +41,7 @@ const (
 // the center the hierarchy reports, then fails the test unless:
 //
 //   - the keyboard appears in the hierarchy with bounds that fit inside
-//     ScreenSize and touch its bottom edge
+//     ScreenSize and end within keyboardBottomInset of its bottom edge
 //   - the Email and Password bounds read from that same hierarchy lie
 //     inside the screen, so keyboard and fields share one coordinate space
 //   - text typed through Driver.InputText shows in the Email field
@@ -65,8 +69,8 @@ func VerifySignInKeyboard(t *testing.T, d driver.Driver) {
 	if !boundsFit(keyboard, screen) {
 		t.Fatalf("keyboard bounds %+v do not fit inside the %vx%v screen", keyboard, screen.Width, screen.Height)
 	}
-	if keyboard.Bottom < screen.Height-keyboardEdgeTolerance {
-		t.Fatalf("keyboard bottom %v does not touch the screen bottom %v", keyboard.Bottom, screen.Height)
+	if !keyboardAtScreenBottom(keyboard, screen) {
+		t.Fatalf("keyboard bottom %v is more than %v above the screen bottom %v", keyboard.Bottom, keyboardBottomInset, screen.Height)
 	}
 	if err := checkFieldsFit(root, screen); err != nil {
 		t.Fatal(err)
@@ -76,6 +80,12 @@ func VerifySignInKeyboard(t *testing.T, d driver.Driver) {
 		t.Fatalf("InputText into the %s field: %v", signInEmailLabel, err)
 	}
 	awaitFieldValue(t, d, signInEmailLabel, signInEmail)
+}
+
+// keyboardAtScreenBottom reports whether the keyboard's bottom edge sits
+// within keyboardBottomInset of the bottom of the screen.
+func keyboardAtScreenBottom(keyboard wire.Bounds, screen wire.Size) bool {
+	return keyboard.Bottom >= screen.Height-keyboardBottomInset
 }
 
 // awaitKeyboardBounds reads the hierarchy until it holds a keyboard node
